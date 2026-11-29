@@ -39,13 +39,18 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SimCard
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -75,6 +80,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.DatabaseEngineUiStats
 import com.example.security.AppThemeMode
 import com.example.security.LauncherIconMode
 import com.example.security.SecuritySettings
@@ -82,6 +88,8 @@ import com.example.service.DetectedSimCard
 import com.example.service.GithubReleaseInfo
 import com.example.service.GithubUpdateChannel
 import com.example.service.GithubUpdateChecker
+import com.example.system.DevicePerformanceEngine
+import com.example.system.DevicePerformanceProfile
 import com.example.ui.components.StaggeredEntrance
 import com.example.ui.components.SystemUpgradeAllState
 import com.example.ui.i18n.AppLanguage
@@ -115,7 +123,11 @@ fun SettingsScreen(
     onGithubAutoCheckChange: (Boolean) -> Unit = {},
     onGithubCacheRelease: (GithubReleaseInfo) -> Unit = {},
     onUpgradeAllSystems: (((String) -> Unit) -> Unit)? = null,
-    systemUpgradeState: SystemUpgradeAllState = SystemUpgradeAllState()
+    systemUpgradeState: SystemUpgradeAllState = SystemUpgradeAllState(),
+    deviceProfile: DevicePerformanceProfile = DevicePerformanceEngine.currentOrDefault(),
+    dbEngineStats: DatabaseEngineUiStats = DatabaseEngineUiStats(),
+    isOptimizingDatabase: Boolean = false,
+    onOptimizeDatabaseNow: () -> Unit = {}
 ) {
     BackHandler(onBack = onBack)
     val s = LocalAppStrings.current
@@ -123,6 +135,7 @@ fun SettingsScreen(
 
     var adBlockerExpanded by remember { mutableStateOf(!settings.autoBlockAdsEnabled) }
     var appearanceExpanded by remember { mutableStateOf(true) }
+    var engineDbExpanded by remember { mutableStateOf(true) }
     var languageExpanded by remember { mutableStateOf(false) }
     var stealthIconExpanded by remember { mutableStateOf(false) }
     var backupExpanded by remember { mutableStateOf(false) }
@@ -599,9 +612,278 @@ fun SettingsScreen(
                 }
             }
 
-            // 3. Language Switcher (Minimized by default with current language badge)
+            // 2b. Adaptive Hardware Performance & Internal Database Engine
             item {
                 StaggeredEntrance(index = 3) {
+                    val tierBadge = if (isSwLang) deviceProfile.tier.labelSw else deviceProfile.tier.labelEn
+                    val dbSizeLabel = remember(dbEngineStats.dbSizeBytes) {
+                        val bytes = dbEngineStats.dbSizeBytes
+                        when {
+                            bytes >= 1024L * 1024L -> String.format("%.2f MB", bytes / (1024.0 * 1024.0))
+                            bytes >= 1024L -> "${bytes / 1024L} KB"
+                            else -> "$bytes B"
+                        }
+                    }
+                    val sqliteCacheMb = (kotlin.math.abs(deviceProfile.sqliteCacheSizeKb) / 1024).coerceAtLeast(1)
+                    val systemSyncActive = dbEngineStats.isSmsBridgeActive || dbEngineStats.isContactsBridgeActive
+
+                    SettingsSectionCard(
+                        icon = Icons.Filled.Storage,
+                        title = if (isSwLang) "Mfumo wa Simu & Database" else "Device Engine & Database",
+                        subtitle = null,
+                        accent = MaterialTheme.colorScheme.primary,
+                        expanded = engineDbExpanded,
+                        onToggleExpand = { engineDbExpanded = !engineDbExpanded },
+                        statusBadge = tierBadge,
+                        statusBadgeColor = MaterialTheme.colorScheme.primary,
+                        headerTestTag = "settings_engine_db_header"
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            // Hardware Capability Banner
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Speed,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Text(
+                                                text = deviceProfile.deviceModel,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Surface(
+                                            shape = RoundedCornerShape(50),
+                                            color = MaterialTheme.colorScheme.primaryContainer
+                                        ) {
+                                            Text(
+                                                text = tierBadge,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                            )
+                                        }
+                                    }
+
+                                    Text(
+                                        text = if (isSwLang) {
+                                            "RAM: ${deviceProfile.availRamGbDisplay} / ${deviceProfile.totalRamGbDisplay} • CPU: ${deviceProfile.cpuCores} Cores • ${deviceProfile.androidVersionLabel}"
+                                        } else {
+                                            "RAM: ${deviceProfile.availRamGbDisplay} / ${deviceProfile.totalRamGbDisplay} • CPU: ${deviceProfile.cpuCores} Cores • ${deviceProfile.androidVersionLabel}"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+
+                                    Text(
+                                        text = if (isSwLang) {
+                                            "SQLite ${dbEngineStats.journalMode} Cache ${sqliteCacheMb}MB • Workers ${deviceProfile.parallelWorkerCount}x • Kujirekebisha kiotomatiki kulingana na nguvu ya simu."
+                                        } else {
+                                            "SQLite ${dbEngineStats.journalMode} Cache ${sqliteCacheMb}MB • ${deviceProfile.parallelWorkerCount}x Workers • Auto-tuned to phone hardware."
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            // Internal Database & Android System Bridge Metrics Grid
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = "${dbEngineStats.totalMessages}",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text(
+                                            text = if (isSwLang) "Jumbe DB" else "DB Messages",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = "${dbEngineStats.systemContactsCount + dbEngineStats.localContacts}",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text(
+                                            text = if (isSwLang) "Mawasiliano" else "Contacts",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = dbSizeLabel,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = if (dbEngineStats.integrityOk) {
+                                                if (isSwLang) "Afya: Imara" else "Health: OK"
+                                            } else {
+                                                if (isSwLang) "Kagua DB" else "Check DB"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Android System Live Sync Indicator
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Memory,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = if (isSwLang) {
+                                            "Daraja la Android (SMS & Contacts)"
+                                        } else {
+                                            "Android System Bridge (SMS & Contacts)"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Text(
+                                    text = if (systemSyncActive) {
+                                        if (isSwLang) "IMEUNGANISHWA" else "LIVE"
+                                    } else {
+                                        if (isSwLang) "TAYARI" else "READY"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+
+                            Button(
+                                onClick = onOptimizeDatabaseNow,
+                                enabled = !isOptimizingDatabase,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("settings_optimize_database_button")
+                            ) {
+                                if (isOptimizingDatabase) {
+                                    CircularProgressIndicator(
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Filled.Sync,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (isOptimizingDatabase) {
+                                        if (isSwLang) "Inaboresha Database..." else "Optimizing Database..."
+                                    } else {
+                                        if (isSwLang) "Boresha Database & Sawazisha" else "Optimize DB & System Sync"
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Language Switcher (Minimized by default with current language badge)
+            item {
+                StaggeredEntrance(index = 4) {
                     SettingsSectionCard(
                         icon = Icons.Filled.Language,
                         title = s.settingsLanguageCard,

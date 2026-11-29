@@ -1,10 +1,14 @@
 package com.example.data
 
+import android.content.ComponentCallbacks2
+import android.content.Context
 import com.example.security.HiddenVaultLogger
 import com.example.security.SmsAdBlockerEngine
 import com.example.security.VaultCryptoManager
 import com.example.service.ContactsLoader
 import com.example.service.SimCardManager
+import com.example.system.DevicePerformanceEngine
+import com.example.system.DevicePerformanceProfile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -18,10 +22,31 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 
+data class DatabaseEngineUiStats(
+    val totalMessages: Int = 0,
+    val activeMessages: Int = 0,
+    val scheduledMessages: Int = 0,
+    val trashedMessages: Int = 0,
+    val totalTemplates: Int = 0,
+    val localContacts: Int = 0,
+    val systemContactsCount: Int = 0,
+    val dbSizeBytes: Long = 0L,
+    val walSizeBytes: Long = 0L,
+    val journalMode: String = "WAL",
+    val integrityOk: Boolean = true,
+    val isSmsBridgeActive: Boolean = false,
+    val isContactsBridgeActive: Boolean = false,
+    val lastSmsSyncTimestamp: Long = 0L,
+    val lastContactsSyncTimestamp: Long = 0L,
+    val lastDbOptimizeTimestamp: Long = 0L,
+    val cachedDecryptedEntries: Int = 0
+)
+
 class SiriSmsRepository(
     private val dao: SiriSmsDao,
     private val crypto: VaultCryptoManager,
-    private val vaultLogger: HiddenVaultLogger
+    private val vaultLogger: HiddenVaultLogger,
+    initialProfile: DevicePerformanceProfile = DevicePerformanceEngine.currentOrDefault()
 ) {
 
     private data class CachedDecryptedMessage(
@@ -29,10 +54,61 @@ class SiriSmsRepository(
         val decrypted: DecryptedSmsMessage
     )
 
+    @Volatile
+    private var performanceProfile: DevicePerformanceProfile = initialProfile
+
+    fun updatePerformanceProfile(profile: DevicePerformanceProfile) {
+        performanceProfile = profile
+        enforceCacheCap(profile.decryptCacheMaxEntries)
+    }
+
     companion object {
         // Process-wide O(1) RAM decryption cache shared across ViewModel, Receivers, and Bubbles
-        private val messageDecryptCache = ConcurrentHashMap<Long, CachedDecryptedMessage>(16384)
-        private const val SAFE_CURSOR_PAGE_SIZE = 3000
+        private val messageDecryptCache = ConcurrentHashMap<Long, CachedDecryptedMessage>(4096)
+
+        fun currentCacheSize(): Int = messageDecryptCache.size
+
+        private fun enforceCacheCap(maxEntries: Int) {
+            val safeCap = maxEntries.coerceAtLeast(1000)
+            if (messageDecryptCache.size <= safeCap) return
+            var toRemove = messageDecryptCache.size - (safeCap * 3 / 4)
+            val iter = messageDecryptCache.keys.iterator()
+            while (toRemove > 0 && iter.hasNext()) {
+                iter.next()
+                iter.remove()
+                toRemove--
+            }
+        }
+
+        /**
+         * Responds to Android OS memory pressure signals (ComponentCallbacks2.onTrimMemory)
+         * so 1–2 GB entry-level devices NEVER suffer OutOfMemoryError.
+         */
+        @Suppress("DEPRECATION")
+        fun trimMemoryCache(trimLevel: Int) {
+            when {
+                trimLevel >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
+                    trimLevel >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE -> {
+                    messageDecryptCache.clear()
+                }
+                trimLevel >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+                    trimLevel >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> {
+                    val target = if (DevicePerformanceEngine.currentOrDefault().isLowRamDevice) {
+                        0
+                    } else {
+                        (messageDecryptCache.size / 2).coerceAtMost(8_000)
+                    }
+                    if (target <= 0) {
+                        messageDecryptCache.clear()
+                    } else {
+                        enforceCacheCap(target)
+                    }
+                }
+                trimLevel >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE -> {
+                    enforceCacheCap(DevicePerformanceEngine.currentOrDefault().decryptCacheMaxEntries / 2)
+                }
+            }
+        }
     }
 
     private fun computeRowStateHash(e: SmsMessageEntity): Int {
@@ -48,56 +124,60 @@ class SiriSmsRepository(
     }
 
     /**
-     * CursorWindow-safe full table loader: reads in 3,000-row chunks whenever the table exceeds
-     * 3,000 rows so Android's 2MB SQLite CursorWindow NEVER overflows even with 600,000+ SMS.
+     * CursorWindow-safe full table loader: reads in hardware-adaptive page chunks
+     * so Android's 2MB SQLite CursorWindow NEVER overflows even on low-RAM phones or 600k+ SMS archives.
      */
     private suspend fun getAllMessagesOnceSafe(): List<SmsMessageEntity> {
+        val pageSize = performanceProfile.cursorPageSize.coerceIn(500, 4500)
         return try {
             val total = runCatching { dao.countAllMessagesOnce() }.getOrDefault(0)
             if (total <= 0) return emptyList()
-            if (total <= SAFE_CURSOR_PAGE_SIZE) {
+            if (total <= pageSize) {
                 return dao.getAllMessagesOnce()
             }
             val out = ArrayList<SmsMessageEntity>(total)
             var offset = 0
-            while (offset < total + SAFE_CURSOR_PAGE_SIZE) {
-                val page = dao.getAllMessagesPaged(limit = SAFE_CURSOR_PAGE_SIZE, offset = offset)
+            while (offset < total + pageSize) {
+                val page = dao.getAllMessagesPaged(limit = pageSize, offset = offset)
                 if (page.isEmpty()) break
                 out.addAll(page)
-                if (page.size < SAFE_CURSOR_PAGE_SIZE) break
+                if (page.size < pageSize) break
                 offset += page.size
             }
             out
         } catch (_: Throwable) {
-            // Fallback to paged reading if count or single query threw an exception
+            // Fallback to smaller paged reading if count or single query threw an exception
+            val fallbackPageSize = (pageSize / 2).coerceAtLeast(400)
             val out = ArrayList<SmsMessageEntity>()
             var offset = 0
             while (true) {
                 val page = runCatching {
-                    dao.getAllMessagesPaged(limit = 1500, offset = offset)
+                    dao.getAllMessagesPaged(limit = fallbackPageSize, offset = offset)
                 }.getOrDefault(emptyList())
                 if (page.isEmpty()) break
                 out.addAll(page)
-                if (page.size < 1500) break
+                if (page.size < fallbackPageSize) break
                 offset += page.size
             }
             out
         }
     }
 
-    val activeMessages: Flow<List<DecryptedSmsMessage>> = dao.observeActiveMessages()
+    val activeMessages: Flow<List<DecryptedSmsMessage>> = dao.observeActiveMessagesLimited(
+        performanceProfile.activeMessagesObserveLimit.coerceIn(1000, 7500)
+    )
         .conflate()
         .map { list ->
-            if (list.size <= 12_000) {
+            val workers = performanceProfile.parallelWorkerCount.coerceIn(1, 8)
+            if (workers <= 1 || list.size <= 3_000) {
                 val out = ArrayList<DecryptedSmsMessage>(list.size)
                 for (i in 0 until list.size) {
                     out.add(list[i].toDecryptedCached())
                 }
                 out
             } else {
-                // Multi-core lock-free parallel decryption for 12k..600k+ SMS
+                // Multi-core lock-free parallel decryption scaled to phone's real CPU & RAM tier
                 coroutineScope {
-                    val workers = Runtime.getRuntime().availableProcessors().coerceIn(2, 8)
                     val chunkSize = (list.size + workers - 1) / workers
                     val deferred = (0 until workers).mapNotNull { w ->
                         val start = w * chunkSize
@@ -195,14 +275,14 @@ class SiriSmsRepository(
             deletedAt = deletedAt,
             canonicalThreadKey = threadKey
         )
-        if (id > 0L && messageDecryptCache.size < 250_000) {
+        if (id > 0L && messageDecryptCache.size < performanceProfile.decryptCacheMaxEntries) {
             messageDecryptCache[id] = CachedDecryptedMessage(hash, dec)
         }
         return dec
     }
 
     private fun preCacheInsertedRow(entity: SmsMessageEntity, assignedId: Long, plainBody: String) {
-        if (assignedId <= 0L || messageDecryptCache.size >= 250_000) return
+        if (assignedId <= 0L || messageDecryptCache.size >= performanceProfile.decryptCacheMaxEntries) return
         val withId = entity.copy(id = assignedId)
         val hash = computeRowStateHash(withId)
         val cleanPhone = ContactsLoader.cleanSenderIdentifier(withId.phoneNumber)
@@ -1301,5 +1381,100 @@ class SiriSmsRepository(
             title = "Emergency Vault Wipe Executed",
             detail = "10 consecutive failed passcode attempts triggered local data shred."
         )
+    }
+
+    val systemSyncState: Flow<SystemSyncStateEntity?> = dao.observeSystemSyncState()
+        .catch { emit(null) }
+
+    suspend fun recordSystemSyncState(
+        context: Context,
+        smsSynced: Boolean = false,
+        contactsSynced: Boolean = false,
+        dbOptimized: Boolean = false,
+        systemContactsCount: Int? = null,
+        integrityOk: Boolean? = null
+    ): SystemSyncStateEntity = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val existing = runCatching { dao.getSystemSyncStateOnce() }.getOrNull() ?: SystemSyncStateEntity()
+        val profile = DevicePerformanceEngine.profile(context)
+        val totalMessages = runCatching { dao.countAllMessagesOnce() }.getOrDefault(existing.syncedSmsCount)
+        val (totalSizeBytes, _) = SiriSmsDatabase.getDatabaseDiskStats(context)
+
+        val updated = existing.copy(
+            id = 1,
+            lastSmsSyncTimestamp = if (smsSynced) now else existing.lastSmsSyncTimestamp,
+            lastContactsSyncTimestamp = if (contactsSynced) now else existing.lastContactsSyncTimestamp,
+            lastDbOptimizeTimestamp = if (dbOptimized) now else existing.lastDbOptimizeTimestamp,
+            syncedSmsCount = totalMessages,
+            syncedContactsCount = systemContactsCount ?: existing.syncedContactsCount,
+            performanceTier = profile.tier.code,
+            dbSizeBytes = totalSizeBytes,
+            integrityStatus = when (integrityOk) {
+                true -> "OK"
+                false -> "REPAIR_NEEDED"
+                null -> existing.integrityStatus
+            },
+            androidApiLevel = android.os.Build.VERSION.SDK_INT,
+            updatedAt = now
+        )
+        runCatching { dao.upsertSystemSyncState(updated) }
+        updated
+    }
+
+    suspend fun getDatabaseEngineStats(
+        context: Context,
+        systemContactsCount: Int,
+        isSmsBridgeActive: Boolean,
+        isContactsBridgeActive: Boolean
+    ): DatabaseEngineUiStats = withContext(Dispatchers.IO) {
+        val totalMessages = runCatching { dao.countAllMessagesOnce() }.getOrDefault(0)
+        val activeMessages = runCatching { dao.countActiveMessagesOnce() }.getOrDefault(0)
+        val scheduledMessages = runCatching { dao.countScheduledMessagesOnce() }.getOrDefault(0)
+        val trashedMessages = runCatching { dao.countTrashedMessagesOnce() }.getOrDefault(0)
+        val totalTemplates = runCatching { dao.countAllTemplates() }.getOrDefault(0)
+        val localContacts = runCatching { dao.countLocalContactsOnce() }.getOrDefault(0)
+        val syncState = runCatching { dao.getSystemSyncStateOnce() }.getOrNull()
+        val (totalSize, walSize) = SiriSmsDatabase.getDatabaseDiskStats(context)
+
+        DatabaseEngineUiStats(
+            totalMessages = totalMessages,
+            activeMessages = activeMessages,
+            scheduledMessages = scheduledMessages,
+            trashedMessages = trashedMessages,
+            totalTemplates = totalTemplates,
+            localContacts = localContacts,
+            systemContactsCount = systemContactsCount,
+            dbSizeBytes = totalSize,
+            walSizeBytes = walSize,
+            journalMode = "WAL",
+            integrityOk = syncState?.integrityStatus != "REPAIR_NEEDED",
+            isSmsBridgeActive = isSmsBridgeActive,
+            isContactsBridgeActive = isContactsBridgeActive,
+            lastSmsSyncTimestamp = syncState?.lastSmsSyncTimestamp ?: 0L,
+            lastContactsSyncTimestamp = syncState?.lastContactsSyncTimestamp ?: 0L,
+            lastDbOptimizeTimestamp = syncState?.lastDbOptimizeTimestamp ?: 0L,
+            cachedDecryptedEntries = currentCacheSize()
+        )
+    }
+
+    suspend fun optimizeAndVerifyDatabase(
+        context: Context,
+        systemContactsCount: Int
+    ): DbMaintenanceReport {
+        val profile = DevicePerformanceEngine.refresh(context)
+        updatePerformanceProfile(profile)
+        val report = SiriSmsDatabase.runMaintenanceOptimize(context)
+        recordSystemSyncState(
+            context = context,
+            dbOptimized = true,
+            systemContactsCount = systemContactsCount,
+            integrityOk = report.integrityOk
+        )
+        vaultLogger.appendLog(
+            category = "DATABASE_ENGINE",
+            title = "SQLite WAL Optimized (${profile.tier.code})",
+            detail = "Messages: ${report.totalMessages} • Size: ${report.totalSizeBytes / 1024} KB • Check: ${if (report.integrityOk) "OK" else "WARN"} (${report.durationMs}ms)"
+        )
+        return report
     }
 }

@@ -61,6 +61,21 @@ data class SavedContactEntity(
     val createdAt: Long = System.currentTimeMillis()
 )
 
+@Entity(tableName = "system_sync_state")
+data class SystemSyncStateEntity(
+    @PrimaryKey val id: Int = 1,
+    val lastSmsSyncTimestamp: Long = 0L,
+    val lastContactsSyncTimestamp: Long = 0L,
+    val lastDbOptimizeTimestamp: Long = 0L,
+    val syncedSmsCount: Int = 0,
+    val syncedContactsCount: Int = 0,
+    val performanceTier: String = "BALANCED",
+    val dbSizeBytes: Long = 0L,
+    val integrityStatus: String = "OK",
+    val androidApiLevel: Int = android.os.Build.VERSION.SDK_INT,
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
 data class DecryptedSmsMessage(
     val id: Long,
     val contactName: String,

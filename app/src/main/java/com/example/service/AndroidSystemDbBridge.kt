@@ -1,0 +1,138 @@
+package com.example.service
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.provider.ContactsContract
+import android.provider.Telephony
+import androidx.core.content.ContextCompat
+import com.example.system.DevicePerformanceEngine
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * Live Android System <-> Internal Room Database Bridge.
+ *
+ * Observes both Android's Telephony SMS ContentProvider AND ContactsContract ContentProvider
+ * with hardware-adaptive debouncing from [DevicePerformanceEngine], keeping MengiTex's
+ * encrypted SQLite/Room database synchronized in real time with the phone's Android system.
+ */
+class AndroidSystemDbBridge(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val onSystemSmsChanged: () -> Unit,
+    private val onSystemContactsChanged: () -> Unit
+) {
+    private val appContext = context.applicationContext
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private var smsObserver: ContentObserver? = null
+    private var contactsObserver: ContentObserver? = null
+    private var smsDebounceJob: Job? = null
+    private var contactsDebounceJob: Job? = null
+
+    @Volatile
+    var isSmsBridgeActive: Boolean = false
+        private set
+
+    @Volatile
+    var isContactsBridgeActive: Boolean = false
+        private set
+
+    /**
+     * Registers or refreshes Android OS ContentObservers based on currently granted permissions.
+     * Safe to call multiple times (e.g., on startup and right after user grants runtime permissions).
+     */
+    fun startOrRefresh() {
+        val hasReadSms = ContextCompat.checkSelfPermission(
+            appContext,
+            Manifest.permission.READ_SMS
+        ) == PackageManager.PERMISSION_GRANTED
+
+        val hasReadContacts = ContextCompat.checkSelfPermission(
+            appContext,
+            Manifest.permission.READ_CONTACTS
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (hasReadSms && smsObserver == null) {
+            runCatching {
+                val obs = object : ContentObserver(mainHandler) {
+                    override fun onChange(selfChange: Boolean) {
+                        super.onChange(selfChange)
+                        val debounceMs = DevicePerformanceEngine.currentOrDefault().systemObserverDebounceMs
+                        smsDebounceJob?.cancel()
+                        smsDebounceJob = scope.launch {
+                            delay(debounceMs)
+                            onSystemSmsChanged()
+                        }
+                    }
+                }
+                appContext.contentResolver.registerContentObserver(
+                    Telephony.Sms.CONTENT_URI,
+                    true,
+                    obs
+                )
+                smsObserver = obs
+                isSmsBridgeActive = true
+            }.onFailure {
+                isSmsBridgeActive = false
+            }
+        } else if (!hasReadSms && smsObserver != null) {
+            runCatching { appContext.contentResolver.unregisterContentObserver(smsObserver!!) }
+            smsObserver = null
+            isSmsBridgeActive = false
+        }
+
+        if (hasReadContacts && contactsObserver == null) {
+            runCatching {
+                val obs = object : ContentObserver(mainHandler) {
+                    override fun onChange(selfChange: Boolean) {
+                        super.onChange(selfChange)
+                        val debounceMs = (DevicePerformanceEngine.currentOrDefault().systemObserverDebounceMs * 3L)
+                            .coerceAtLeast(350L)
+                        contactsDebounceJob?.cancel()
+                        contactsDebounceJob = scope.launch {
+                            delay(debounceMs)
+                            onSystemContactsChanged()
+                        }
+                    }
+                }
+                appContext.contentResolver.registerContentObserver(
+                    ContactsContract.Contacts.CONTENT_URI,
+                    true,
+                    obs
+                )
+                contactsObserver = obs
+                isContactsBridgeActive = true
+            }.onFailure {
+                isContactsBridgeActive = false
+            }
+        } else if (!hasReadContacts && contactsObserver != null) {
+            runCatching { appContext.contentResolver.unregisterContentObserver(contactsObserver!!) }
+            contactsObserver = null
+            isContactsBridgeActive = false
+        }
+    }
+
+    fun stop() {
+        smsDebounceJob?.cancel()
+        contactsDebounceJob?.cancel()
+        smsDebounceJob = null
+        contactsDebounceJob = null
+        smsObserver?.let { obs ->
+            runCatching { appContext.contentResolver.unregisterContentObserver(obs) }
+        }
+        contactsObserver?.let { obs ->
+            runCatching { appContext.contentResolver.unregisterContentObserver(obs) }
+        }
+        smsObserver = null
+        contactsObserver = null
+        isSmsBridgeActive = false
+        isContactsBridgeActive = false
+    }
+}

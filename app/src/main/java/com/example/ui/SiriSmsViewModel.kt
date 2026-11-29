@@ -19,6 +19,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.cloud.CloudBackupRecord
 import com.example.cloud.CloudBackupRepository
 import com.example.data.ContactItem
+import com.example.data.DatabaseEngineUiStats
 import com.example.data.DecryptedSmsMessage
 import com.example.data.DecryptedTemplate
 import com.example.data.LiveSmsEventBus
@@ -43,6 +44,7 @@ import com.example.security.NotificationPriorityLevel
 import com.example.security.NotificationVibratePattern
 import com.example.security.PortableBackupCrypto
 import com.example.security.SecurityPreferences
+import com.example.service.AndroidSystemDbBridge
 import com.example.service.GithubSelfInstallOutcome
 import com.example.security.SecuritySettings
 import com.example.security.SmsAdBlockerEngine
@@ -60,6 +62,8 @@ import com.example.service.MengiTexNotificationManager
 import com.example.service.SimCardManager
 import com.example.service.SmsDispatchManager
 import com.example.service.VoiceDictationHelper
+import com.example.system.DevicePerformanceEngine
+import com.example.system.DevicePerformanceProfile
 import com.example.ui.components.SystemPartId
 import com.example.ui.components.SystemPartUpgradeStage
 import com.example.ui.components.SystemUpgradeAllState
@@ -163,12 +167,16 @@ data class SiriSmsUiState(
     val hasLoadedSettings: Boolean = false,
     val hasUpgradeAvailable: Boolean = false,
     val latestUpgradeTag: String = "",
-    val systemUpgradeState: SystemUpgradeAllState = SystemUpgradeAllState()
+    val systemUpgradeState: SystemUpgradeAllState = SystemUpgradeAllState(),
+    val deviceProfile: DevicePerformanceProfile = DevicePerformanceEngine.currentOrDefault(),
+    val dbEngineStats: DatabaseEngineUiStats = DatabaseEngineUiStats(),
+    val isOptimizingDatabase: Boolean = false
 )
 
 class SiriSmsViewModel(application: Application) : AndroidViewModel(application) {
 
     private val appContext = application.applicationContext
+    private val initialDeviceProfile: DevicePerformanceProfile = DevicePerformanceEngine.profile(appContext)
     val crypto = VaultCryptoManager(appContext)
     val vaultLogger = HiddenVaultLogger(appContext, crypto)
     private val preferences = SecurityPreferences(appContext)
@@ -180,7 +188,8 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         SiriSmsRepository(
             dao = SiriSmsDatabase.getInstance(appContext).dao(),
             crypto = crypto,
-            vaultLogger = vaultLogger
+            vaultLogger = vaultLogger,
+            initialProfile = initialDeviceProfile
         )
     }
 
@@ -189,7 +198,10 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         SmsInstantCache.loadMemoryOnly()
 
     private val _uiState = MutableStateFlow(
-        SiriSmsUiState(isInitialMessagesLoaded = initialInstantMessages.isNotEmpty())
+        SiriSmsUiState(
+            isInitialMessagesLoaded = initialInstantMessages.isNotEmpty(),
+            deviceProfile = initialDeviceProfile
+        )
     )
     val uiState: StateFlow<SiriSmsUiState> = _uiState.asStateFlow()
 
@@ -293,11 +305,10 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
     private var pendingDeltaSync = false
     @Volatile
     private var lastDeltaSyncMillis = 0L
-    private var deltaSyncDebounceJob: Job? = null
     private var diskCacheSaveJob: Job? = null
     private var autoGuardianSaveJob: Job? = null
     private var channelSyncJob: Job? = null
-    private var smsContentObserver: ContentObserver? = null
+    private var systemDbBridge: AndroidSystemDbBridge? = null
     @Volatile
     private var isSelfHealingRunning = false
     @Volatile
@@ -385,7 +396,8 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
             if (_activeMessages.value.isEmpty()) {
-                val quickSlice = runCatching { repository.getRecentActiveMessagesOnce(120) }.getOrDefault(emptyList())
+                val quickLimit = DevicePerformanceEngine.profile(appContext).initialHydrationLimit
+                val quickSlice = runCatching { repository.getRecentActiveMessagesOnce(quickLimit) }.getOrDefault(emptyList())
                 if (quickSlice.isNotEmpty() && _activeMessages.value.isEmpty()) {
                     SmsInstantCache.updateMemory(quickSlice)
                     _activeMessages.value = quickSlice
@@ -877,33 +889,122 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
 
     private fun registerRealtimeTelephonyObserver() {
         runCatching {
-            val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
-                override fun onChange(selfChange: Boolean) {
-                    super.onChange(selfChange)
-                    // Short 150ms debounce instead of dropping events: catches incoming SMS immediately
-                    // even on devices where MengiTex is not the Default SMS App.
-                    deltaSyncDebounceJob?.cancel()
-                    deltaSyncDebounceJob = viewModelScope.launch {
-                        delay(15L)
-                        syncNewDeviceSmsDelta(force = true)
+            val bridge = systemDbBridge ?: AndroidSystemDbBridge(
+                context = appContext,
+                scope = viewModelScope,
+                onSystemSmsChanged = {
+                    syncNewDeviceSmsDelta(force = true)
+                },
+                onSystemContactsChanged = {
+                    refreshSystemEnvironment(forceReloadContacts = true)
+                }
+            ).also { systemDbBridge = it }
+            bridge.startOrRefresh()
+            refreshDatabaseEngineStatsAsync()
+        }
+    }
+
+    /**
+     * Dynamically frees RAM decryption caches and re-profiles device hardware
+     * whenever Android OS signals memory pressure (essential for 1–2 GB entry-level phones).
+     */
+    fun onTrimMemory(level: Int) {
+        SiriSmsRepository.trimMemoryCache(level)
+        viewModelScope.launch(Dispatchers.IO) {
+            val refreshed = DevicePerformanceEngine.refresh(appContext)
+            repository.updatePerformanceProfile(refreshed)
+            _uiState.update { it.copy(deviceProfile = refreshed) }
+            refreshDatabaseEngineStatsAsync()
+        }
+    }
+
+    fun refreshDatabaseEngineStatsAsync() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val refreshedProfile = DevicePerformanceEngine.profile(appContext)
+            repository.updatePerformanceProfile(refreshedProfile)
+            val stats = repository.getDatabaseEngineStats(
+                context = appContext,
+                systemContactsCount = _uiState.value.deviceContacts.size,
+                isSmsBridgeActive = systemDbBridge?.isSmsBridgeActive ?: false,
+                isContactsBridgeActive = systemDbBridge?.isContactsBridgeActive ?: false
+            )
+            _uiState.update {
+                it.copy(
+                    deviceProfile = refreshedProfile,
+                    dbEngineStats = stats
+                )
+            }
+        }
+    }
+
+    /**
+     * Runs real SQLite WAL checkpoint, PRAGMA optimize, quick_check integrity scan,
+     * hardware profile re-calibration, and Android System SMS/Contacts delta sync.
+     */
+    fun optimizeDatabaseAndSyncNow() {
+        if (_uiState.value.isOptimizingDatabase) return
+        _uiState.update { it.copy(isOptimizingDatabase = true) }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val refreshedProfile = DevicePerformanceEngine.refresh(appContext)
+                repository.updatePerformanceProfile(refreshedProfile)
+                systemDbBridge?.startOrRefresh()
+
+                if (ContactsLoader.hasContactsPermission(appContext)) {
+                    val loaded = runCatching { ContactsLoader.loadDeviceContacts(appContext) }.getOrNull()
+                    if (loaded != null) {
+                        _uiState.update { it.copy(deviceContacts = loaded) }
+                        repository.recordSystemSyncState(
+                            context = appContext,
+                            contactsSynced = true,
+                            systemContactsCount = loaded.size
+                        )
                     }
                 }
+
+                if (localBackupManager.hasReadSmsPermission()) {
+                    syncNewDeviceSmsDelta(force = true)
+                }
+
+                val report = repository.optimizeAndVerifyDatabase(
+                    context = appContext,
+                    systemContactsCount = _uiState.value.deviceContacts.size
+                )
+                val stats = repository.getDatabaseEngineStats(
+                    context = appContext,
+                    systemContactsCount = _uiState.value.deviceContacts.size,
+                    isSmsBridgeActive = systemDbBridge?.isSmsBridgeActive ?: false,
+                    isContactsBridgeActive = systemDbBridge?.isContactsBridgeActive ?: false
+                )
+                _uiState.update {
+                    it.copy(
+                        deviceProfile = refreshedProfile,
+                        dbEngineStats = stats,
+                        isOptimizingDatabase = false
+                    )
+                }
+                val tierLabel = if (isEnglish()) refreshedProfile.tier.labelEn else refreshedProfile.tier.labelSw
+                showBanner(
+                    msg(
+                        "Database imeboreshwa (${report.durationMs}ms) • Hali: $tierLabel • Jumbe ${report.totalMessages}",
+                        "Database optimized (${report.durationMs}ms) • Mode: $tierLabel • ${report.totalMessages} messages"
+                    )
+                )
+            } catch (t: Throwable) {
+                _uiState.update { it.copy(isOptimizingDatabase = false) }
+                showBanner(
+                    msg(
+                        "Imeshindwa kuboresha Database: ${t.message ?: "Jaribu tena"}",
+                        "Database optimization failed: ${t.message ?: "Try again"}"
+                    )
+                )
             }
-            appContext.contentResolver.registerContentObserver(
-                Telephony.Sms.CONTENT_URI,
-                true,
-                observer
-            )
-            smsContentObserver = observer
         }
     }
 
     override fun onCleared() {
-        smsContentObserver?.let { obs ->
-            runCatching { appContext.contentResolver.unregisterContentObserver(obs) }
-        }
-        smsContentObserver = null
-        deltaSyncDebounceJob?.cancel()
+        systemDbBridge?.stop()
+        systemDbBridge = null
         diskCacheSaveJob?.cancel()
         autoGuardianSaveJob?.cancel()
         channelSyncJob?.cancel()
@@ -1096,6 +1197,10 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 appContext.contentResolver.persistedUriPermissions.any { it.isReadPermission }
             }.getOrDefault(false)
 
+            val refreshedProfile = DevicePerformanceEngine.refresh(appContext)
+            repository.updatePerformanceProfile(refreshedProfile)
+            systemDbBridge?.startOrRefresh()
+
             _uiState.update { state ->
                 val currentSub = state.settings.selectedSimSubId
                 val validSub = if (sims.any { it.subscriptionId == currentSub }) {
@@ -1116,7 +1221,8 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                     hasNotificationPermission = hasNotifPerm,
                     activeNotificationCount = activeNotifs,
                     isDefaultSmsApp = isDefaultSms,
-                    isCallScreeningRoleHeld = hasCallRole
+                    isCallScreeningRoleHeld = hasCallRole,
+                    deviceProfile = refreshedProfile
                 )
             }
 
@@ -1139,12 +1245,22 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 if (loaded != existingContacts) {
                     _uiState.update { it.copy(deviceContacts = loaded) }
                 }
+                if (hasContacts) {
+                    runCatching {
+                        repository.recordSystemSyncState(
+                            context = appContext,
+                            contactsSynced = true,
+                            systemContactsCount = loaded.size
+                        )
+                    }
+                }
             }
 
-            // Smart Phone SMS Sync:
+            // Smart Phone SMS Sync scaled to the phone's real hardware performance tier:
             if (localBackupManager.hasReadSmsPermission()) {
                 val existingCount = runCatching { repository.countActiveMessagesOnce() }.getOrDefault(0)
                 val initialFullDone = syncPrefs.getBoolean("initial_full_sync_done", false) && existingCount > 0
+                val adaptiveBatch = refreshedProfile.systemSyncBatchSize.coerceIn(100, 1000)
 
                 if (!initialFullDone && !hasAutoSyncedPhoneSmsThisSession) {
                     hasAutoSyncedPhoneSmsThisSession = true
@@ -1152,7 +1268,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                         val currentSettings = _uiState.value.settings
                         val currentContacts = allContacts.value
                         var session: SiriSmsRepository.StreamingImportSession? = null
-                        localBackupManager.streamSystemDeviceSms(batchSize = 500) { chunk, _ ->
+                        localBackupManager.streamSystemDeviceSms(batchSize = adaptiveBatch) { chunk, _ ->
                             val activeSession = session ?: repository.beginStreamingImportSession(
                                 replaceExisting = false,
                                 savedContacts = currentContacts,
@@ -1165,6 +1281,11 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                             repository.ingestStreamingBatch(activeSession, chunk, "Phone SMS")
                         }
                         syncPrefs.edit().putBoolean("initial_full_sync_done", true).apply()
+                        repository.recordSystemSyncState(
+                            context = appContext,
+                            smsSynced = true,
+                            systemContactsCount = _uiState.value.deviceContacts.size
+                        )
                     }
                 } else {
                     hasAutoSyncedPhoneSmsThisSession = true
@@ -1172,6 +1293,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                     syncNewDeviceSmsDelta(force = false)
                 }
             }
+            refreshDatabaseEngineStatsAsync()
             } finally {
                 isEnvRefreshRunning = false
             }
@@ -1202,8 +1324,9 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 val currentSettings = _uiState.value.settings
                 val currentContacts = allContacts.value
                 var session: SiriSmsRepository.StreamingImportSession? = null
+                val adaptiveBatch = DevicePerformanceEngine.profile(appContext).systemSyncBatchSize.coerceIn(100, 600)
                 localBackupManager.streamSystemDeviceSms(
-                    batchSize = 250,
+                    batchSize = adaptiveBatch,
                     minTimestampMillis = sinceTs,
                     includeMms = sinceTs == 0L
                 ) { chunk, _ ->
@@ -1219,6 +1342,14 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                         session = it
                     }
                     repository.ingestStreamingBatch(activeSession, chunk, "Phone SMS")
+                }
+                runCatching {
+                    repository.recordSystemSyncState(
+                        context = appContext,
+                        smsSynced = true,
+                        systemContactsCount = _uiState.value.deviceContacts.size
+                    )
+                    refreshDatabaseEngineStatsAsync()
                 }
             } catch (_: Exception) {
                 // Keep existing remembered messages untouched on transient ContentResolver error
@@ -1365,6 +1496,9 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
             ((destination == DrawerDestination.SECURITY || destination == DrawerDestination.USAGE_DASHBOARD) && vaultDataDirty)
         ) {
             viewModelScope.launch(Dispatchers.IO) { refreshVaultData(force = true) }
+        }
+        if (destination == DrawerDestination.SETTINGS) {
+            refreshDatabaseEngineStatsAsync()
         }
     }
 

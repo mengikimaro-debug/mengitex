@@ -14,6 +14,10 @@ interface SiriSmsDao {
     @Query("SELECT * FROM sms_messages WHERE isDeleted = 0 AND status != 'SCHEDULED' ORDER BY timestamp DESC LIMIT 5000")
     fun observeActiveMessages(): Flow<List<SmsMessageEntity>>
 
+    // Hardware-adaptive reactive observer so low-RAM phones keep memory lean while flagships load deeper history
+    @Query("SELECT * FROM sms_messages WHERE isDeleted = 0 AND status != 'SCHEDULED' ORDER BY timestamp DESC LIMIT :limit")
+    fun observeActiveMessagesLimited(limit: Int): Flow<List<SmsMessageEntity>>
+
     // Paged active messages reader for safe CursorWindow-free batch loading of large archives
     @Query("SELECT * FROM sms_messages WHERE isDeleted = 0 AND status != 'SCHEDULED' ORDER BY timestamp DESC LIMIT :limit OFFSET :offset")
     suspend fun getActiveMessagesPaged(limit: Int, offset: Int): List<SmsMessageEntity>
@@ -159,4 +163,23 @@ interface SiriSmsDao {
 
     @Query("DELETE FROM saved_contacts")
     suspend fun deleteAllLocalContacts()
+
+    // Android System Sync & Database Engine Telemetry
+    @Query("SELECT * FROM system_sync_state WHERE id = 1 LIMIT 1")
+    fun observeSystemSyncState(): Flow<SystemSyncStateEntity?>
+
+    @Query("SELECT * FROM system_sync_state WHERE id = 1 LIMIT 1")
+    suspend fun getSystemSyncStateOnce(): SystemSyncStateEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSystemSyncState(state: SystemSyncStateEntity)
+
+    @Query("SELECT COUNT(*) FROM saved_contacts")
+    suspend fun countLocalContactsOnce(): Int
+
+    @Query("SELECT COUNT(*) FROM sms_messages WHERE isDeleted = 1")
+    suspend fun countTrashedMessagesOnce(): Int
+
+    @Query("SELECT COUNT(*) FROM sms_messages WHERE isDeleted = 0 AND status = 'SCHEDULED'")
+    suspend fun countScheduledMessagesOnce(): Int
 }

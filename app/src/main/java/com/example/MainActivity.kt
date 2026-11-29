@@ -319,6 +319,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (isMainAppMountedState.value) {
+            viewModel.onTrimMemory(level)
+        }
+    }
+
     override fun onDestroy() {
         runCatching { unregisterReceiver(screenOffReceiver) }
         super.onDestroy()
@@ -1200,7 +1207,11 @@ private fun MengiTexAppRoot(
                                             onGithubAutoCheckChange = viewModel::setGithubAutoCheckUpdates,
                                             onGithubCacheRelease = viewModel::cacheGithubLatestRelease,
                                             onUpgradeAllSystems = viewModel::upgradeAllSystemsNow,
-                                            systemUpgradeState = uiState.systemUpgradeState
+                                            systemUpgradeState = uiState.systemUpgradeState,
+                                            deviceProfile = uiState.deviceProfile,
+                                            dbEngineStats = uiState.dbEngineStats,
+                                            isOptimizingDatabase = uiState.isOptimizingDatabase,
+                                            onOptimizeDatabaseNow = viewModel::optimizeDatabaseAndSyncNow
                                         )
 
                                         DrawerDestination.UPGRADE -> UpgradeScreen(
