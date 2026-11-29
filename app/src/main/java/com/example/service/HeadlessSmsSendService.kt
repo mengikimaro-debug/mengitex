@@ -50,6 +50,7 @@ class HeadlessSmsSendService : Service() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val appContext = applicationContext
+                VaultCryptoManager.bindContext(appContext)
                 val prefs = SecurityPreferences(appContext).getSnapshot()
                 val crypto = VaultCryptoManager(appContext)
                 val logger = HiddenVaultLogger(appContext, crypto)

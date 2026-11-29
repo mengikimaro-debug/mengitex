@@ -129,9 +129,9 @@ fun SecurityDrawerContent(
                 .padding(vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // 1. Android 17 Solid Hero Header Card (100% Opaque, borderless)
+            // 1. Samsung One UI Hero Header Card (Borderless 26dp)
             Surface(
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(26.dp),
                 color = drawerHeroBg,
                 shadowElevation = 0.dp,
                 modifier = Modifier
@@ -161,12 +161,29 @@ fun SecurityDrawerContent(
                                 modifier = Modifier.testTag("drawer_brand_logo")
                             )
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "MengiTex",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = drawerHeroFg,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = "MengiTex",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = drawerHeroFg,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = MaterialTheme.colorScheme.surfaceContainerLowest
+                                    ) {
+                                        Text(
+                                            text = "v${com.example.BuildConfig.VERSION_NAME}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
                                 if (detectedSims.isNotEmpty()) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -193,14 +210,13 @@ fun SecurityDrawerContent(
                 }
             }
 
-            // 2. Minimizable Security Level Control M3 Tonal Card
+            // 2. Minimizable Security Level Control One UI 26dp Card
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp),
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(26.dp),
                 color = drawerCardBg,
-                border = BorderStroke(1.dp, drawerCardBorder),
                 tonalElevation = 0.dp,
                 shadowElevation = 0.dp
             ) {
@@ -471,10 +487,10 @@ fun SecurityDrawerContent(
 private fun DrawerSectionHeader(text: String) {
     Text(
         text = text,
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.primary,
-        fontWeight = FontWeight.ExtraBold,
-        modifier = Modifier.padding(horizontal = 8.dp)
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)
     )
 }
 
@@ -493,9 +509,8 @@ private fun DrawerGroupCard(
     ) {
         DrawerSectionHeader(title)
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(26.dp),
             color = cardBg,
-            border = BorderStroke(1.dp, borderColor),
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
             modifier = Modifier.fillMaxWidth()
@@ -508,8 +523,9 @@ private fun DrawerGroupCard(
 @Composable
 private fun DrawerSubtleDivider(borderColor: Color) {
     HorizontalDivider(
-        modifier = Modifier.padding(start = 62.dp, end = 16.dp),
-        color = borderColor.copy(alpha = 0.55f)
+        modifier = Modifier.padding(start = 64.dp, end = 16.dp),
+        thickness = 0.6.dp,
+        color = borderColor.copy(alpha = 0.65f)
     )
 }
 
@@ -529,7 +545,7 @@ private fun DrawerActionTile(
         modifier = Modifier
             .fillMaxWidth()
             .premiumBounceClickable(pressedScale = 0.98f, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 11.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -537,8 +553,8 @@ private fun DrawerActionTile(
         Box(
             modifier = Modifier
                 .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                .clip(RoundedCornerShape(14.dp))
+                .background(accentColor.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center
         ) {
             Icon(

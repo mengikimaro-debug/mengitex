@@ -101,6 +101,9 @@ import com.example.ui.components.MengiTexLogoMark
 import com.example.ui.components.NextGenFilterPill
 import com.example.ui.components.NextGenGlassSurface
 import com.example.ui.components.NextGenGradientFab
+import com.example.ui.components.OneUiListDivider
+import com.example.ui.components.OneUiViewingHeader
+import com.example.ui.components.oneUiGroupedItemShape
 import androidx.compose.ui.graphics.luminance
 import com.example.ui.theme.android17AvatarColors
 import com.example.ui.theme.conversationRowBorderColor
@@ -476,16 +479,15 @@ fun InboxAndReportsScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Android 17 Material 3 Expressive Pill SearchBar
+            // Authentic Samsung One UI 7 / 8 Borderless Soft Search Pill
             Surface(
                 shape = RoundedCornerShape(50),
                 color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 tonalElevation = 0.dp,
-                shadowElevation = 1.dp,
+                shadowElevation = 0.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
             ) {
                 Row(
                     modifier = Modifier
@@ -809,53 +811,58 @@ fun InboxAndReportsScreen(
                     isSelected = false,
                     hasUnread = false
                 )
-                // First-ever DB hydration (when no instant cache exists yet): calm matte placeholder rows
+                // One UI Grouped Loading Skeleton Card
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
-                    repeat(5) {
+                    repeat(5) { idx ->
+                        val skShape = oneUiGroupedItemShape(idx, 5)
                         Surface(
-                            shape = RoundedCornerShape(24.dp),
+                            shape = skShape,
                             color = skeletonRowBg,
-                            border = BorderStroke(1.dp, skeletonRowBorder),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(72.dp)
+                                .height(74.dp)
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(horizontal = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Box(
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                Row(
                                     modifier = Modifier
-                                        .size(46.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                )
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        .weight(1f)
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .fillMaxWidth(0.45f)
-                                            .height(12.dp)
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                            .size(48.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
                                     )
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth(0.78f)
-                                            .height(10.dp)
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(MaterialTheme.colorScheme.surfaceContainer)
-                                    )
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(0.45f)
+                                                .height(12.dp)
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(0.78f)
+                                                .height(10.dp)
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                        )
+                                    }
+                                }
+                                if (idx < 4) {
+                                    OneUiListDivider()
                                 }
                             }
                         }
@@ -934,19 +941,52 @@ fun InboxAndReportsScreen(
                 }
             } else {
                 val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                val unreadThreadsTotal = remember(conversations) { conversations.count { it.unreadCount > 0 } }
+                val oneUiHeaderSubtitle = remember(conversations.size, unreadThreadsTotal, isSw, activeFilter) {
+                    when {
+                        unreadThreadsTotal > 0 -> if (isSw) {
+                            "Mazungumzo $unreadThreadsTotal hayajasomwa • Jumla ${conversations.size}"
+                        } else {
+                            "$unreadThreadsTotal unread • ${conversations.size} conversations"
+                        }
+                        else -> if (isSw) {
+                            "Mazungumzo ${conversations.size}"
+                        } else {
+                            "${conversations.size} conversations"
+                        }
+                    }
+                }
                 LazyColumn(
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 92.dp),
+                    verticalArrangement = Arrangement.spacedBy(0.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    items(
+                    // Authentic Samsung One UI Viewing-Area Large Header (scrolls naturally for one-handed reachability)
+                    if (trimmedQuery.isEmpty()) {
+                        item(key = "oneui_inbox_viewing_header", contentType = "oneui_header") {
+                            OneUiViewingHeader(
+                                title = when (activeFilter) {
+                                    InboxFilter.BLOCKED_ADS -> s.filterBlockedAds
+                                    InboxFilter.UNKNOWN_SILENT -> s.filterUnknownSilent
+                                    InboxFilter.SECRET -> s.filterSecret
+                                    else -> s.tabMessages
+                                },
+                                subtitle = oneUiHeaderSubtitle
+                            )
+                        }
+                    }
+
+                    itemsIndexed(
                         items = conversations,
-                        key = { "${it.isBlockedAdThread}_${it.normalizedPhone}" },
-                        contentType = { "conversation_row" }
-                    ) { thread ->
+                        key = { _, it -> "${it.isBlockedAdThread}_${it.normalizedPhone}" },
+                        contentType = { _, _ -> "conversation_row" }
+                    ) { index, thread ->
                         val isThreadSelected = thread.normalizedPhone in selectedThreadKeys
+                        val groupedShape = oneUiGroupedItemShape(index, conversations.size)
                         PremiumConversationRow(
                             thread = thread,
+                            rowShape = groupedShape,
+                            showBottomDivider = index < conversations.lastIndex,
                             highlightQuery = trimmedQuery,
                             isSelected = isThreadSelected,
                             isSelectionMode = isSelectionMode,
@@ -985,15 +1025,18 @@ fun InboxAndReportsScreen(
                     }
 
                     if (matchedNewContacts.isNotEmpty()) {
-                        items(
+                        item(key = "oneui_matched_contacts_spacer") {
+                            Spacer(modifier = Modifier.height(14.dp))
+                        }
+                        itemsIndexed(
                             items = matchedNewContacts,
-                            key = { "contact_match_${it.id}" },
-                            contentType = { "contact_search_match" }
-                        ) { contact ->
+                            key = { _, it -> "contact_match_${it.id}" },
+                            contentType = { _, _ -> "contact_search_match" }
+                        ) { idx, contact ->
                             val (avatarBg, avatarFg) = remember(contact.phoneNumber, isDarkTheme) {
                                 android17AvatarColors(contact.phoneNumber, isDarkTheme)
                             }
-                            val rowShape = RoundedCornerShape(24.dp)
+                            val rowShape = oneUiGroupedItemShape(idx, matchedNewContacts.size)
                             val highlightColor = MaterialTheme.colorScheme.primary
                             val highlightBg = MaterialTheme.colorScheme.primaryContainer
                             Surface(
@@ -1003,79 +1046,76 @@ fun InboxAndReportsScreen(
                                     isSelected = false,
                                     hasUnread = false
                                 ),
-                                border = BorderStroke(
-                                    1.dp,
-                                    conversationRowBorderColor(
-                                        isDark = isDarkTheme,
-                                        isSelected = false,
-                                        hasUnread = false
-                                    )
-                                ),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(rowShape)
                                     .clickable { onOpenConversation(contact.name, contact.phoneNumber) }
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Box(
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    Row(
                                         modifier = Modifier
-                                            .size(46.dp)
-                                            .clip(CircleShape)
-                                            .background(avatarBg)
-                                            .clickable {
-                                                inspectedProfileTarget = contact.name to contact.phoneNumber
-                                            },
-                                        contentAlignment = Alignment.Center
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 13.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(14.dp)
                                     ) {
-                                        Text(
-                                            text = extractInitials(contact.name),
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = avatarFg
-                                        )
-                                    }
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = buildSearchHighlightedText(contact.name, trimmedQuery, highlightColor, highlightBg),
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = buildSearchHighlightedText(contact.phoneNumber, trimmedQuery, highlightColor, highlightBg),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = MaterialTheme.colorScheme.primaryContainer
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        Box(
+                                            modifier = Modifier
+                                                .size(46.dp)
+                                                .clip(CircleShape)
+                                                .background(avatarBg)
+                                                .clickable {
+                                                    inspectedProfileTarget = contact.name to contact.phoneNumber
+                                                },
+                                            contentAlignment = Alignment.Center
                                         ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.ChatBubbleOutline,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(14.dp)
-                                            )
                                             Text(
-                                                text = s.searchStartNewChat,
-                                                style = MaterialTheme.typography.labelSmall,
+                                                text = extractInitials(contact.name),
+                                                style = MaterialTheme.typography.titleSmall,
                                                 fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.primary
+                                                color = avatarFg
                                             )
                                         }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = buildSearchHighlightedText(contact.name, trimmedQuery, highlightColor, highlightBg),
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = buildSearchHighlightedText(contact.phoneNumber, trimmedQuery, highlightColor, highlightBg),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Surface(
+                                            shape = RoundedCornerShape(50),
+                                            color = MaterialTheme.colorScheme.primaryContainer
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.ChatBubbleOutline,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                                Text(
+                                                    text = s.searchStartNewChat,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (idx < matchedNewContacts.lastIndex) {
+                                        OneUiListDivider()
                                     }
                                 }
                             }
@@ -1267,6 +1307,8 @@ fun InboxAndReportsScreen(
 @Composable
 private fun PremiumConversationRow(
     thread: ConversationThread,
+    rowShape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(26.dp),
+    showBottomDivider: Boolean = false,
     highlightQuery: String = "",
     isSelected: Boolean = false,
     isSelectionMode: Boolean = false,
@@ -1288,14 +1330,7 @@ private fun PremiumConversationRow(
     val highlightColor = MaterialTheme.colorScheme.primary
     val highlightBg = MaterialTheme.colorScheme.primaryContainer
 
-    val rowShape = RoundedCornerShape(24.dp)
     val rowBg = conversationRowContainerColor(
-        isDark = isDark,
-        isSelected = isSelected,
-        hasUnread = hasUnread,
-        isBlockedAd = thread.isBlockedAdThread
-    )
-    val rowBorder = conversationRowBorderColor(
         isDark = isDark,
         isSelected = isSelected,
         hasUnread = hasUnread,
@@ -1305,7 +1340,6 @@ private fun PremiumConversationRow(
     Surface(
         shape = rowShape,
         color = rowBg,
-        border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, rowBorder),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         modifier = Modifier
@@ -1317,10 +1351,11 @@ private fun PremiumConversationRow(
             )
             .testTag("conversation_row_${thread.normalizedPhone}")
     ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -1563,6 +1598,10 @@ private fun PremiumConversationRow(
                     }
                 }
             }
+        }
+        if (showBottomDivider) {
+            OneUiListDivider()
+        }
         }
     }
 }

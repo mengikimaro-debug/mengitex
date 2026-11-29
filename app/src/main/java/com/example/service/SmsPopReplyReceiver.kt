@@ -118,7 +118,12 @@ class SmsPopReplyReceiver : BroadcastReceiver() {
                             crypto,
                             logger
                         )
-                        repo.markSenderMessagesRead(phoneNumber)
+                        val trashedId = repo.moveLatestIncomingForSenderToTrash(phoneNumber)
+                        if (trashedId != null) {
+                            SmsInstantCache.removeMessagesByIds(appContext, crypto, setOf(trashedId))
+                        } else {
+                            repo.markSenderMessagesRead(phoneNumber)
+                        }
                         if (notificationId != 0) {
                             appContext.getSystemService(NotificationManager::class.java)?.cancel(notificationId)
                         }

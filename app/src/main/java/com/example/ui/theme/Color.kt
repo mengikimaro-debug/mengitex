@@ -3,83 +3,84 @@ package com.example.ui.theme
 import androidx.compose.ui.graphics.Color
 import kotlin.math.abs
 
-// Android 17 / Material 3 Expressive Dark Palette (100% Solid Matte Charcoal & Desaturated Slate — Zero Green, Zero Glow)
-val ObsidianBg = Color(0xFF121316)
-val ObsidianSurface = Color(0xFF191B1F)
+// Authentic Samsung One UI 7 / 8 Dark Palette (True OLED Black Canvas + Deep Charcoal 26dp Cards — Calm Galaxy Blue, Zero Green, Zero Glare)
+val ObsidianBg = Color(0xFF000000)
+val ObsidianSurface = Color(0xFF17181C)
 val ObsidianSurfaceVariant = Color(0xFF212329)
-val ObsidianSurfaceElevated = Color(0xFF292C33)
-val ObsidianSurfaceHighest = Color(0xFF32363E)
-val ObsidianOutline = Color(0xFF454954)
+val ObsidianSurfaceElevated = Color(0xFF2B2E36)
+val ObsidianSurfaceHighest = Color(0xFF363A44)
+val ObsidianOutline = Color(0xFF525866)
+val ObsidianDivider = Color(0xFF262932)
 
-val EmeraldPrimary = Color(0xFF9FB0C9)
-val EmeraldOnPrimary = Color(0xFF182130)
-val EmeraldContainer = Color(0xFF2B3547)
-val EmeraldOnContainer = Color(0xFFD6DFED)
+val EmeraldPrimary = Color(0xFF6BA2F2)
+val EmeraldOnPrimary = Color(0xFF081C38)
+val EmeraldContainer = Color(0xFF1B2E4B)
+val EmeraldOnContainer = Color(0xFFD8E7FC)
 
-val CyberCyan = Color(0xFFB0B6C2)
-val CyberCyanOn = Color(0xFF20242C)
-val CyberCyanContainer = Color(0xFF30343E)
-val CyberCyanOnContainer = Color(0xFFDCE0E8)
+val CyberCyan = Color(0xFFA9B4C7)
+val CyberCyanOn = Color(0xFF18202D)
+val CyberCyanContainer = Color(0xFF262D3A)
+val CyberCyanOnContainer = Color(0xFFDCE3F0)
 
-val ShieldAmber = Color(0xFFC7AD96)
-val ShieldAmberOn = Color(0xFF2D2016)
-val ShieldAmberContainer = Color(0xFF453629)
-val ShieldAmberOnContainer = Color(0xFFEBDDD0)
+val ShieldAmber = Color(0xFFD4B296)
+val ShieldAmberOn = Color(0xFF2F2014)
+val ShieldAmberContainer = Color(0xFF423224)
+val ShieldAmberOnContainer = Color(0xFFF0DFD0)
 
-val AlertCrimson = Color(0xFFD29996)
-val AlertCrimsonOn = Color(0xFF341616)
-val AlertCrimsonContainer = Color(0xFF5C2624)
-val AlertCrimsonOnContainer = Color(0xFFF2D4D2)
+val AlertCrimson = Color(0xFFE08B86)
+val AlertCrimsonOn = Color(0xFF3A1210)
+val AlertCrimsonContainer = Color(0xFF52201E)
+val AlertCrimsonOnContainer = Color(0xFFF7D5D3)
 
-val SoftTextPrimary = Color(0xFFE2E4E8)
-val SoftTextSecondary = Color(0xFFB3B8C2)
+val SoftTextPrimary = Color(0xFFF2F4F8)
+val SoftTextSecondary = Color(0xFF9EA5B4)
 
-// Android 17 / Material 3 Expressive Warm Off-White Light Palette (100% Solid Matte Surfaces — Zero Green, Zero Glare)
-val LightBg = Color(0xFFF7F5EF)
-val LightSurface = Color(0xFFFAF8F3)
-val LightSurfaceLowest = Color(0xFFFDFCF9)
-val LightSurfaceLow = Color(0xFFF0EDE4)
-val LightSurfaceVariant = Color(0xFFE7E3D9)
-val LightSurfaceElevated = Color(0xFFDFDAD0)
-val LightSurfaceHighest = Color(0xFFD4CEC2)
-val LightOutline = Color(0xFFB4AEA3)
-val LightOutlineVariant = Color(0xFFDFDAD0)
+// Authentic Samsung One UI 7 / 8 Light Palette (Soft Mist Canvas #F2F4F8 + Crisp White 26dp Cards — Calm Galaxy Blue, Zero Green, Zero Glare)
+val LightBg = Color(0xFFF2F4F8)
+val LightSurface = Color(0xFFFFFFFF)
+val LightSurfaceLowest = Color(0xFFFFFFFF)
+val LightSurfaceLow = Color(0xFFE9EDF3)
+val LightSurfaceVariant = Color(0xFFE2E6EE)
+val LightSurfaceElevated = Color(0xFFD8DEE8)
+val LightSurfaceHighest = Color(0xFFCCD4E0)
+val LightOutline = Color(0xFF8E97A8)
+val LightOutlineVariant = Color(0xFFE5E9F0)
 
-val LightPrimary = Color(0xFF33496E)
-val LightOnPrimary = Color(0xFFFAF8F3)
-val LightPrimaryContainer = Color(0xFFDCE3EE)
-val LightOnPrimaryContainer = Color(0xFF162238)
+val LightPrimary = Color(0xFF1A63C9)
+val LightOnPrimary = Color(0xFFFFFFFF)
+val LightPrimaryContainer = Color(0xFFDDE9FA)
+val LightOnPrimaryContainer = Color(0xFF0C2D5E)
 
-val LightSecondary = Color(0xFF555D6E)
-val LightOnSecondary = Color(0xFFFAF8F3)
-val LightSecondaryContainer = Color(0xFFE1E4EC)
-val LightOnSecondaryContainer = Color(0xFF1E2430)
+val LightSecondary = Color(0xFF4F5D75)
+val LightOnSecondary = Color(0xFFFFFFFF)
+val LightSecondaryContainer = Color(0xFFE7ECF4)
+val LightOnSecondaryContainer = Color(0xFF1C2536)
 
-val LightTertiary = Color(0xFF7D5342)
-val LightOnTertiary = Color(0xFFFAF8F3)
-val LightTertiaryContainer = Color(0xFFEFDFD7)
-val LightOnTertiaryContainer = Color(0xFF331D14)
+val LightTertiary = Color(0xFF7B5742)
+val LightOnTertiary = Color(0xFFFFFFFF)
+val LightTertiaryContainer = Color(0xFFF2E2D8)
+val LightOnTertiaryContainer = Color(0xFF331D12)
 
-val LightError = Color(0xFFA8322D)
-val LightOnError = Color(0xFFFAF8F3)
-val LightErrorContainer = Color(0xFFF3DAD8)
-val LightOnErrorContainer = Color(0xFF411210)
+val LightError = Color(0xFFC6362F)
+val LightOnError = Color(0xFFFFFFFF)
+val LightErrorContainer = Color(0xFFF9DDDB)
+val LightOnErrorContainer = Color(0xFF45100E)
 
-val LightTextPrimary = Color(0xFF1A1C20)
-val LightTextSecondary = Color(0xFF535761)
+val LightTextPrimary = Color(0xFF12151A)
+val LightTextSecondary = Color(0xFF636B7A)
 
-// Distinct Conversation List Card Palette (clearly differentiated from Off-White canvas & dark charcoal — zero green)
-val LightConvRowBg = Color(0xFFE9E6DF)
-val LightConvRowUnreadBg = Color(0xFFDCE1EB)
-val LightConvRowSelectedBg = Color(0xFFCAD4E4)
-val LightConvRowAdBg = Color(0xFFEEE3E1)
-val LightConvRowBorder = Color(0xFFD8D4CA)
+// One UI Grouped Conversation Card Palette (Pure White / Charcoal grouped rows with subtle unread & selection tints)
+val LightConvRowBg = Color(0xFFFFFFFF)
+val LightConvRowUnreadBg = Color(0xFFF2F7FE)
+val LightConvRowSelectedBg = Color(0xFFDDE9FA)
+val LightConvRowAdBg = Color(0xFFFDF3F2)
+val LightConvRowBorder = Color(0xFFE6EAF2)
 
-val DarkConvRowBg = Color(0xFF1C1E24)
-val DarkConvRowUnreadBg = Color(0xFF232834)
-val DarkConvRowSelectedBg = Color(0xFF2B3547)
-val DarkConvRowAdBg = Color(0xFF281F21)
-val DarkConvRowBorder = Color(0xFF2C3039)
+val DarkConvRowBg = Color(0xFF17181C)
+val DarkConvRowUnreadBg = Color(0xFF1B2332)
+val DarkConvRowSelectedBg = Color(0xFF203352)
+val DarkConvRowAdBg = Color(0xFF261A1B)
+val DarkConvRowBorder = Color(0xFF262932)
 
 fun conversationRowContainerColor(
     isDark: Boolean,
@@ -109,32 +110,32 @@ fun conversationRowBorderColor(
 val DimLightScrimBase = Color(0xFF000000)
 
 fun securityLevelColor(level: Int): Color = when (level) {
-    1 -> Color(0xFF5B606A)
-    2 -> Color(0xFF475874)
-    3 -> Color(0xFF33496E)
-    4 -> Color(0xFF2B3D5E)
-    else -> Color(0xFFA8322D)
+    1 -> Color(0xFF636B7A)
+    2 -> Color(0xFF3E6399)
+    3 -> Color(0xFF1A63C9)
+    4 -> Color(0xFF164D9E)
+    else -> Color(0xFFC6362F)
 }
 
 /**
- * Android 17 Solid Tonal Avatar Pair (containerColor to contentColor) — matte, zero green, zero glow.
+ * One UI Soft Pastel Tonal Avatar Pair (containerColor to contentColor) — refined, zero green, zero glare.
  */
 fun android17AvatarColors(key: String, isDark: Boolean): Pair<Color, Color> {
     val lightPairs = listOf(
-        Color(0xFFDCE3EE) to Color(0xFF162238), // Slate Navy
-        Color(0xFFE3E0EC) to Color(0xFF261F3E), // Soft Indigo
-        Color(0xFFEAE3D8) to Color(0xFF342A1B), // Warm Stone
-        Color(0xFFEFDFD7) to Color(0xFF331D14), // Muted Terracotta
-        Color(0xFFF0DCDF) to Color(0xFF401920), // Dusty Rose
-        Color(0xFFE1E5EB) to Color(0xFF1F2633)  // Cool Pewter
+        Color(0xFFDDE9FA) to Color(0xFF124285), // One UI Galaxy Blue
+        Color(0xFFE5E1F7) to Color(0xFF352873), // One UI Soft Lavender
+        Color(0xFFF3E6D8) to Color(0xFF5C3A1B), // One UI Warm Sand
+        Color(0xFFF5DFDA) to Color(0xFF6B2D20), // One UI Soft Coral
+        Color(0xFFF4DFE8) to Color(0xFF662242), // One UI Rose Mist
+        Color(0xFFE2E8F0) to Color(0xFF283548)  // One UI Cool Slate
     )
     val darkPairs = listOf(
-        Color(0xFF2B3547) to Color(0xFFD6DFED), // Matte Slate Navy
-        Color(0xFF332E47) to Color(0xFFE1DCF2), // Matte Indigo
-        Color(0xFF3C352C) to Color(0xFFEBE3D7), // Matte Warm Stone
-        Color(0xFF453629) to Color(0xFFEBDDD0), // Matte Terracotta
-        Color(0xFF482C31) to Color(0xFFF0DADD), // Matte Dusty Rose
-        Color(0xFF2F343E) to Color(0xFFDCE0E8)  // Matte Pewter
+        Color(0xFF1E3252) to Color(0xFFBBD6FC), // One UI Dark Blue
+        Color(0xFF2C2747) to Color(0xFFD6CFF7), // One UI Dark Lavender
+        Color(0xFF3B2F23) to Color(0xFFF0DCC6), // One UI Dark Sand
+        Color(0xFF422723) to Color(0xFFF5CFC8), // One UI Dark Coral
+        Color(0xFF422634) to Color(0xFFF5CEE0), // One UI Dark Rose
+        Color(0xFF272E3B) to Color(0xFFD1DAE8)  // One UI Dark Slate
     )
     val list = if (isDark) darkPairs else lightPairs
     return list[abs(key.hashCode()) % list.size]

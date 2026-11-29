@@ -1,0 +1,533 @@
+package com.example.ui.components
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Contacts
+import androidx.compose.material.icons.filled.EnhancedEncryption
+import androidx.compose.material.icons.filled.MarkChatRead
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.PriorityHigh
+import androidx.compose.material.icons.filled.SimCard
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+enum class SystemPartId {
+    SIM_TELEPHONY,
+    SMS_ENGINE,
+    CONTACTS_REACTIONS,
+    AD_SHIELD_NOTIFS,
+    VAULT_CACHE,
+    OTA_INSTALLER
+}
+
+enum class SystemPartUpgradeStage {
+    IDLE,
+    UPGRADING,
+    UPGRADED,
+    ATTENTION
+}
+
+data class SystemPartState(
+    val id: SystemPartId,
+    val stage: SystemPartUpgradeStage = SystemPartUpgradeStage.IDLE,
+    val detailSw: String = "",
+    val detailEn: String = ""
+)
+
+data class SystemUpgradeAllState(
+    val isRunning: Boolean = false,
+    val completedCount: Int = 0,
+    val totalParts: Int = 6,
+    val lastUpgradedMillis: Long = 0L,
+    val parts: List<SystemPartState> = defaultSystemParts()
+)
+
+fun defaultSystemParts(): List<SystemPartState> = listOf(
+    SystemPartState(
+        id = SystemPartId.SIM_TELEPHONY,
+        detailSw = "SIM, ruhusa na kengele",
+        detailEn = "SIMs, roles & alarms"
+    ),
+    SystemPartState(
+        id = SystemPartId.SMS_ENGINE,
+        detailSw = "Ulandanishi wa SMS na nyuzi",
+        detailEn = "SMS delta sync & index"
+    ),
+    SystemPartState(
+        id = SystemPartId.CONTACTS_REACTIONS,
+        detailSw = "Anwani na emoji reactions",
+        detailEn = "Contacts & emoji store"
+    ),
+    SystemPartState(
+        id = SystemPartId.AD_SHIELD_NOTIFS,
+        detailSw = "Kinga ya matangazo na arifa",
+        detailEn = "Ad-Shield & notif channels"
+    ),
+    SystemPartState(
+        id = SystemPartId.VAULT_CACHE,
+        detailSw = "Vault AES-256 & Cache",
+        detailEn = "AES-256 Vault & Cache"
+    ),
+    SystemPartState(
+        id = SystemPartId.OTA_INSTALLER,
+        detailSw = "Android Auto-OTA Installer",
+        detailEn = "Android Auto-OTA Engine"
+    )
+)
+
+private fun SystemPartId.icon(): ImageVector = when (this) {
+    SystemPartId.SIM_TELEPHONY -> Icons.Filled.SimCard
+    SystemPartId.SMS_ENGINE -> Icons.Filled.MarkChatRead
+    SystemPartId.CONTACTS_REACTIONS -> Icons.Filled.Contacts
+    SystemPartId.AD_SHIELD_NOTIFS -> Icons.Filled.NotificationsActive
+    SystemPartId.VAULT_CACHE -> Icons.Filled.EnhancedEncryption
+    SystemPartId.OTA_INSTALLER -> Icons.Filled.SystemUpdate
+}
+
+private fun SystemPartId.title(isSw: Boolean): String = when (this) {
+    SystemPartId.SIM_TELEPHONY -> if (isSw) "SIM & Simu" else "SIM & Telephony"
+    SystemPartId.SMS_ENGINE -> if (isSw) "Injini ya SMS" else "SMS Engine"
+    SystemPartId.CONTACTS_REACTIONS -> if (isSw) "Anwani & Emoji" else "Contacts & Emoji"
+    SystemPartId.AD_SHIELD_NOTIFS -> if (isSw) "Kinga & Arifa" else "Ad-Shield & Alerts"
+    SystemPartId.VAULT_CACHE -> if (isSw) "Vault & Cache" else "Vault & Cache"
+    SystemPartId.OTA_INSTALLER -> if (isSw) "OTA Auto-Install" else "OTA Auto-Install"
+}
+
+/**
+ * Interactive 6-Part System Upgrade Matrix for the Upgrade Hub screen.
+ * Displays live per-part progress across all 6 core MengiTex subsystems and allows
+ * either a 1-tap full system upgrade or tapping any individual part to refresh/upgrade it.
+ */
+@Composable
+fun SystemPartsUpgradePanel(
+    state: SystemUpgradeAllState,
+    isSw: Boolean,
+    isBusyExternal: Boolean,
+    onUpgradeAllParts: () -> Unit,
+    onUpgradeSinglePart: (SystemPartId) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val onPrimaryColor = MaterialTheme.colorScheme.onPrimary
+    val primaryContainer = MaterialTheme.colorScheme.primaryContainer
+    val onPrimaryContainer = MaterialTheme.colorScheme.onPrimaryContainer
+    val tertiaryContainer = MaterialTheme.colorScheme.tertiaryContainer
+    val onTertiaryContainer = MaterialTheme.colorScheme.onTertiaryContainer
+
+    val upgradedCount = state.parts.count { it.stage == SystemPartUpgradeStage.UPGRADED }
+    val allUpgraded = upgradedCount == state.totalParts && !state.isRunning && state.lastUpgradedMillis > 0L
+    val progressFrac = if (state.totalParts > 0) {
+        (state.completedCount.toFloat() / state.totalParts.toFloat()).coerceIn(0f, 1f)
+    } else 0f
+    val animatedProgress by animateFloatAsState(
+        targetValue = if (state.isRunning) progressFrac.coerceAtLeast(0.12f) else if (allUpgraded) 1f else progressFrac,
+        animationSpec = tween(180),
+        label = "system_parts_progress"
+    )
+    val lastSyncLabel = remember(state.lastUpgradedMillis, isSw) {
+        if (state.lastUpgradedMillis <= 0L) {
+            if (isSw) "Sehemu 6 tayari" else "6 subsystems ready"
+        } else {
+            val fmt = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+            val timeStr = fmt.format(Date(state.lastUpgradedMillis))
+            if (isSw) "Imesasishwa $timeStr" else "Upgraded at $timeStr"
+        }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("system_parts_upgrade_panel")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = if (isSw) "Maboresho ya Sehemu Zote (6/6)" else "All System Parts Upgrade",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = if (state.isRunning) {
+                            if (isSw) "Inaboresha sehemu ${state.completedCount}/${state.totalParts}..." else "Upgrading part ${state.completedCount}/${state.totalParts}..."
+                        } else {
+                            lastSyncLabel
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = if (allUpgraded) primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
+                ) {
+                    Text(
+                        text = "$upgradedCount/${state.totalParts}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (allUpgraded) onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            LinearProgressIndicator(
+                progress = { animatedProgress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(CircleShape),
+                color = if (allUpgraded) primaryColor else MaterialTheme.colorScheme.tertiary,
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                strokeCap = StrokeCap.Round
+            )
+
+            // 2-Column 6-Part Matrix
+            val partRows = remember(state.parts) { state.parts.chunked(2) }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                partRows.forEach { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        rowItems.forEach { part ->
+                            SystemPartTile(
+                                part = part,
+                                isSw = isSw,
+                                enabled = !state.isRunning && !isBusyExternal,
+                                onClick = { onUpgradeSinglePart(part.id) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (rowItems.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+
+            // Primary 1-Tap Upgrade All Parts Pill Action
+            val ctaEnabled = !state.isRunning && !isBusyExternal
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = if (allUpgraded) primaryContainer else primaryColor,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(50))
+                    .clickable(enabled = ctaEnabled, onClick = onUpgradeAllParts)
+                    .testTag("system_parts_upgrade_all_cta")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (state.isRunning) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(17.dp),
+                            strokeWidth = 2.2.dp,
+                            color = onPrimaryColor
+                        )
+                    } else {
+                        Icon(
+                            imageVector = if (allUpgraded) Icons.Filled.Verified else Icons.Filled.Bolt,
+                            contentDescription = null,
+                            tint = if (allUpgraded) onPrimaryContainer else onPrimaryColor,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = when {
+                            state.isRunning -> if (isSw) "Inaboresha Sehemu Zote (${state.completedCount}/6)..." else "Upgrading All Parts (${state.completedCount}/6)..."
+                            allUpgraded -> if (isSw) "Sehemu Zote 6 Zimeboreshwa • Rudia" else "All 6 Parts Upgraded • Run Again"
+                            else -> if (isSw) "Boresha Sehemu Zote 6 Sasa" else "Upgrade All 6 System Parts Now"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = if (allUpgraded) onPrimaryContainer else onPrimaryColor
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SystemPartTile(
+    part: SystemPartState,
+    isSw: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tileBg by animateColorAsState(
+        targetValue = when (part.stage) {
+            SystemPartUpgradeStage.UPGRADED -> MaterialTheme.colorScheme.primaryContainer
+            SystemPartUpgradeStage.UPGRADING -> MaterialTheme.colorScheme.tertiaryContainer
+            SystemPartUpgradeStage.ATTENTION -> MaterialTheme.colorScheme.secondaryContainer
+            SystemPartUpgradeStage.IDLE -> MaterialTheme.colorScheme.surfaceContainer
+        },
+        animationSpec = tween(140),
+        label = "part_tile_bg_${part.id.name}"
+    )
+    val contentTint by animateColorAsState(
+        targetValue = when (part.stage) {
+            SystemPartUpgradeStage.UPGRADED -> MaterialTheme.colorScheme.onPrimaryContainer
+            SystemPartUpgradeStage.UPGRADING -> MaterialTheme.colorScheme.onTertiaryContainer
+            SystemPartUpgradeStage.ATTENTION -> MaterialTheme.colorScheme.onSecondaryContainer
+            SystemPartUpgradeStage.IDLE -> MaterialTheme.colorScheme.onSurface
+        },
+        animationSpec = tween(140),
+        label = "part_tile_fg_${part.id.name}"
+    )
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = tileBg,
+        modifier = modifier
+            .heightIn(min = 66.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .testTag("system_part_tile_${part.id.name.lowercase()}")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 11.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = part.id.icon(),
+                    contentDescription = part.id.title(isSw),
+                    tint = if (part.stage == SystemPartUpgradeStage.IDLE) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        contentTint
+                    },
+                    modifier = Modifier.size(18.dp)
+                )
+                when (part.stage) {
+                    SystemPartUpgradeStage.UPGRADING -> {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            strokeWidth = 2.dp,
+                            color = contentTint
+                        )
+                    }
+                    SystemPartUpgradeStage.UPGRADED -> {
+                        Icon(
+                            imageVector = Icons.Filled.CheckCircle,
+                            contentDescription = null,
+                            tint = contentTint,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                    SystemPartUpgradeStage.ATTENTION -> {
+                        Icon(
+                            imageVector = Icons.Filled.PriorityHigh,
+                            contentDescription = null,
+                            tint = contentTint,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                    SystemPartUpgradeStage.IDLE -> {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.outlineVariant)
+                        )
+                    }
+                }
+            }
+            Text(
+                text = part.id.title(isSw),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = contentTint,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            val detail = if (isSw) part.detailSw else part.detailEn
+            if (detail.isNotBlank()) {
+                Text(
+                    text = detail,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontSize = 10.sp,
+                    color = contentTint.copy(alpha = 0.82f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Compact 6-dot status strip embedded in Settings -> GithubUpdateSection so users
+ * can monitor and trigger a full 6-part upgrade directly from Settings.
+ */
+@Composable
+fun CompactSystemPartsStrip(
+    state: SystemUpgradeAllState,
+    isSw: Boolean,
+    enabled: Boolean,
+    onUpgradeAllParts: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val upgradedCount = state.parts.count { it.stage == SystemPartUpgradeStage.UPGRADED }
+    val allDone = upgradedCount == state.totalParts && !state.isRunning && state.lastUpgradedMillis > 0L
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (allDone) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(enabled = enabled && !state.isRunning, onClick = onUpgradeAllParts)
+            .testTag("settings_github_upgrade_all_systems_button")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    if (state.isRunning) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = primaryColor
+                        )
+                    } else {
+                        Icon(
+                            imageVector = if (allDone) Icons.Filled.Verified else Icons.Filled.SystemUpdate,
+                            contentDescription = null,
+                            tint = if (allDone) MaterialTheme.colorScheme.onPrimaryContainer else primaryColor,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                    Text(
+                        text = when {
+                            state.isRunning -> if (isSw) "Inaboresha Sehemu Zote (${state.completedCount}/6)..." else "Upgrading All Parts (${state.completedCount}/6)..."
+                            allDone -> if (isSw) "Sehemu Zote 6 Zimeboreshwa" else "All 6 System Parts Upgraded"
+                            else -> if (isSw) "Boresha Sehemu Zote 6 (Upgrade All)" else "Upgrade All 6 System Parts"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = if (allDone) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(
+                    text = "$upgradedCount/${state.totalParts}",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (allDone) MaterialTheme.colorScheme.onPrimaryContainer else primaryColor
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                state.parts.forEach { part ->
+                    val segColor = when (part.stage) {
+                        SystemPartUpgradeStage.UPGRADED -> primaryColor
+                        SystemPartUpgradeStage.UPGRADING -> MaterialTheme.colorScheme.tertiary
+                        SystemPartUpgradeStage.ATTENTION -> MaterialTheme.colorScheme.secondary
+                        SystemPartUpgradeStage.IDLE -> MaterialTheme.colorScheme.surfaceContainerHighest
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(segColor)
+                    )
+                }
+            }
+        }
+    }
+}

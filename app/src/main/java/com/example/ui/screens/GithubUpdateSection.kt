@@ -105,6 +105,8 @@ import com.example.service.GithubUpdateChannel
 import com.example.service.GithubUpdateCheckResult
 import com.example.service.GithubUpdateChecker
 import com.example.service.PackageInstallSessionEvent
+import com.example.ui.components.CompactSystemPartsStrip
+import com.example.ui.components.SystemUpgradeAllState
 import com.example.ui.i18n.AppLanguage
 import kotlinx.coroutines.launch
 import java.io.File
@@ -129,7 +131,8 @@ fun GithubUpdateSectionContent(
     onAutoCheckChange: (Boolean) -> Unit,
     onCacheLatestRelease: (GithubReleaseInfo) -> Unit,
     onOpenUpgradeCenter: (() -> Unit)? = null,
-    onUpgradeAllSystems: (((String) -> Unit) -> Unit)? = null
+    onUpgradeAllSystems: (((String) -> Unit) -> Unit)? = null,
+    systemUpgradeState: SystemUpgradeAllState = SystemUpgradeAllState()
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -982,67 +985,32 @@ fun GithubUpdateSectionContent(
                     }
                 }
 
-                // 2B. Unified "Upgrade All Systems / Boresha Mfumo Wote" 1-Tap Action Strip
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable(enabled = !ctaBusy && !isUpgradingAllSystems) {
-                            isUpgradingAllSystems = true
-                            actionFeedback = if (isSw) {
-                                "Inaboresha mifumo yote 5 (OTA, SIM/SMS, Anwani, Kinga & Vault AES-256)..."
-                            } else {
-                                "Upgrading all 5 systems (OTA, SIM/SMS, Contacts, Ad-Shield & AES-256 Vault)..."
-                            }
-                            onUpgradeAllSystems?.invoke { summaryMsg ->
-                                isUpgradingAllSystems = false
-                                allSystemsUpgradedDone = true
-                                actionFeedback = summaryMsg
-                            } ?: run {
-                                isUpgradingAllSystems = false
-                                allSystemsUpgradedDone = true
-                                actionFeedback = if (isSw) {
-                                    "Mfumo wote umeboreshwa kikamilifu!"
-                                } else {
-                                    "All systems upgraded & synced!"
-                                }
-                            }
-                            runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel)
-                            if (hasApkAsset && isNewerAvailable) {
-                                startDownloadAndInstall(activeRelease)
-                            }
+                // 2B. Live 6-Part "Upgrade All System Parts" 1-Tap Action Strip
+                CompactSystemPartsStrip(
+                    state = systemUpgradeState,
+                    isSw = isSw,
+                    enabled = !ctaBusy && !isUpgradingAllSystems,
+                    onUpgradeAllParts = {
+                        isUpgradingAllSystems = true
+                        actionFeedback = if (isSw) {
+                            "Inaboresha sehemu zote 6 za mfumo (SIM, SMS, Anwani/Emoji, Kinga, Vault & OTA)..."
+                        } else {
+                            "Upgrading all 6 system parts (SIM, SMS, Contacts/Emoji, Ad-Shield, Vault & OTA)..."
                         }
-                        .testTag("settings_github_upgrade_all_systems_button")
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = if (allSystemsUpgradedDone) Icons.Filled.Verified else Icons.Filled.SystemUpdate,
-                            contentDescription = null,
-                            tint = primaryColor,
-                            modifier = Modifier.size(17.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = when {
-                                isUpgradingAllSystems -> if (isSw) "Inaboresha Mfumo Wote..." else "Upgrading All Systems..."
-                                allSystemsUpgradedDone -> if (isSw) "Mfumo Wote Umeboreshwa (5/5)" else "All Systems Upgraded (5/5)"
-                                else -> if (isSw) "Boresha Mfumo Wote (Update System All)" else "Upgrade All Systems (OTA + SIM + Vault)"
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                        onUpgradeAllSystems?.invoke { summaryMsg ->
+                            isUpgradingAllSystems = false
+                            allSystemsUpgradedDone = true
+                            actionFeedback = summaryMsg
+                        } ?: run {
+                            isUpgradingAllSystems = false
+                            allSystemsUpgradedDone = true
+                        }
+                        runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel)
+                        if (hasApkAsset && isNewerAvailable) {
+                            startDownloadAndInstall(activeRelease)
+                        }
                     }
-                }
+                )
 
                 // 3. Compact 3-Metric Telemetry Strip (Solid M3 Tonal Strip)
                 Surface(

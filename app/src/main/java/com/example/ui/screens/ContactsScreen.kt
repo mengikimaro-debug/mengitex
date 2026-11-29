@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -68,6 +69,9 @@ import com.example.data.DecryptedSmsMessage
 import com.example.service.ContactsLoader
 import com.example.ui.components.NextGenGradientFab
 import com.example.ui.components.NextGenIconOrb
+import com.example.ui.components.OneUiListDivider
+import com.example.ui.components.OneUiViewingHeader
+import com.example.ui.components.oneUiGroupedItemShape
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.android17AvatarColors
 
@@ -154,17 +158,17 @@ fun ContactsScreen(
                 }
             }
 
-            // Android 17 M3 Search Pill & Solid Tonal Add Friend Button
+            // Authentic Samsung One UI 7 / 8 Borderless Search Pill & Circular Add Button
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
                     tonalElevation = 0.dp,
                     shadowElevation = 0.dp,
                     modifier = Modifier.weight(1f)
@@ -307,17 +311,24 @@ fun ContactsScreen(
                 }
             } else {
                 val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-                val cardShape = remember { RoundedCornerShape(24.dp) }
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 92.dp),
+                    verticalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
-                    items(
+                    if (search.isBlank()) {
+                        item(key = "oneui_contacts_viewing_header", contentType = "oneui_header") {
+                            OneUiViewingHeader(
+                                title = s.contactsTitle,
+                                subtitle = "${filtered.size}"
+                            )
+                        }
+                    }
+                    itemsIndexed(
                         items = filtered,
-                        key = { it.id },
-                        contentType = { "contact_row" }
-                    ) { contact ->
+                        key = { _, it -> it.id },
+                        contentType = { _, _ -> "contact_row" }
+                    ) { index, contact ->
                         val isSelected = remember(contact.phoneNumber, selectedNorms) {
                             selectedNorms.contains(ContactsLoader.normalizePhone(contact.phoneNumber))
                         }
@@ -326,24 +337,19 @@ fun ContactsScreen(
                         } else {
                             MaterialTheme.colorScheme.surfaceContainerLowest
                         }
-                        val cardBorder = if (isSelected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.outlineVariant
-                        }
+                        val groupedShape = oneUiGroupedItemShape(index, filtered.size)
                         val (avatarBg, avatarFg) = remember(contact.phoneNumber, isDark) {
                             android17AvatarColors(contact.phoneNumber, isDark)
                         }
                         val initials = remember(contact.name) { extractInitials(contact.name) }
                         Surface(
-                            shape = cardShape,
+                            shape = groupedShape,
                             color = cardBg,
-                            border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, cardBorder),
                             tonalElevation = 0.dp,
                             shadowElevation = 0.dp,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(cardShape)
+                                .clip(groupedShape)
                                 .combinedClickable(
                                     onClick = {
                                         if (selectedRecipients.isNotEmpty()) {
@@ -356,8 +362,9 @@ fun ContactsScreen(
                                 )
                                 .testTag("contacts_tab_item_${contact.id}")
                         ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Box(
@@ -453,7 +460,11 @@ fun ContactsScreen(
                                         }
                                     }
                                 }
+                                if (index < filtered.lastIndex) {
+                                    OneUiListDivider(startIndent = 74.dp)
+                                }
                             }
+                        }
                     }
                     item(key = "contacts_bottom_spacer") { Spacer(modifier = Modifier.height(104.dp)) }
                 }

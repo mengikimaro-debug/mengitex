@@ -168,6 +168,8 @@ private sealed interface ChatTimelineItem {
 fun ConversationScreen(
     contactName: String,
     phoneNumber: String,
+    initialDraft: String = "",
+    onConsumeInitialDraft: () -> Unit = {},
     allActiveMessages: List<DecryptedSmsMessage>,
     preIndexedThreadMessages: List<DecryptedSmsMessage>? = null,
     messageReactions: Map<Long, MessageReactionEntry> = emptyMap(),
@@ -205,7 +207,13 @@ fun ConversationScreen(
         ContactsLoader.resolveCanonicalThreadKey(phoneNumber, contactName)
     }
 
-    var draftText by remember { mutableStateOf("") }
+    var draftText by remember(phoneNumber) { mutableStateOf(initialDraft) }
+    LaunchedEffect(phoneNumber, initialDraft) {
+        if (initialDraft.isNotBlank()) {
+            draftText = initialDraft
+            onConsumeInitialDraft()
+        }
+    }
     var isSecretBurnArmed by remember { mutableStateOf(false) }
     var showTemplatesTray by remember { mutableStateOf(false) }
     var activePopMessage by remember { mutableStateOf<DecryptedSmsMessage?>(null) }
@@ -557,20 +565,12 @@ fun ConversationScreen(
                                 .size(48.dp)
                                 .testTag("conversation_back_button")
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.surfaceContainerLow),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = s.cdBack,
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = s.cdBack,
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(24.dp)
+                            )
                         }
 
                         // Tappable Contact Header Target
@@ -1098,7 +1098,7 @@ fun ConversationScreen(
             color = if (isSecretBurnArmed) {
                 MaterialTheme.colorScheme.tertiaryContainer
             } else {
-                MaterialTheme.colorScheme.surface
+                MaterialTheme.colorScheme.background
             },
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
@@ -2079,10 +2079,11 @@ private fun PremiumChatBubble(
                 }
             }
         } else if (isOutgoing) {
-            val outBubbleBg = MaterialTheme.colorScheme.primaryContainer
-            val outBubbleFg = MaterialTheme.colorScheme.onPrimaryContainer
-            val outPhoneColor = MaterialTheme.colorScheme.primary
-            val outPhoneBg = MaterialTheme.colorScheme.surfaceContainerLowest
+            // Authentic Samsung One UI Outgoing Bubble: Galaxy Blue with crisp white text & ticks
+            val outBubbleBg = MaterialTheme.colorScheme.primary
+            val outBubbleFg = MaterialTheme.colorScheme.onPrimary
+            val outPhoneColor = outBubbleFg
+            val outPhoneBg = outBubbleFg.copy(alpha = 0.16f)
             val outHighlightColor = MaterialTheme.colorScheme.onTertiaryContainer
             val outHighlightBg = MaterialTheme.colorScheme.tertiaryContainer
             val outAnnotatedText = remember(
@@ -2137,32 +2138,32 @@ private fun PremiumChatBubble(
                             )
                         }
 
-                        // Clean Tick + Delivery Status Badge (100% solid matte Android 17 tonal colors)
+                        // Clean One UI Delivery Status Ticks on Galaxy Blue Bubble
                         val hasRepliedAfter = latestIncomingReplyTimestamp > message.timestamp
                         val (tickIcon, tickTint, deliveryLabel) = when {
                             message.status == MessageStatus.DELIVERED -> Triple(
                                 Icons.Filled.DoneAll,
-                                MaterialTheme.colorScheme.primary,
+                                outBubbleFg,
                                 s.deliveryLabelDelivered
                             )
                             message.status == MessageStatus.SENT && hasRepliedAfter -> Triple(
                                 Icons.Filled.DoneAll,
-                                MaterialTheme.colorScheme.secondary,
+                                outBubbleFg.copy(alpha = 0.90f),
                                 s.deliveryLabelDelivered
                             )
                             message.status == MessageStatus.SENDING -> Triple(
                                 Icons.Filled.Schedule,
-                                MaterialTheme.colorScheme.tertiary,
+                                outBubbleFg.copy(alpha = 0.80f),
                                 s.deliveryLabelSending
                             )
                             message.status == MessageStatus.FAILED -> Triple(
                                 Icons.Filled.ErrorOutline,
-                                MaterialTheme.colorScheme.error,
+                                MaterialTheme.colorScheme.errorContainer,
                                 s.deliveryLabelFailed
                             )
                             else -> Triple(
                                 Icons.Filled.Done,
-                                outBubbleFg,
+                                outBubbleFg.copy(alpha = 0.86f),
                                 s.deliveryLabelSent
                             )
                         }
@@ -2219,7 +2220,6 @@ private fun PremiumChatBubble(
                 Surface(
                     shape = bubbleShape,
                     color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     tonalElevation = 0.dp,
                     shadowElevation = 0.dp,
                     modifier = Modifier

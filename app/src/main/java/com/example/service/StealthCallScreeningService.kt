@@ -3,7 +3,6 @@ package com.example.service
 import android.os.Build
 import android.telecom.Call
 import android.telecom.CallScreeningService
-import androidx.annotation.RequiresApi
 import com.example.data.SiriSmsDatabase
 import com.example.security.HiddenVaultLogger
 import com.example.security.SecurityPreferences
@@ -16,7 +15,6 @@ import kotlinx.coroutines.launch
  * Android CallScreeningService that blocks unknown/unsaved numbers from calling,
  * suppresses ringtone, avoids waking the screen, and prevents any call notification on screen.
  */
-@RequiresApi(Build.VERSION_CODES.N)
 class StealthCallScreeningService : CallScreeningService() {
 
     override fun onScreenCall(callDetails: Call.Details) {
@@ -31,6 +29,7 @@ class StealthCallScreeningService : CallScreeningService() {
 
         CoroutineScope(Dispatchers.IO).launch {
             val appContext = applicationContext
+            VaultCryptoManager.bindContext(appContext)
             val prefs = SecurityPreferences(appContext).getSnapshot()
             val crypto = VaultCryptoManager(appContext)
             val logger = HiddenVaultLogger(appContext, crypto)

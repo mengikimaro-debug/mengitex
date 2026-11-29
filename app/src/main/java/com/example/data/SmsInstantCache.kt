@@ -227,7 +227,35 @@ object SmsInstantCache {
     }
 
     /**
-     * Clears both RAM and disk caches (ONLY used during explicit Emergency Intruder Wipe).
+     * Removes explicitly deleted/trashed message IDs from RAM and disk snapshot so deleted
+     * messages never reappear on app restart.
+     */
+    fun removeMessagesByIds(
+        context: Context,
+        crypto: VaultCryptoManager,
+        idsToRemove: Set<Long>
+    ) {
+        if (idsToRemove.isEmpty()) return
+        val appContext = context.applicationContext
+        val current = if (memorySnapshot.isNotEmpty()) {
+            memorySnapshot
+        } else {
+            VaultCryptoManager.bindContext(appContext)
+            readDiskSnapshot(appContext, crypto)
+        }
+        if (current.isEmpty()) return
+        val remaining = current.filterNot { it.id in idsToRemove }
+        if (remaining.size == current.size) return
+        if (remaining.isEmpty()) {
+            clear(appContext)
+        } else {
+            memorySnapshot = remaining
+            saveSnapshotToDisk(appContext, crypto, remaining)
+        }
+    }
+
+    /**
+     * Clears both RAM and disk caches (used during Emergency Intruder Wipe or when user explicitly empties Inbox).
      */
     fun clear(context: Context) {
         memorySnapshot = emptyList()

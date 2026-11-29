@@ -26,6 +26,7 @@ class ScheduledSmsReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val appContext = context.applicationContext
+                VaultCryptoManager.bindContext(appContext)
                 val prefs = SecurityPreferences(appContext).getSnapshot()
                 val crypto = VaultCryptoManager(appContext)
                 val logger = HiddenVaultLogger(appContext, crypto)
@@ -43,6 +44,20 @@ class ScheduledSmsReceiver : BroadcastReceiver() {
                 }
 
                 targets.forEach { msg ->
+                    val sendingNote = "Ratiba imefika — inatuma kupitia ${msg.simSlotLabel}"
+                    // Mark SENDING before cellular dispatch so fast carrier ACK (SENT) is never overwritten
+                    repo.updateMessageStatus(
+                        id = msg.id,
+                        status = MessageStatus.SENDING,
+                        note = sendingNote
+                    )
+                    com.example.data.SmsInstantCache.prependMessage(
+                        appContext,
+                        crypto,
+                        msg.copy(status = MessageStatus.SENDING, statusNote = sendingNote, timestamp = System.currentTimeMillis())
+                    )
+                    LiveSmsEventBus.emitStatusUpdate(msg.id, MessageStatus.SENDING, sendingNote)
+
                     val sendResult = SmsDispatchManager.sendMultipartSms(
                         context = appContext,
                         messageId = msg.id,
@@ -51,20 +66,15 @@ class ScheduledSmsReceiver : BroadcastReceiver() {
                         simSubId = msg.simSubId,
                         requestDeliveryReport = prefs.deliveryReportsEnabled
                     )
-                    if (sendResult.isSuccess) {
-                        val note = "Ratiba imefika — inatuma kupitia ${msg.simSlotLabel}"
-                        repo.updateMessageStatus(
-                            id = msg.id,
-                            status = MessageStatus.SENDING,
-                            note = note
-                        )
-                        LiveSmsEventBus.emitStatusUpdate(msg.id, MessageStatus.SENDING, note)
-                    } else {
+                    if (sendResult.isFailure) {
                         val note = "Ratiba imeshindwa kutuma: ${sendResult.exceptionOrNull()?.message ?: "Ruhusa ya SMS inahitajika"}"
                         repo.updateMessageStatus(
                             id = msg.id,
                             status = MessageStatus.FAILED,
                             note = note
+                        )
+                        com.example.data.SmsInstantCache.updateMessageStatus(
+                            appContext, crypto, msg.id, MessageStatus.FAILED, note
                         )
                         LiveSmsEventBus.emitStatusUpdate(msg.id, MessageStatus.FAILED, note)
                     }

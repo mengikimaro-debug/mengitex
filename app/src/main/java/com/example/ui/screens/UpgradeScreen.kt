@@ -109,6 +109,9 @@ import com.example.service.GithubUpdateCheckResult
 import com.example.service.GithubUpdateChecker
 import com.example.service.PackageInstallSessionEvent
 import com.example.ui.components.OneUi85SubScreenHeader
+import com.example.ui.components.SystemPartId
+import com.example.ui.components.SystemPartsUpgradePanel
+import com.example.ui.components.SystemUpgradeAllState
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.LocalAppStrings
 import kotlinx.coroutines.launch
@@ -130,7 +133,9 @@ fun UpgradeScreen(
     onUpdateChannelChange: (GithubUpdateChannel) -> Unit,
     onAutoCheckChange: (Boolean) -> Unit,
     onCacheLatestRelease: (GithubReleaseInfo) -> Unit,
-    onUpgradeAllSystems: (((String) -> Unit) -> Unit)? = null
+    onUpgradeAllSystems: (((String) -> Unit) -> Unit)? = null,
+    systemUpgradeState: SystemUpgradeAllState = SystemUpgradeAllState(),
+    onUpgradeSinglePart: (SystemPartId) -> Unit = {}
 ) {
     BackHandler(onBack = onBack)
 
@@ -839,70 +844,43 @@ fun UpgradeScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                             }
-
-                            // Unified "Upgrade System All / Update System All" 1-Tap Action Button
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .clickable(enabled = !ctaBusy && !isUpgradingAllSystems) {
-                                        isUpgradingAllSystems = true
-                                        actionFeedback = if (isSw) {
-                                            "Inaboresha mifumo yote 5 (OTA, SIM/SMS, Anwani, Kinga ya Matangazo & Vault AES-256)..."
-                                        } else {
-                                            "Upgrading all 5 systems (OTA, SIM/SMS, Contacts, Ad-Shield & AES-256 Vault)..."
-                                        }
-                                        onUpgradeAllSystems?.invoke { summaryMsg ->
-                                            isUpgradingAllSystems = false
-                                            allSystemsUpgradedDone = true
-                                            actionFeedback = summaryMsg
-                                        } ?: run {
-                                            isUpgradingAllSystems = false
-                                            allSystemsUpgradedDone = true
-                                            actionFeedback = if (isSw) {
-                                                "Mfumo wote umeboreshwa kikamilifu!"
-                                            } else {
-                                                "All systems upgraded & synced!"
-                                            }
-                                        }
-                                        runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel)
-                                        if (hasApkAsset && isNewerAvailable) {
-                                            startDownloadAndInstall(activeRelease)
-                                        }
-                                    }
-                                    .testTag("upgrade_screen_upgrade_all_systems_button")
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = if (allSystemsUpgradedDone) Icons.Filled.Verified else Icons.Filled.SystemUpdate,
-                                        contentDescription = null,
-                                        tint = primaryColor,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = when {
-                                            isUpgradingAllSystems -> if (isSw) "Inaboresha Mfumo Wote..." else "Upgrading All Systems..."
-                                            allSystemsUpgradedDone -> if (isSw) "Mfumo Wote Umeboreshwa (5/5)" else "All Systems Upgraded (5/5)"
-                                            else -> if (isSw) "Boresha Mfumo Wote (Update System All)" else "Upgrade All Systems (OTA + SIM + Vault)"
-                                        },
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                            }
                         }
                     }
+                }
+
+                // 1B. Live 6-Part All-Systems Upgrade Matrix (SIM, SMS, Contacts/Emoji, Ad-Shield/Alerts, Vault/Cache, OTA)
+                item {
+                    SystemPartsUpgradePanel(
+                        state = systemUpgradeState,
+                        isSw = isSw,
+                        isBusyExternal = ctaBusy || isUpgradingAllSystems,
+                        onUpgradeAllParts = {
+                            isUpgradingAllSystems = true
+                            actionFeedback = if (isSw) {
+                                "Inaboresha sehemu zote 6 za mfumo (SIM, SMS, Anwani/Emoji, Kinga/Arifa, Vault & OTA)..."
+                            } else {
+                                "Upgrading all 6 system parts (SIM, SMS, Contacts/Emoji, Ad-Shield/Alerts, Vault & OTA)..."
+                            }
+                            onUpgradeAllSystems?.invoke { summaryMsg ->
+                                isUpgradingAllSystems = false
+                                allSystemsUpgradedDone = true
+                                actionFeedback = summaryMsg
+                            } ?: run {
+                                isUpgradingAllSystems = false
+                                allSystemsUpgradedDone = true
+                            }
+                            runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel)
+                            if (hasApkAsset && isNewerAvailable) {
+                                startDownloadAndInstall(activeRelease)
+                            }
+                        },
+                        onUpgradeSinglePart = { partId ->
+                            onUpgradeSinglePart(partId)
+                            if (partId == SystemPartId.OTA_INSTALLER) {
+                                runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel)
+                            }
+                        }
+                    )
                 }
 
                 // 2. Live 4-Stage Pipeline & 10-Stream Engine Card

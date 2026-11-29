@@ -6,15 +6,17 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 
 private val SiriDarkColorScheme = darkColorScheme(
@@ -40,13 +42,14 @@ private val SiriDarkColorScheme = darkColorScheme(
     onSurface = SoftTextPrimary,
     surfaceVariant = ObsidianSurfaceVariant,
     onSurfaceVariant = SoftTextSecondary,
-    surfaceContainerLowest = ObsidianBg,
-    surfaceContainerLow = ObsidianSurface,
+    // One UI Dark: cards float as elevated charcoal (#17181C) above pure OLED black (#000000) canvas
+    surfaceContainerLowest = ObsidianSurface,
+    surfaceContainerLow = ObsidianSurfaceVariant,
     surfaceContainer = ObsidianSurfaceVariant,
     surfaceContainerHigh = ObsidianSurfaceElevated,
     surfaceContainerHighest = ObsidianSurfaceHighest,
     outline = ObsidianOutline,
-    outlineVariant = ObsidianSurfaceElevated
+    outlineVariant = ObsidianDivider
 )
 
 private val SiriLightColorScheme = lightColorScheme(
@@ -72,6 +75,7 @@ private val SiriLightColorScheme = lightColorScheme(
     onSurface = LightTextPrimary,
     surfaceVariant = LightSurfaceVariant,
     onSurfaceVariant = LightTextSecondary,
+    // One UI Light: pure white (#FFFFFF) 26dp cards float above soft mist canvas (#F2F4F8)
     surfaceContainerLowest = LightSurfaceLowest,
     surfaceContainerLow = LightSurfaceLow,
     surfaceContainer = LightSurfaceVariant,
@@ -79,6 +83,15 @@ private val SiriLightColorScheme = lightColorScheme(
     surfaceContainerHighest = LightSurfaceHighest,
     outline = LightOutline,
     outlineVariant = LightOutlineVariant
+)
+
+// Signature Samsung One UI 7 / 8 generous rounded geometry
+val OneUiShapes = Shapes(
+    extraSmall = RoundedCornerShape(10.dp),
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(26.dp),
+    extraLarge = RoundedCornerShape(28.dp)
 )
 
 @Composable
@@ -108,7 +121,8 @@ fun SiriSmsTheme(
 
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = SiriSmsTypography
+        typography = SiriSmsTypography,
+        shapes = OneUiShapes
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             content()

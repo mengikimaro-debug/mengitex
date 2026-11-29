@@ -39,18 +39,32 @@ class BootRescheduleReceiver : BroadcastReceiver() {
                         MengiTexNotificationManager.ensureAllChannelsCreated(appContext, prefs)
                     }
                 }
+                VaultCryptoManager.bindContext(appContext)
                 val crypto = VaultCryptoManager(appContext)
                 val logger = HiddenVaultLogger(appContext, crypto)
                 val dao = SiriSmsDatabase.getInstance(appContext).dao()
                 val repo = SiriSmsRepository(dao, crypto, logger)
                 val now = System.currentTimeMillis()
 
-                val allMessages = dao.getAllMessagesOnce()
-                val scheduled = allMessages.filter { !it.isDeleted && it.status == MessageStatus.SCHEDULED }
+                val scheduled = dao.getScheduledMessagesOnce()
                 scheduled.forEach { entity ->
                     val targetTime = entity.scheduledFor ?: return@forEach
                     if (targetTime <= now) {
                         val decrypted = repo.getMessageByIdDecrypted(entity.id) ?: return@forEach
+                        val sendingNote = "Imetumwa baada ya simu kuwaka • ${decrypted.simSlotLabel}"
+                        // Mark SENDING before cellular dispatch so fast carrier ACK (SENT) is never overwritten
+                        repo.updateMessageStatus(
+                            id = decrypted.id,
+                            status = MessageStatus.SENDING,
+                            note = sendingNote
+                        )
+                        com.example.data.SmsInstantCache.prependMessage(
+                            appContext,
+                            crypto,
+                            decrypted.copy(status = MessageStatus.SENDING, statusNote = sendingNote, timestamp = System.currentTimeMillis())
+                        )
+                        LiveSmsEventBus.emitStatusUpdate(decrypted.id, MessageStatus.SENDING, sendingNote)
+
                         val sendResult = SmsDispatchManager.sendMultipartSms(
                             context = appContext,
                             messageId = decrypted.id,
@@ -59,20 +73,15 @@ class BootRescheduleReceiver : BroadcastReceiver() {
                             simSubId = decrypted.simSubId,
                             requestDeliveryReport = prefs.deliveryReportsEnabled
                         )
-                        if (sendResult.isSuccess) {
-                            val note = "Imetumwa baada ya simu kuwaka • ${decrypted.simSlotLabel}"
-                            repo.updateMessageStatus(
-                                id = decrypted.id,
-                                status = MessageStatus.SENDING,
-                                note = note
-                            )
-                            LiveSmsEventBus.emitStatusUpdate(decrypted.id, MessageStatus.SENDING, note)
-                        } else {
+                        if (sendResult.isFailure) {
                             val note = sendResult.exceptionOrNull()?.message ?: "Imeshindwa kutuma baada ya kuwaka"
                             repo.updateMessageStatus(
                                 id = decrypted.id,
                                 status = MessageStatus.FAILED,
                                 note = note
+                            )
+                            com.example.data.SmsInstantCache.updateMessageStatus(
+                                appContext, crypto, decrypted.id, MessageStatus.FAILED, note
                             )
                             LiveSmsEventBus.emitStatusUpdate(decrypted.id, MessageStatus.FAILED, note)
                         }

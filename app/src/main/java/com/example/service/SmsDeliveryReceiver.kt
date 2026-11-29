@@ -161,7 +161,7 @@ class SmsDeliveryReceiver : BroadcastReceiver() {
                         val hasPdu = pduBytes != null && pduBytes.isNotEmpty()
                         val tpStatus = if (hasPdu) {
                             runCatching {
-                                val sms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !pduFormat.isNullOrBlank()) {
+                                val sms = if (!pduFormat.isNullOrBlank()) {
                                     SmsMessage.createFromPdu(pduBytes, pduFormat)
                                 } else {
                                     @Suppress("DEPRECATION")

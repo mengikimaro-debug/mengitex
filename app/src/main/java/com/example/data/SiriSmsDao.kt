@@ -43,6 +43,10 @@ interface SiriSmsDao {
     @Query("SELECT * FROM sms_messages WHERE isDeleted = 0 AND status = 'SCHEDULED' ORDER BY scheduledFor ASC LIMIT 2000")
     fun observeScheduledMessages(): Flow<List<SmsMessageEntity>>
 
+    // One-shot scheduled messages query (avoids loading entire DB into CursorWindow on reboot/upgrade)
+    @Query("SELECT * FROM sms_messages WHERE isDeleted = 0 AND status = 'SCHEDULED' ORDER BY scheduledFor ASC LIMIT 2000")
+    suspend fun getScheduledMessagesOnce(): List<SmsMessageEntity>
+
     // Due scheduled messages (for background/alarm dispatch)
     @Query("SELECT * FROM sms_messages WHERE isDeleted = 0 AND status = 'SCHEDULED' AND scheduledFor <= :nowMillis")
     suspend fun getDueScheduledMessages(nowMillis: Long): List<SmsMessageEntity>

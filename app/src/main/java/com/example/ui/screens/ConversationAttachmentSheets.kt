@@ -102,7 +102,7 @@ fun resolveUriFileMeta(context: Context, uri: Uri, fallbackName: String): Pair<S
         sizeBytes <= 0L -> ""
         sizeBytes < 1024L -> "${sizeBytes} B"
         sizeBytes < 1024L * 1024L -> "${sizeBytes / 1024L} KB"
-        else -> String.format("%.1f MB", sizeBytes / (1024f * 1024f))
+        else -> String.format(java.util.Locale.getDefault(), "%.1f MB", sizeBytes / (1024f * 1024f))
     }
     return name to sizeLabel
 }

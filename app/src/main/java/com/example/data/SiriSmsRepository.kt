@@ -1266,6 +1266,31 @@ class SiriSmsRepository(
         return deleted
     }
 
+    suspend fun countAllMessagesOnce(): Int = dao.countAllMessagesOnce()
+
+    suspend fun getScheduledMessagesOnce(): List<DecryptedSmsMessage> {
+        return dao.getScheduledMessagesOnce().map { it.toDecryptedCached() }
+    }
+
+    suspend fun moveLatestIncomingForSenderToTrash(senderAddress: String): Long? {
+        val targetKey = ContactsLoader.resolveCanonicalThreadKey(senderAddress, senderAddress)
+        if (targetKey.isEmpty() || targetKey == "UNKNOWN") return null
+        val recent = dao.getRecentActiveMessagesOnce(500)
+        val latestIncoming = recent.firstOrNull { entity ->
+            if (entity.isDeleted || entity.direction != MessageDirection.INCOMING) return@firstOrNull false
+            val dec = entity.toDecryptedCached()
+            dec.canonicalThreadKey == targetKey
+        } ?: return null
+        dao.softDeleteMessage(latestIncoming.id)
+        messageDecryptCache.remove(latestIncoming.id)
+        vaultLogger.appendLog(
+            category = "TRASH",
+            title = "Notification delete: ${latestIncoming.contactName}",
+            detail = "Moved latest incoming SMS #${latestIncoming.id} to Trash from notification."
+        )
+        return latestIncoming.id
+    }
+
     suspend fun emergencyIntruderWipe() {
         dao.deleteAllMessages()
         dao.deleteAllTemplates()

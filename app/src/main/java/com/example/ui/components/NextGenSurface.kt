@@ -2,9 +2,7 @@ package com.example.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Android 17 Solid Background (100% opaque, warm Off-White in Light mode).
+ * Samsung One UI 7 / 8 Canvas Background (#F2F4F8 mist-gray in Light, #000000 OLED black in Dark).
  */
 @Composable
 fun NextGenAmbientBackdrop(
@@ -58,12 +58,94 @@ fun NextGenAmbientBackdrop(
 }
 
 /**
- * Android 17 Material 3 Expressive Tonal Card Surface.
+ * Authentic Samsung One UI Grouped List Item Shape:
+ * Connects consecutive rows inside a single continuous 26.dp One UI rounded card container.
+ */
+fun oneUiGroupedItemShape(index: Int, totalCount: Int, cornerRadius: Dp = 26.dp): Shape = when {
+    totalCount <= 1 -> RoundedCornerShape(cornerRadius)
+    index == 0 -> RoundedCornerShape(topStart = cornerRadius, topEnd = cornerRadius, bottomStart = 0.dp, bottomEnd = 0.dp)
+    index == totalCount - 1 -> RoundedCornerShape(topStart = 0.dp, topEnd = 0.dp, bottomStart = cornerRadius, bottomEnd = cornerRadius)
+    else -> RectangleShape
+}
+
+/**
+ * Authentic Samsung One UI Viewing-Area Large Header:
+ * Provides ergonomic one-handed reachability at the top of scrollable screens (Inbox, Contacts, Settings)
+ * with generous breathing room and crisp subtitle metadata.
+ */
+@Composable
+fun OneUiViewingHeader(
+    title: String,
+    subtitle: String? = null,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 22.dp, end = 22.dp, top = 16.dp, bottom = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.displaySmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (!subtitle.isNullOrBlank()) {
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/**
+ * Subtle One UI section caption above grouped 26.dp card blocks.
+ */
+@Composable
+fun OneUiSectionCaption(
+    text: String,
+    modifier: Modifier = Modifier
+) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 6.dp)
+    )
+}
+
+/**
+ * Subtle One UI hairline inset divider between rows inside a grouped 26.dp card.
+ */
+@Composable
+fun OneUiListDivider(
+    startIndent: Dp = 76.dp,
+    endIndent: Dp = 18.dp,
+    modifier: Modifier = Modifier
+) {
+    HorizontalDivider(
+        modifier = modifier.padding(start = startIndent, end = endIndent),
+        thickness = 0.6.dp,
+        color = MaterialTheme.colorScheme.outlineVariant
+    )
+}
+
+/**
+ * Authentic Samsung One UI 7 / 8 Borderless 26.dp Elevated Card Surface.
+ * Relies on crisp surface-vs-canvas contrast instead of heavy outlines.
  */
 @Composable
 fun NextGenGlassSurface(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(24.dp),
+    shape: Shape = RoundedCornerShape(26.dp),
     highlighted: Boolean = false,
     accentColor: Color = MaterialTheme.colorScheme.primary,
     tonalAlpha: Float = 1f,
@@ -78,20 +160,13 @@ fun NextGenGlassSurface(
     Box(
         modifier = modifier
             .clip(shape)
-            .background(fillColor)
-            .then(
-                if (!highlighted) {
-                    Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
-                } else {
-                    Modifier
-                }
-            ),
+            .background(fillColor),
         content = content
     )
 }
 
 /**
- * Android 17 Material 3 Expressive Filter Chip Pill.
+ * Samsung One UI 7 / 8 Borderless Capsule Filter Chip.
  */
 @Composable
 fun NextGenFilterPill(
@@ -102,20 +177,20 @@ fun NextGenFilterPill(
 ) {
     val textColor by animateColorAsState(
         targetValue = if (selected) {
-            MaterialTheme.colorScheme.onPrimaryContainer
+            MaterialTheme.colorScheme.onPrimary
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant
         },
-        animationSpec = tween(20),
+        animationSpec = tween(120),
         label = "filter_pill_text"
     )
     val bgColor by animateColorAsState(
         targetValue = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
+            MaterialTheme.colorScheme.primary
         } else {
             MaterialTheme.colorScheme.surfaceContainerLowest
         },
-        animationSpec = tween(20),
+        animationSpec = tween(120),
         label = "filter_pill_bg"
     )
     val shape = RoundedCornerShape(50)
@@ -123,7 +198,6 @@ fun NextGenFilterPill(
     Surface(
         shape = shape,
         color = bgColor,
-        border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         modifier = modifier
@@ -156,7 +230,7 @@ fun NextGenFilterPill(
 }
 
 /**
- * Android 17 Material 3 Expressive Extended Pill FAB.
+ * Samsung One UI 7 / 8 Signature Pill / Circular Floating Action Button.
  */
 @Composable
 fun NextGenGradientFab(
@@ -166,20 +240,20 @@ fun NextGenGradientFab(
     modifier: Modifier = Modifier
 ) {
     val hasLabel = text.isNotBlank()
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(50)
     Surface(
         onClick = onClick,
         shape = shape,
         color = MaterialTheme.colorScheme.primary,
         contentColor = MaterialTheme.colorScheme.onPrimary,
         tonalElevation = 0.dp,
-        shadowElevation = 4.dp,
+        shadowElevation = 6.dp,
         modifier = modifier.heightIn(min = 56.dp)
     ) {
         Row(
             modifier = Modifier.padding(
-                horizontal = if (hasLabel) 20.dp else 16.dp,
-                vertical = 15.dp
+                horizontal = if (hasLabel) 22.dp else 17.dp,
+                vertical = 16.dp
             ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
@@ -206,7 +280,7 @@ fun NextGenGradientFab(
 }
 
 /**
- * Android 17 Tonal Icon Button Container.
+ * Samsung One UI Circular Action Button.
  */
 @Composable
 fun NextGenIconOrb(
@@ -218,9 +292,9 @@ fun NextGenIconOrb(
     accent: Boolean = false
 ) {
     val bgColor = if (accent) {
-        MaterialTheme.colorScheme.primaryContainer
+        MaterialTheme.colorScheme.primary
     } else {
-        MaterialTheme.colorScheme.surfaceContainerLow
+        MaterialTheme.colorScheme.surfaceContainerLowest
     }
 
     Box(
@@ -235,7 +309,7 @@ fun NextGenIconOrb(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = if (accent) {
-                MaterialTheme.colorScheme.onPrimaryContainer
+                MaterialTheme.colorScheme.onPrimary
             } else {
                 MaterialTheme.colorScheme.onSurface
             },
@@ -245,7 +319,8 @@ fun NextGenIconOrb(
 }
 
 /**
- * Authentic Android 17 Expressive Seamless Top Header for Sub-Screens.
+ * Authentic Samsung One UI 7 / 8 Sub-Screen Top Action Bar:
+ * Clean borderless back chevron directly on the One UI canvas with crisp title & optional subtitle.
  */
 @Composable
 fun OneUi85SubScreenHeader(
@@ -267,13 +342,13 @@ fun OneUi85SubScreenHeader(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 10.dp),
+                .padding(horizontal = 8.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 modifier = Modifier.weight(1f)
             ) {
                 IconButton(
@@ -288,26 +363,18 @@ fun OneUi85SubScreenHeader(
                             }
                         )
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceContainerLow),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = backIcon,
-                            contentDescription = backContentDescription,
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = backIcon,
+                        contentDescription = backContentDescription,
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(24.dp)
+                    )
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -315,8 +382,8 @@ fun OneUi85SubScreenHeader(
                     if (!subtitle.isNullOrBlank()) {
                         Text(
                             text = subtitle,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Medium,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Normal,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -326,7 +393,7 @@ fun OneUi85SubScreenHeader(
             }
             if (trailingContent != null) {
                 Spacer(modifier = Modifier.width(8.dp))
-                Box(modifier = Modifier.padding(end = 4.dp)) {
+                Box(modifier = Modifier.padding(end = 6.dp)) {
                     trailingContent()
                 }
             }

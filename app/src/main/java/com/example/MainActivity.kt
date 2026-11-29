@@ -799,13 +799,13 @@ private fun MengiTexAppRoot(
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                .padding(horizontal = 8.dp, vertical = 6.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                                                 modifier = Modifier.weight(1f)
                                             ) {
                                                 IconButton(
@@ -814,20 +814,12 @@ private fun MengiTexAppRoot(
                                                         .size(48.dp)
                                                         .testTag("top_bar_open_drawer_button")
                                                 ) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(40.dp)
-                                                            .clip(CircleShape)
-                                                            .background(MaterialTheme.colorScheme.surfaceContainerLow),
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Filled.Menu,
-                                                            contentDescription = s.cdOpenDrawer,
-                                                            tint = MaterialTheme.colorScheme.onSurface,
-                                                            modifier = Modifier.size(20.dp)
-                                                        )
-                                                    }
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Menu,
+                                                        contentDescription = s.cdOpenDrawer,
+                                                        tint = MaterialTheme.colorScheme.onSurface,
+                                                        modifier = Modifier.size(24.dp)
+                                                    )
                                                 }
 
                                                 AnimatedContent(
@@ -838,18 +830,18 @@ private fun MengiTexAppRoot(
                                                     if (tab == MainTab.MESSAGES) {
                                                         Row(
                                                             verticalAlignment = Alignment.CenterVertically,
-                                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                            horizontalArrangement = Arrangement.spacedBy(9.dp),
                                                             modifier = Modifier.testTag("top_bar_brand_logo")
                                                         ) {
                                                             MengiTexLogoMark(
-                                                                size = 36.dp,
-                                                                cornerRadius = 12.dp,
+                                                                size = 30.dp,
+                                                                cornerRadius = 10.dp,
                                                                 showGlow = false
                                                             )
                                                             Text(
                                                                 text = "MengiTex",
                                                                 style = MaterialTheme.typography.titleLarge,
-                                                                fontWeight = FontWeight.Bold,
+                                                                fontWeight = FontWeight.SemiBold,
                                                                 color = MaterialTheme.colorScheme.onSurface
                                                             )
                                                         }
@@ -857,7 +849,7 @@ private fun MengiTexAppRoot(
                                                         Text(
                                                             text = s.contactsTitle,
                                                             style = MaterialTheme.typography.titleLarge,
-                                                            fontWeight = FontWeight.Bold,
+                                                            fontWeight = FontWeight.SemiBold,
                                                             color = MaterialTheme.colorScheme.onSurface
                                                         )
                                                     }
@@ -867,9 +859,11 @@ private fun MengiTexAppRoot(
                                             Surface(
                                                 onClick = { viewModel.openDestination(DrawerDestination.SECURITY) },
                                                 shape = RoundedCornerShape(50),
-                                                color = MaterialTheme.colorScheme.primaryContainer,
+                                                color = MaterialTheme.colorScheme.surfaceContainerLowest,
                                                 tonalElevation = 0.dp,
-                                                modifier = Modifier.testTag("top_bar_security_pill")
+                                                modifier = Modifier
+                                                    .padding(end = 6.dp)
+                                                    .testTag("top_bar_security_pill")
                                             ) {
                                                 Row(
                                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -879,14 +873,14 @@ private fun MengiTexAppRoot(
                                                     Icon(
                                                         imageVector = Icons.Filled.Shield,
                                                         contentDescription = s.drawerSecurityCenter,
-                                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                        modifier = Modifier.size(15.dp)
+                                                        tint = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.size(16.dp)
                                                     )
                                                     Text(
                                                         text = "L${uiState.settings.securityLevel}",
                                                         style = MaterialTheme.typography.labelMedium,
                                                         fontWeight = FontWeight.Bold,
-                                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                                        color = MaterialTheme.colorScheme.primary
                                                     )
                                                 }
                                             }
@@ -935,6 +929,8 @@ private fun MengiTexAppRoot(
                                             ConversationScreen(
                                                 contactName = uiState.activeConversationName,
                                                 phoneNumber = uiState.activeConversationPhone,
+                                                initialDraft = uiState.activeConversationDraft,
+                                                onConsumeInitialDraft = viewModel::clearActiveConversationDraft,
                                                 allActiveMessages = activeMessages,
                                                 preIndexedThreadMessages = messagesByThreadKey[activeThreadKey],
                                                 messageReactions = messageReactions,
@@ -1212,7 +1208,8 @@ private fun MengiTexAppRoot(
                                             onGithubChannelChange = viewModel::setGithubUpdateChannel,
                                             onGithubAutoCheckChange = viewModel::setGithubAutoCheckUpdates,
                                             onGithubCacheRelease = viewModel::cacheGithubLatestRelease,
-                                            onUpgradeAllSystems = viewModel::upgradeAllSystemsNow
+                                            onUpgradeAllSystems = viewModel::upgradeAllSystemsNow,
+                                            systemUpgradeState = uiState.systemUpgradeState
                                         )
 
                                         DrawerDestination.UPGRADE -> UpgradeScreen(
@@ -1222,7 +1219,9 @@ private fun MengiTexAppRoot(
                                             onUpdateChannelChange = viewModel::setGithubUpdateChannel,
                                             onAutoCheckChange = viewModel::setGithubAutoCheckUpdates,
                                             onCacheLatestRelease = viewModel::cacheGithubLatestRelease,
-                                            onUpgradeAllSystems = viewModel::upgradeAllSystemsNow
+                                            onUpgradeAllSystems = viewModel::upgradeAllSystemsNow,
+                                            systemUpgradeState = uiState.systemUpgradeState,
+                                            onUpgradeSinglePart = viewModel::upgradeSingleSystemPart
                                         )
 
                                         DrawerDestination.NONE -> {
@@ -1247,7 +1246,12 @@ private fun MengiTexAppRoot(
                                                         onCloseSecretReader = viewModel::closeSecretReader,
                                                         onMoveToTrash = viewModel::moveMessageToTrash,
                                                         onRequestDefaultSmsApp = requestDefaultSmsRole,
-                                                        onSaveContactName = viewModel::saveContactNameForConversation,
+                                                        onSaveContactName = { phone, newName ->
+                                                            viewModel.saveContactNameForConversation(
+                                                                newName = newName,
+                                                                phoneNumber = phone
+                                                            )
+                                                        },
                                                         onAutoSweepAds = viewModel::autoSweepExistingAdsNow,
                                                         onAllowBlockedAdSender = viewModel::allowBlockedAdSender,
                                                         onDeleteAllBlockedAds = viewModel::deleteAllBlockedAdsNow,
@@ -1270,7 +1274,12 @@ private fun MengiTexAppRoot(
                                                         onAddManualFriend = viewModel::addManualRecipient,
                                                         onQuickMessageSingle = viewModel::openComposeForSingleContact,
                                                         onOpenConversation = viewModel::openConversation,
-                                                        onSaveContactName = viewModel::saveContactNameForConversation,
+                                                        onSaveContactName = { phone, newName ->
+                                                            viewModel.saveContactNameForConversation(
+                                                                newName = newName,
+                                                                phoneNumber = phone
+                                                            )
+                                                        },
                                                         onShowMessage = viewModel::showBanner,
                                                         onSendToSelected = { viewModel.openDestination(DrawerDestination.COMPOSE) }
                                                     )

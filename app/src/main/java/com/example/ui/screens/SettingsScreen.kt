@@ -83,6 +83,7 @@ import com.example.service.GithubReleaseInfo
 import com.example.service.GithubUpdateChannel
 import com.example.service.GithubUpdateChecker
 import com.example.ui.components.StaggeredEntrance
+import com.example.ui.components.SystemUpgradeAllState
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.LocalAppStrings
 import kotlin.math.roundToInt
@@ -113,7 +114,8 @@ fun SettingsScreen(
     onGithubChannelChange: (GithubUpdateChannel) -> Unit = {},
     onGithubAutoCheckChange: (Boolean) -> Unit = {},
     onGithubCacheRelease: (GithubReleaseInfo) -> Unit = {},
-    onUpgradeAllSystems: (((String) -> Unit) -> Unit)? = null
+    onUpgradeAllSystems: (((String) -> Unit) -> Unit)? = null,
+    systemUpgradeState: SystemUpgradeAllState = SystemUpgradeAllState()
 ) {
     BackHandler(onBack = onBack)
     val s = LocalAppStrings.current
@@ -163,9 +165,16 @@ fun SettingsScreen(
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            item(key = "oneui_settings_viewing_header") {
+                com.example.ui.components.OneUiViewingHeader(
+                    title = s.settingsTitle,
+                    subtitle = if (isSwLang) "Muonekano wa One UI • MengiTex v${com.example.BuildConfig.VERSION_NAME}"
+                    else "One UI Experience • MengiTex v${com.example.BuildConfig.VERSION_NAME}"
+                )
+            }
             // 1. New Vision System Upgrade Hub (Top Featured Card)
             item {
                 StaggeredEntrance(index = 0) {
@@ -176,7 +185,8 @@ fun SettingsScreen(
                         onAutoCheckChange = onGithubAutoCheckChange,
                         onCacheLatestRelease = onGithubCacheRelease,
                         onOpenUpgradeCenter = onOpenUpgradeCenter,
-                        onUpgradeAllSystems = onUpgradeAllSystems
+                        onUpgradeAllSystems = onUpgradeAllSystems,
+                        systemUpgradeState = systemUpgradeState
                     )
                 }
             }
@@ -781,11 +791,10 @@ private fun SettingsSectionCard(
     headerTestTag: String? = null,
     content: @Composable () -> Unit
 ) {
-    val cardShape = RoundedCornerShape(24.dp)
+    val cardShape = RoundedCornerShape(26.dp)
     Surface(
         shape = cardShape,
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         modifier = Modifier.fillMaxWidth()
@@ -796,19 +805,19 @@ private fun SettingsSectionCard(
                     .fillMaxWidth()
                     .clip(cardShape)
                     .clickable(onClick = onToggleExpand)
-                    .padding(horizontal = 16.dp, vertical = if (expanded) 14.dp else 13.dp)
+                    .padding(horizontal = 18.dp, vertical = if (expanded) 15.dp else 14.dp)
                     .then(if (headerTestTag != null) Modifier.testTag(headerTestTag) else Modifier),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(accent.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+                    Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(21.dp))
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(

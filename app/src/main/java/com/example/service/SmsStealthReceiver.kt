@@ -52,6 +52,7 @@ class SmsStealthReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val appContext = context.applicationContext
+                VaultCryptoManager.bindContext(appContext)
                 // 0.001ms RAM settings hit (falls back to DataStore ONLY on cold background boot)
                 val prefs = LiveSmsEventBus.cachedSettings ?: SecurityPreferences(appContext).getSnapshot().also {
                     LiveSmsEventBus.updateCachedSettings(it)

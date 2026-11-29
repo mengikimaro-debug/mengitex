@@ -172,7 +172,7 @@ fun VoiceWaveformVisualizer(
 }
 
 /**
- * Authentic Android 17 Material 3 Expressive Floating Pill Navigation Bar (Messages & Contacts).
+ * Authentic Samsung One UI 7 / 8 Floating Capsule Bottom Navigation Bar (Messages & Contacts).
  */
 @Composable
 fun PremiumBottomNavBar(
@@ -184,28 +184,28 @@ fun PremiumBottomNavBar(
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background)
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(horizontal = 24.dp, vertical = 10.dp),
+            .padding(horizontal = 28.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            shape = RoundedCornerShape(32.dp),
+            shape = RoundedCornerShape(50),
             color = MaterialTheme.colorScheme.surfaceContainerLowest,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             tonalElevation = 0.dp,
-            shadowElevation = 4.dp,
+            shadowElevation = 6.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 420.dp)
+                .widthIn(max = 360.dp)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Android17NavBarItem(
+                OneUiNavBarItem(
                     selected = selectedTab == MainTab.MESSAGES,
                     label = messagesLabel,
                     selectedIcon = Icons.Filled.Sms,
@@ -214,7 +214,7 @@ fun PremiumBottomNavBar(
                     onClick = { onSelectTab(MainTab.MESSAGES) },
                     modifier = Modifier.weight(1f)
                 )
-                Android17NavBarItem(
+                OneUiNavBarItem(
                     selected = selectedTab == MainTab.CONTACTS,
                     label = contactsLabel,
                     selectedIcon = Icons.Filled.Contacts,
@@ -229,7 +229,7 @@ fun PremiumBottomNavBar(
 }
 
 @Composable
-private fun Android17NavBarItem(
+private fun OneUiNavBarItem(
     selected: Boolean,
     label: String,
     selectedIcon: ImageVector,
@@ -238,65 +238,52 @@ private fun Android17NavBarItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val indicatorColor by animateColorAsState(
+    val pillColor by animateColorAsState(
         targetValue = if (selected) {
             MaterialTheme.colorScheme.primaryContainer
         } else {
             Color.Transparent
         },
-        animationSpec = tween(20),
-        label = "a17_nav_indicator"
+        animationSpec = tween(140),
+        label = "oneui_nav_pill"
     )
-    val iconTint by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        animationSpec = tween(20),
-        label = "a17_nav_icon"
-    )
-    val labelColor by animateColorAsState(
+    val contentColor by animateColorAsState(
         targetValue = if (selected) {
             MaterialTheme.colorScheme.primary
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant
         },
-        animationSpec = tween(20),
-        label = "a17_nav_label"
+        animationSpec = tween(140),
+        label = "oneui_nav_content"
     )
 
-    Column(
+    Box(
         modifier = modifier
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(50))
+            .background(pillColor)
             .clickable(onClick = onClick)
-            .padding(vertical = 4.dp)
+            .padding(horizontal = 12.dp, vertical = 9.dp)
             .testTag(testTag),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp)
+        contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier
-                .width(64.dp)
-                .height(32.dp)
-                .clip(RoundedCornerShape(50))
-                .background(indicatorColor),
-            contentAlignment = Alignment.Center
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Icon(
                 imageVector = if (selected) selectedIcon else unselectedIcon,
                 contentDescription = label,
-                tint = iconTint,
-                modifier = Modifier.size(21.dp)
+                tint = contentColor,
+                modifier = Modifier.size(20.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = contentColor,
+                maxLines = 1
             )
         }
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = labelColor,
-            maxLines = 1
-        )
     }
 }

@@ -372,7 +372,7 @@ private fun BubbleChatContent(
     var statusText by remember { mutableStateOf<String?>(null) }
     var heldBubbleMessage by remember { mutableStateOf<DecryptedSmsMessage?>(null) }
     val liveStatusOverrides = remember { androidx.compose.runtime.mutableStateMapOf<Long, Pair<String, String>>() }
-    val trackedBubbleMessageIds = remember { androidx.compose.runtime.mutableStateMapOf<Long, String>() }
+    val trackedBubbleMessageIds = remember { java.util.concurrent.ConcurrentHashMap<Long, String>() }
 
     LaunchedEffect(Unit) {
         com.example.data.LiveSmsEventBus.statusUpdates.collect { update ->
@@ -1534,7 +1534,7 @@ private fun BubbleMessageRow(
                     .clip(bubbleShape)
                     .background(outBg)
                     .combinedClickable(
-                        onClick = {},
+                        onClick = onLongPress,
                         onLongClick = onLongPress
                     )
                     .padding(horizontal = 13.dp, vertical = 9.dp)
@@ -1648,7 +1648,7 @@ private fun BubbleMessageRow(
                     .widthIn(max = 285.dp)
                     .clip(bubbleShape)
                     .combinedClickable(
-                        onClick = {},
+                        onClick = onLongPress,
                         onLongClick = onLongPress
                     )
             ) {
