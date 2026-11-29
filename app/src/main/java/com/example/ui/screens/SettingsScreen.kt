@@ -168,30 +168,14 @@ fun SettingsScreen(
             contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item(key = "oneui_settings_viewing_header") {
+            item(key = "settings_viewing_header") {
                 com.example.ui.components.OneUiViewingHeader(
                     title = s.settingsTitle,
-                    subtitle = if (isSwLang) "Muonekano wa One UI • MengiTex v${com.example.BuildConfig.VERSION_NAME}"
-                    else "One UI Experience • MengiTex v${com.example.BuildConfig.VERSION_NAME}"
+                    subtitle = "MengiTex v${com.example.BuildConfig.VERSION_NAME}"
                 )
             }
-            // 1. New Vision System Upgrade Hub (Top Featured Card)
-            item {
-                StaggeredEntrance(index = 0) {
-                    GithubUpdateSectionContent(
-                        settings = settings,
-                        onUpdateRepoChange = onGithubRepoChange,
-                        onUpdateChannelChange = onGithubChannelChange,
-                        onAutoCheckChange = onGithubAutoCheckChange,
-                        onCacheLatestRelease = onGithubCacheRelease,
-                        onOpenUpgradeCenter = onOpenUpgradeCenter,
-                        onUpgradeAllSystems = onUpgradeAllSystems,
-                        systemUpgradeState = systemUpgradeState
-                    )
-                }
-            }
 
-            // 1B. Auto SMS Ad Blocker
+            // 1. Auto SMS Ad Blocker
             item {
                 StaggeredEntrance(index = 1) {
                     SettingsSectionCard(

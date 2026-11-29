@@ -233,12 +233,12 @@ class BubbleChatActivity : ComponentActivity() {
         val repository = SiriSmsRepository(dao, crypto, logger)
 
         setContent {
-            var settings by remember { mutableStateOf(SecuritySettings()) }
+            val securityPrefs = remember { SecurityPreferences(appCtx) }
+            val settings by securityPrefs.settingsFlow.collectAsState(initial = SecuritySettings())
             var contactMap by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
             LaunchedEffect(Unit) {
                 withContext(Dispatchers.IO) {
-                    settings = SecurityPreferences(appCtx).getSnapshot()
                     val map = HashMap<String, String>(256)
                     runCatching { dao.getLocalContactsOnce() }.getOrDefault(emptyList()).forEach { c ->
                         val norm = ContactsLoader.normalizePhone(c.phoneNumber)
@@ -259,6 +259,7 @@ class BubbleChatActivity : ComponentActivity() {
             val resolvedBubbleDark = settings.resolveIsDarkTheme(androidx.compose.foundation.isSystemInDarkTheme())
             SiriSmsTheme(
                 darkTheme = resolvedBubbleDark,
+                securityLevel = settings.securityLevel,
                 dimLightEnabled = settings.dimLightEnabled,
                 dimLightLevel = settings.dimLightLevel
             ) {

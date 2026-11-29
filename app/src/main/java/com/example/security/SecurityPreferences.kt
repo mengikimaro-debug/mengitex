@@ -1,6 +1,7 @@
 package com.example.security
 
 import android.content.Context
+import android.os.Build
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -177,7 +178,7 @@ class SecurityPreferences(private val context: Context) {
         val BUBBLE_NOTIFICATIONS = booleanPreferencesKey("bubble_notifications")
         val STORAGE_FOLDER_URI = stringPreferencesKey("storage_folder_uri")
         val STORAGE_FOLDER_LABEL = stringPreferencesKey("storage_folder_label")
-        val BLOCK_SCREENSHOTS = booleanPreferencesKey("strict_flag_secure_opt_in")
+        val BLOCK_SCREENSHOTS = booleanPreferencesKey("strict_flag_secure_v3")
         val PRIVACY_CURTAIN = booleanPreferencesKey("privacy_curtain_on_switch")
         val CLIPBOARD_AUTO_CLEAR = booleanPreferencesKey("clipboard_auto_clear")
         val WIPE_ON_INTRUDER = booleanPreferencesKey("wipe_on_intruder_10")
@@ -887,3 +888,41 @@ class SecurityPreferences(private val context: Context) {
         }
     }
 }
+
+/**
+ * Detects Android emulators and cloud streaming virtual devices (AVD Goldfish/Ranchu,
+ * Cuttlefish, vsoc, Genymotion). Applying WindowManager.LayoutParams.FLAG_SECURE on
+ * streamed emulators causes the entire live video feed to turn solid black.
+ */
+fun isEmulatorOrVirtualStream(): Boolean {
+    val fingerprint = Build.FINGERPRINT.lowercase()
+    val model = Build.MODEL.lowercase()
+    val manufacturer = Build.MANUFACTURER.lowercase()
+    val brand = Build.BRAND.lowercase()
+    val device = Build.DEVICE.lowercase()
+    val product = Build.PRODUCT.lowercase()
+    val hardware = Build.HARDWARE.lowercase()
+    return fingerprint.startsWith("generic") ||
+        fingerprint.startsWith("unknown") ||
+        fingerprint.contains("emulator") ||
+        fingerprint.contains("sdk_gphone") ||
+        fingerprint.contains("vbox") ||
+        fingerprint.contains("test-keys") && (hardware.contains("cutf") || product.contains("cf_")) ||
+        model.contains("google_sdk") ||
+        model.contains("emulator") ||
+        model.contains("android sdk built for") ||
+        model.contains("cuttlefish") ||
+        manufacturer.contains("genymotion") ||
+        (brand.startsWith("generic") && device.startsWith("generic")) ||
+        device.contains("vsoc") ||
+        device.contains("emulator") ||
+        product.contains("sdk") ||
+        product.contains("emulator") ||
+        product.contains("simulator") ||
+        product.contains("cf_") ||
+        product.contains("vsoc") ||
+        hardware.contains("goldfish") ||
+        hardware.contains("ranchu") ||
+        hardware.contains("cutf")
+}
+

@@ -98,6 +98,7 @@ import com.example.data.MessageStatus
 import com.example.security.LauncherIconMode
 import com.example.security.SmsAdBlockerEngine
 import com.example.security.VaultCryptoManager
+import com.example.security.isEmulatorOrVirtualStream
 import com.example.service.ContactsLoader
 import com.example.service.DefaultAppRoleHelper
 import com.example.service.MengiTexNotificationManager
@@ -144,6 +145,7 @@ class MainActivity : ComponentActivity() {
     private val fastBootDarkState = mutableStateOf<Boolean?>(null)
     private val fastBootLanguageState = mutableStateOf(AppLanguage.SW)
     private val fastBootLockedState = mutableStateOf(false)
+    private val fastBootSecurityLevelState = mutableIntStateOf(4)
 
     private var pendingLaunchIntent: Intent? = null
     private var suppressNextResumeAnimation = false
@@ -204,6 +206,7 @@ class MainActivity : ComponentActivity() {
                     fastBootDark = fastBootDarkState.value,
                     fastBootLanguage = fastBootLanguageState.value,
                     fastBootLocked = fastBootLockedState.value,
+                    fastBootSecurityLevel = fastBootSecurityLevelState.intValue,
                     onSyncFastBootPrefs = ::persistFastBootPrefs,
                     onWillLaunchExternalSystemUi = { suppressNextResumeAnimation = true }
                 )
@@ -220,19 +223,23 @@ class MainActivity : ComponentActivity() {
             val langCode = prefs.getString(KEY_FAST_LANG, AppLanguage.SW.code)
             fastBootLanguageState.value = if (langCode == AppLanguage.EN.code) AppLanguage.EN else AppLanguage.SW
             fastBootLockedState.value = prefs.getBoolean(KEY_FAST_LOCKED, false)
+            fastBootSecurityLevelState.intValue = prefs.getInt(KEY_FAST_SECURITY_LEVEL, 4).coerceIn(1, 5)
         }
     }
 
-    private fun persistFastBootPrefs(isDark: Boolean, language: AppLanguage, hasPasscode: Boolean) {
+    private fun persistFastBootPrefs(isDark: Boolean, language: AppLanguage, hasPasscode: Boolean, securityLevel: Int) {
+        val clampedLevel = securityLevel.coerceIn(1, 5)
         fastBootDarkState.value = isDark
         fastBootLanguageState.value = language
         fastBootLockedState.value = hasPasscode
+        fastBootSecurityLevelState.intValue = clampedLevel
         runCatching {
             getSharedPreferences(FAST_BOOT_PREFS, Context.MODE_PRIVATE)
                 .edit()
                 .putBoolean(KEY_FAST_DARK, isDark)
                 .putString(KEY_FAST_LANG, language.code)
                 .putBoolean(KEY_FAST_LOCKED, hasPasscode)
+                .putInt(KEY_FAST_SECURITY_LEVEL, clampedLevel)
                 .apply()
         }
     }
@@ -322,6 +329,7 @@ class MainActivity : ComponentActivity() {
         private const val KEY_FAST_DARK = "is_dark"
         private const val KEY_FAST_LANG = "lang"
         private const val KEY_FAST_LOCKED = "is_locked"
+        private const val KEY_FAST_SECURITY_LEVEL = "security_level"
     }
 }
 
@@ -333,7 +341,8 @@ private fun MengiTexAppRoot(
     fastBootDark: Boolean?,
     fastBootLanguage: AppLanguage,
     fastBootLocked: Boolean,
-    onSyncFastBootPrefs: (Boolean, AppLanguage, Boolean) -> Unit,
+    fastBootSecurityLevel: Int,
+    onSyncFastBootPrefs: (Boolean, AppLanguage, Boolean, Int) -> Unit,
     onWillLaunchExternalSystemUi: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -403,15 +412,22 @@ private fun MengiTexAppRoot(
         fastBootDark ?: false
     }
     val effectiveLocked = if (uiState.hasLoadedSettings) uiState.isLocked else fastBootLocked
+    val effectiveSecurityLevel = if (uiState.hasLoadedSettings) uiState.settings.securityLevel else fastBootSecurityLevel
 
     LaunchedEffect(
         uiState.hasLoadedSettings,
         resolvedDarkTheme,
         effectiveLanguage,
-        uiState.settings.hasPasscode
+        uiState.settings.hasPasscode,
+        effectiveSecurityLevel
     ) {
         if (uiState.hasLoadedSettings) {
-            onSyncFastBootPrefs(resolvedDarkTheme, effectiveLanguage, uiState.settings.hasPasscode)
+            onSyncFastBootPrefs(
+                resolvedDarkTheme,
+                effectiveLanguage,
+                uiState.settings.hasPasscode,
+                effectiveSecurityLevel
+            )
         }
     }
 
@@ -687,10 +703,12 @@ private fun MengiTexAppRoot(
         }
     }
 
-    // Opt-in Strict Anti-Screenshot / Anti-Recording Flag (manual opt-in so live screen streaming works cleanly)
+    // Opt-in Strict Anti-Screenshot / Anti-Recording Flag:
+    // Applies hardware FLAG_SECURE on real physical phones, while preventing black-screen lockout on streaming emulators.
     LaunchedEffect(uiState.settings.blockScreenshotsAndRecents) {
         val window = (context as? Activity)?.window ?: return@LaunchedEffect
-        if (uiState.settings.blockScreenshotsAndRecents) {
+        val allowHardwareFlagSecure = !isEmulatorOrVirtualStream()
+        if (uiState.settings.blockScreenshotsAndRecents && allowHardwareFlagSecure) {
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -698,9 +716,10 @@ private fun MengiTexAppRoot(
     }
 
     // Android 13+ Recents thumbnail shield: conceals Recent Apps preview WITHOUT blacking out the live display
-    LaunchedEffect(uiState.settings.privacyCurtainOnSwitch) {
+    LaunchedEffect(uiState.settings.privacyCurtainOnSwitch, uiState.settings.blockScreenshotsAndRecents) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            (context as? Activity)?.setRecentsScreenshotEnabled(!uiState.settings.privacyCurtainOnSwitch)
+            val hideRecents = uiState.settings.privacyCurtainOnSwitch || uiState.settings.blockScreenshotsAndRecents
+            (context as? Activity)?.setRecentsScreenshotEnabled(!hideRecents)
         }
     }
 
@@ -713,6 +732,7 @@ private fun MengiTexAppRoot(
     CompositionLocalProvider(LocalAppStrings provides appStrings) {
         SiriSmsTheme(
             darkTheme = resolvedDarkTheme,
+            securityLevel = effectiveSecurityLevel,
             dimLightEnabled = uiState.settings.dimLightEnabled,
             dimLightLevel = uiState.settings.dimLightLevel
         ) {
@@ -853,35 +873,6 @@ private fun MengiTexAppRoot(
                                                             color = MaterialTheme.colorScheme.onSurface
                                                         )
                                                     }
-                                                }
-                                            }
-
-                                            Surface(
-                                                onClick = { viewModel.openDestination(DrawerDestination.SECURITY) },
-                                                shape = RoundedCornerShape(50),
-                                                color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                                tonalElevation = 0.dp,
-                                                modifier = Modifier
-                                                    .padding(end = 6.dp)
-                                                    .testTag("top_bar_security_pill")
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Filled.Shield,
-                                                        contentDescription = s.drawerSecurityCenter,
-                                                        tint = MaterialTheme.colorScheme.primary,
-                                                        modifier = Modifier.size(16.dp)
-                                                    )
-                                                    Text(
-                                                        text = "L${uiState.settings.securityLevel}",
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = MaterialTheme.colorScheme.primary
-                                                    )
                                                 }
                                             }
                                         }

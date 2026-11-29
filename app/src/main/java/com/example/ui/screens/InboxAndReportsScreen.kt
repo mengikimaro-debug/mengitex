@@ -95,6 +95,7 @@ import com.example.data.MessageDirection
 import com.example.data.MessageStatus
 import com.example.security.SecuritySettings
 import com.example.security.SmsAdBlockerEngine
+import com.example.security.isEmulatorOrVirtualStream
 import com.example.service.ContactsLoader
 import com.example.ui.InboxFilter
 import com.example.ui.components.MengiTexLogoMark
@@ -1656,10 +1657,13 @@ fun SecretBurnReaderDialog(
     val context = LocalContext.current
     DisposableEffect(Unit) {
         val window = (context as? Activity)?.window
+        val allowHardwareFlagSecure = !isEmulatorOrVirtualStream()
         val wasAlreadySecure = ((window?.attributes?.flags ?: 0) and WindowManager.LayoutParams.FLAG_SECURE) != 0
-        window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        if (allowHardwareFlagSecure) {
+            window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
         onDispose {
-            if (!wasAlreadySecure) {
+            if (allowHardwareFlagSecure && !wasAlreadySecure) {
                 window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
             }
         }

@@ -341,7 +341,7 @@ object SwahiliStrings : AppStrings {
     override val fortressCardTitle = "Ulinzi wa Faragha"
     override val fortressCardSub = ""
     override val toggleBlockScreenshotsTitle = "Zuia Picha za Skrini"
-    override val toggleBlockScreenshotsSub = ""
+    override val toggleBlockScreenshotsSub = "Huficha skrini kuwa nyeusi kwenye screenshot, screen recording, na screen casting"
     override val togglePrivacyCurtainTitle = "Ficha Ukitoka"
     override val togglePrivacyCurtainSub = ""
     override val toggleClipboardClearTitle = "Futa Ubao (30s)"

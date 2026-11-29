@@ -73,6 +73,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -140,9 +141,10 @@ fun SecurityCenterScreen(
         settings.wipeOnIntruderEnabled
     ).count { it }
 
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val levelColor by animateColorAsState(
-        targetValue = securityLevelColor(settings.securityLevel),
-        animationSpec = tween(30),
+        targetValue = securityLevelColor(settings.securityLevel, isDark),
+        animationSpec = tween(220),
         label = "fortress_level_color"
     )
 
@@ -199,17 +201,17 @@ fun SecurityCenterScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // 1. Live Fortress Score & Master Security Level Slider
+            // 1. Live Fortress Score & Master Security Level 1-5 Color-Coded Selector
             item {
                 Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(26.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
                     tonalElevation = 0.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -223,7 +225,7 @@ fun SecurityCenterScreen(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(40.dp)
+                                        .size(42.dp)
                                         .clip(RoundedCornerShape(14.dp))
                                         .background(MaterialTheme.colorScheme.primaryContainer),
                                     contentAlignment = Alignment.Center
@@ -290,7 +292,7 @@ fun SecurityCenterScreen(
                         if (settings.securityLevel < 5) {
                             Button(
                                 onClick = { onSecurityLevelChange(5) },
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(16.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("activate_max_fortress_button")
@@ -728,10 +730,10 @@ private fun SecurityCard(
     trailingAction: @Composable (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
-    val cardShape = RoundedCornerShape(22.dp)
+    val cardShape = RoundedCornerShape(26.dp)
     Surface(
         shape = cardShape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
         tonalElevation = 0.dp,
         modifier = Modifier.fillMaxWidth()
     ) {

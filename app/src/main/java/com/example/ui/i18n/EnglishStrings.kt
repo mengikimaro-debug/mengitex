@@ -341,7 +341,7 @@ object EnglishStrings : AppStrings {
     override val fortressCardTitle = "Privacy Protection"
     override val fortressCardSub = ""
     override val toggleBlockScreenshotsTitle = "Block Screenshots"
-    override val toggleBlockScreenshotsSub = ""
+    override val toggleBlockScreenshotsSub = "Blacks out screenshots, screen recordings, and screen casting"
     override val togglePrivacyCurtainTitle = "Hide When Switching Apps"
     override val togglePrivacyCurtainSub = ""
     override val toggleClipboardClearTitle = "Clear Clipboard (30s)"

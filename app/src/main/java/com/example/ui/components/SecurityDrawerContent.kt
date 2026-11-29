@@ -60,6 +60,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -93,10 +94,11 @@ fun SecurityDrawerContent(
     onLockNow: () -> Unit
 ) {
     val s = LocalAppStrings.current
-    val targetLevelColor = securityLevelColor(settings.securityLevel)
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val targetLevelColor = securityLevelColor(settings.securityLevel, isDark)
     val levelAccent by animateColorAsState(
         targetValue = targetLevelColor,
-        animationSpec = tween(25),
+        animationSpec = tween(220),
         label = "drawer_level_accent"
     )
 
@@ -305,8 +307,8 @@ fun SecurityDrawerContent(
                                 for (seg in 1..5) {
                                     val active = seg <= settings.securityLevel
                                     val segColor by animateColorAsState(
-                                        targetValue = if (active) levelAccent else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        animationSpec = tween(25),
+                                        targetValue = if (active) securityLevelColor(seg, isDark) else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        animationSpec = tween(180),
                                         label = "seg_color_$seg"
                                     )
                                     val segHeight by animateDpAsState(
