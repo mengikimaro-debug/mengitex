@@ -12,9 +12,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release version tag (e.g. v3.7.0)'
+        description: 'Release version tag (e.g. v3.8.0)'
         required: true
-        default: 'v3.7.0'
+        default: 'v3.8.0'
       version_code:
         description: 'Optional monotonic Android versionCode override'
         required: false
@@ -68,10 +68,10 @@ jobs:
 
       - name: Build MengiTex APK
         run: |
-          TAG_NAME="${{ github.event.inputs.release_tag || github.ref_name || 'v3.7.0' }}"
+          TAG_NAME="${{ github.event.inputs.release_tag || github.ref_name || 'v3.8.0' }}"
           CLEAN_VER=$(echo "$TAG_NAME" | sed 's/^[vV]//' | tr -cd 'A-Za-z0-9._+-')
           if ! echo "$CLEAN_VER" | grep -qE '^[0-9]+\.[0-9]+'; then
-            CLEAN_VER="3.7.0"
+            CLEAN_VER="3.8.0"
           fi
           EXTRA_ARGS="-PAPP_VERSION_NAME=$CLEAN_VER"
           INPUT_CODE="${{ github.event.inputs.version_code }}"
@@ -82,11 +82,11 @@ jobs:
             MINOR=$(echo "$CLEAN_VER" | cut -d. -f2 | tr -cd '0-9')
             PATCH=$(echo "$CLEAN_VER" | cut -d. -f3 | cut -d- -f1 | cut -d+ -f1 | tr -cd '0-9')
             MAJOR=${MAJOR:-3}
-            MINOR=${MINOR:-7}
+            MINOR=${MINOR:-8}
             PATCH=${PATCH:-0}
             BASE_CODE=$(( MAJOR * 1000000 + MINOR * 10000 + PATCH * 100 ))
-            if [ "$BASE_CODE" -lt 3070000 ]; then
-              BASE_CODE=3070000
+            if [ "$BASE_CODE" -lt 3080000 ]; then
+              BASE_CODE=3080000
             fi
             RUN_NUM="${{ github.run_number || 0 }}"
             RUN_OFFSET=$(( RUN_NUM % 99 ))
@@ -103,7 +103,7 @@ jobs:
       - name: Prepare versioned APK artifact
         run: |
           mkdir -p release_apks
-          TAG_NAME="${{ github.event.inputs.release_tag || github.ref_name || 'v3.7.0' }}"
+          TAG_NAME="${{ github.event.inputs.release_tag || github.ref_name || 'v3.8.0' }}"
           SAFE_TAG=$(echo "$TAG_NAME" | tr -cd 'A-Za-z0-9._-')
           APK_SRC=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
           if [ -z "$APK_SRC" ]; then
