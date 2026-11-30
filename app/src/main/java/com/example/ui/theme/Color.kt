@@ -4,7 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import kotlin.math.abs
 
-// Authentic Samsung One UI 7 / 8 Pure Neutral Surfaces (Crisp Masculine Minimalism)
+// Authentic Samsung One UI 7 / 8 Surfaces & Accents
 val ObsidianBg = Color(0xFF000000)
 val ObsidianSurface = Color(0xFF15171B)
 val ObsidianSurfaceVariant = Color(0xFF1F2228)
@@ -13,72 +13,72 @@ val ObsidianSurfaceHighest = Color(0xFF343942)
 val ObsidianOutline = Color(0xFF4F5663)
 val ObsidianDivider = Color(0xFF242830)
 
-val EmeraldPrimary = Color(0xFF5A93DB)
-val EmeraldOnPrimary = Color(0xFF071933)
-val EmeraldContainer = Color(0xFF152B4A)
-val EmeraldOnContainer = Color(0xFFD6E6FA)
+val EmeraldPrimary = Color(0xFF6B93C9)
+val EmeraldOnPrimary = Color(0xFF0A1B33)
+val EmeraldContainer = Color(0xFF182C4A)
+val EmeraldOnContainer = Color(0xFFDCE6F5)
 
-val CyberCyan = Color(0xFF94A3B8)
+val CyberCyan = Color(0xFF64748B)
 val CyberCyanOn = Color(0xFF0F172A)
-val CyberCyanContainer = Color(0xFF222730)
+val CyberCyanContainer = Color(0xFF1F2633)
 val CyberCyanOnContainer = Color(0xFFE2E8F0)
 
-val ShieldAmber = Color(0xFFDF8B49)
-val ShieldAmberOn = Color(0xFF2B1203)
-val ShieldAmberContainer = Color(0xFF422510)
-val ShieldAmberOnContainer = Color(0xFFFADEC8)
+val ShieldAmber = Color(0xFFB38F6B)
+val ShieldAmberOn = Color(0xFF261A0E)
+val ShieldAmberContainer = Color(0xFF36281A)
+val ShieldAmberOnContainer = Color(0xFFEFE5DA)
 
-val AlertCrimson = Color(0xFFE55353)
-val AlertCrimsonOn = Color(0xFF2B0606)
-val AlertCrimsonContainer = Color(0xFF471416)
-val AlertCrimsonOnContainer = Color(0xFFFCDADA)
+val AlertCrimson = Color(0xFFC26464)
+val AlertCrimsonOn = Color(0xFF2B0D0D)
+val AlertCrimsonContainer = Color(0xFF401B1D)
+val AlertCrimsonOnContainer = Color(0xFFF2DADB)
 
-val SoftTextPrimary = Color(0xFFF3F4F6)
-val SoftTextSecondary = Color(0xFF9CA3AF)
+val SoftTextPrimary = Color(0xFFECEEF2)
+val SoftTextSecondary = Color(0xFF969CA8)
 
-val LightBg = Color(0xFFF0F2F5)
+val LightBg = Color(0xFFEFF2F7)
 val LightSurface = Color(0xFFFFFFFF)
 val LightSurfaceLowest = Color(0xFFFFFFFF)
-val LightSurfaceLow = Color(0xFFE6E9EE)
-val LightSurfaceVariant = Color(0xFFDDE2E8)
-val LightSurfaceElevated = Color(0xFFD3D9E2)
-val LightSurfaceHighest = Color(0xFFC7CFD9)
-val LightOutline = Color(0xFF7D8696)
-val LightOutlineVariant = Color(0xFFE2E6EC)
+val LightSurfaceLow = Color(0xFFE5EAF2)
+val LightSurfaceVariant = Color(0xFFD9E1ED)
+val LightSurfaceElevated = Color(0xFFCFD9E8)
+val LightSurfaceHighest = Color(0xFFC4D0E2)
+val LightOutline = Color(0xFF758296)
+val LightOutlineVariant = Color(0xFFE1E6EE)
 
-val LightPrimary = Color(0xFF121417)
+val LightPrimary = Color(0xFF1D4B8F)
 val LightOnPrimary = Color(0xFFFFFFFF)
-val LightPrimaryContainer = Color(0xFFE2E5EA)
-val LightOnPrimaryContainer = Color(0xFF121417)
+val LightPrimaryContainer = Color(0xFFDCE6F5)
+val LightOnPrimaryContainer = Color(0xFF0D254A)
 
-val LightSecondary = Color(0xFF475569)
+val LightSecondary = Color(0xFF4A5D78)
 val LightOnSecondary = Color(0xFFFFFFFF)
-val LightSecondaryContainer = Color(0xFFE5E9F0)
-val LightOnSecondaryContainer = Color(0xFF1E293B)
+val LightSecondaryContainer = Color(0xFFE4EAF3)
+val LightOnSecondaryContainer = Color(0xFF19283D)
 
-val LightTertiary = Color(0xFF8C4312)
+val LightTertiary = Color(0xFF7C5836)
 val LightOnTertiary = Color(0xFFFFFFFF)
-val LightTertiaryContainer = Color(0xFFF5E2D3)
-val LightOnTertiaryContainer = Color(0xFF3D1A05)
+val LightTertiaryContainer = Color(0xFFEFE5DA)
+val LightOnTertiaryContainer = Color(0xFF332010)
 
-val LightError = Color(0xFF991B1B)
+val LightError = Color(0xFF9E3434)
 val LightOnError = Color(0xFFFFFFFF)
-val LightErrorContainer = Color(0xFFF8DADA)
-val LightOnErrorContainer = Color(0xFF4C0B0B)
+val LightErrorContainer = Color(0xFFF3E0E0)
+val LightOnErrorContainer = Color(0xFF421212)
 
-val LightTextPrimary = Color(0xFF111317)
-val LightTextSecondary = Color(0xFF5A6373)
+val LightTextPrimary = Color(0xFF14171D)
+val LightTextSecondary = Color(0xFF5A6372)
 
 // Solid Dim Light overlay base
 val DimLightScrimBase = Color(0xFF000000)
 
 /**
- * Masculine, bold, executive 5-Level Security Color Palettes:
- * Level 1: Pure Neutral Gray
- * Level 2: Deep Midnight Navy
- * Level 3: Clean Off-White
- * Level 4: Stealth Carbon Obsidian (Default)
- * Level 5: Armored Midnight Sapphire
+ * Matte Zero-Glow Samsung One UI 5-Level Security Color Palettes:
+ * Level 1: Matte Cool Slate
+ * Level 2: Matte Pine Sage
+ * Level 3: Matte Warm Bronze
+ * Level 4: Matte Midnight Navy (Default)
+ * Level 5: Matte Stealth Oxblood
  */
 data class SecurityLevelPalette(
     val level: Int,
@@ -119,177 +119,177 @@ data class SecurityLevelPalette(
 
 private val Level1PureGrayPalette = SecurityLevelPalette(
     level = 1,
-    lightPrimary = Color(0xFF52565E),
+    lightPrimary = Color(0xFF475569),
     lightOnPrimary = Color(0xFFFFFFFF),
-    lightPrimaryContainer = Color(0xFFE3E5E8),
-    lightOnPrimaryContainer = Color(0xFF1F2228),
-    lightSecondary = Color(0xFF666B73),
+    lightPrimaryContainer = Color(0xFFE2E8F0),
+    lightOnPrimaryContainer = Color(0xFF1E293B),
+    lightSecondary = Color(0xFF5B6778),
     lightOnSecondary = Color(0xFFFFFFFF),
-    lightSecondaryContainer = Color(0xFFEBEDF0),
-    lightOnSecondaryContainer = Color(0xFF262A30),
-    lightBackground = Color(0xFFECEEF1),
-    lightSurfaceLow = Color(0xFFE3E5E9),
-    lightSurfaceVariant = Color(0xFFDADCE0),
-    lightSurfaceElevated = Color(0xFFD0D3D8),
-    lightSurfaceHighest = Color(0xFFC5C9CF),
-    lightOutlineVariant = Color(0xFFE0E2E6),
-    lightUnreadRowBg = Color(0xFFF3F4F6),
-    lightSelectedRowBg = Color(0xFFE3E5E8),
-    darkPrimary = Color(0xFF9AA0A6),
-    darkOnPrimary = Color(0xFF16181C),
-    darkPrimaryContainer = Color(0xFF2A2D32),
-    darkOnPrimaryContainer = Color(0xFFE4E6EA),
-    darkSecondary = Color(0xFF8B9098),
-    darkOnSecondary = Color(0xFF16181C),
-    darkSecondaryContainer = Color(0xFF212428),
-    darkOnSecondaryContainer = Color(0xFFDADDE2),
-    darkSurfaceLowest = ObsidianSurface,
-    darkSurfaceLow = ObsidianSurfaceVariant,
-    darkSurfaceElevated = ObsidianSurfaceElevated,
-    darkSurfaceHighest = ObsidianSurfaceHighest,
-    darkOutlineVariant = ObsidianDivider,
-    darkUnreadRowBg = Color(0xFF1F2227),
-    darkSelectedRowBg = Color(0xFF2A2D32)
+    lightSecondaryContainer = Color(0xFFE8ECF2),
+    lightOnSecondaryContainer = Color(0xFF232C38),
+    lightBackground = Color(0xFFF2F4F7),
+    lightSurfaceLow = Color(0xFFE7EAEF),
+    lightSurfaceVariant = Color(0xFFDDE2E9),
+    lightSurfaceElevated = Color(0xFFD2D8E2),
+    lightSurfaceHighest = Color(0xFFC7CED9),
+    lightOutlineVariant = Color(0xFFE2E6EC),
+    lightUnreadRowBg = Color(0xFFF6F8FA),
+    lightSelectedRowBg = Color(0xFFE2E8F0),
+    darkPrimary = Color(0xFF94A3B8),
+    darkOnPrimary = Color(0xFF111824),
+    darkPrimaryContainer = Color(0xFF232933),
+    darkOnPrimaryContainer = Color(0xFFE2E8F0),
+    darkSecondary = Color(0xFFA8B3C2),
+    darkOnSecondary = Color(0xFF151C26),
+    darkSecondaryContainer = Color(0xFF1E232B),
+    darkOnSecondaryContainer = Color(0xFFD9E0E8),
+    darkSurfaceLowest = Color(0xFF141619),
+    darkSurfaceLow = Color(0xFF1C1F24),
+    darkSurfaceElevated = Color(0xFF252930),
+    darkSurfaceHighest = Color(0xFF2F343D),
+    darkOutlineVariant = Color(0xFF242830),
+    darkUnreadRowBg = Color(0xFF1B1E24),
+    darkSelectedRowBg = Color(0xFF232933)
 )
 
 private val Level2MidnightNavyPalette = SecurityLevelPalette(
     level = 2,
-    lightPrimary = Color(0xFF0F3566),
+    lightPrimary = Color(0xFF2D6A4F),
     lightOnPrimary = Color(0xFFFFFFFF),
-    lightPrimaryContainer = Color(0xFFD6E3F5),
-    lightOnPrimaryContainer = Color(0xFF081E3D),
-    lightSecondary = Color(0xFF3A4F6B),
+    lightPrimaryContainer = Color(0xFFDAE9E1),
+    lightOnPrimaryContainer = Color(0xFF123324),
+    lightSecondary = Color(0xFF4B6E5D),
     lightOnSecondary = Color(0xFFFFFFFF),
-    lightSecondaryContainer = Color(0xFFE4EBF4),
-    lightOnSecondaryContainer = Color(0xFF15253B),
-    lightBackground = LightBg,
-    lightSurfaceLow = LightSurfaceLow,
-    lightSurfaceVariant = LightSurfaceVariant,
-    lightSurfaceElevated = LightSurfaceElevated,
-    lightSurfaceHighest = LightSurfaceHighest,
-    lightOutlineVariant = LightOutlineVariant,
-    lightUnreadRowBg = Color(0xFFEEF4FC),
-    lightSelectedRowBg = Color(0xFFD6E3F5),
-    darkPrimary = Color(0xFF5A93DB),
-    darkOnPrimary = Color(0xFF071933),
-    darkPrimaryContainer = Color(0xFF152B4A),
-    darkOnPrimaryContainer = Color(0xFFD6E6FA),
-    darkSecondary = Color(0xFF89A4C7),
-    darkOnSecondary = Color(0xFF0E1D30),
-    darkSecondaryContainer = Color(0xFF1A2434),
-    darkOnSecondaryContainer = Color(0xFFD6E1F0),
-    darkSurfaceLowest = ObsidianSurface,
-    darkSurfaceLow = ObsidianSurfaceVariant,
-    darkSurfaceElevated = ObsidianSurfaceElevated,
-    darkSurfaceHighest = ObsidianSurfaceHighest,
-    darkOutlineVariant = ObsidianDivider,
-    darkUnreadRowBg = Color(0xFF132238),
-    darkSelectedRowBg = Color(0xFF152B4A)
+    lightSecondaryContainer = Color(0xFFE3EEE8),
+    lightOnSecondaryContainer = Color(0xFF1A3326),
+    lightBackground = Color(0xFFEFF4F1),
+    lightSurfaceLow = Color(0xFFE3ECE6),
+    lightSurfaceVariant = Color(0xFFD8E4DD),
+    lightSurfaceElevated = Color(0xFFCCDBD2),
+    lightSurfaceHighest = Color(0xFFC0D1C7),
+    lightOutlineVariant = Color(0xFFDEE7E1),
+    lightUnreadRowBg = Color(0xFFF5F8F6),
+    lightSelectedRowBg = Color(0xFFDAE9E1),
+    darkPrimary = Color(0xFF6E9F87),
+    darkOnPrimary = Color(0xFF0E2419),
+    darkPrimaryContainer = Color(0xFF1A3127),
+    darkOnPrimaryContainer = Color(0xFFDAE9E1),
+    darkSecondary = Color(0xFF8AB29E),
+    darkOnSecondary = Color(0xFF12261C),
+    darkSecondaryContainer = Color(0xFF1B2B23),
+    darkOnSecondaryContainer = Color(0xFFD5E4DC),
+    darkSurfaceLowest = Color(0xFF131815),
+    darkSurfaceLow = Color(0xFF1B221E),
+    darkSurfaceElevated = Color(0xFF232C27),
+    darkSurfaceHighest = Color(0xFF2D3831),
+    darkOutlineVariant = Color(0xFF222B26),
+    darkUnreadRowBg = Color(0xFF17241D),
+    darkSelectedRowBg = Color(0xFF1A3127)
 )
 
 private val Level3OffWhitePalette = SecurityLevelPalette(
     level = 3,
-    lightPrimary = Color(0xFF69665E),
-    lightOnPrimary = Color(0xFFFAF9F5),
-    lightPrimaryContainer = Color(0xFFEFECE4),
-    lightOnPrimaryContainer = Color(0xFF1C1B18),
-    lightSecondary = Color(0xFF78756D),
-    lightOnSecondary = Color(0xFFFAF9F5),
-    lightSecondaryContainer = Color(0xFFF3F0E9),
-    lightOnSecondaryContainer = Color(0xFF24231F),
-    lightBackground = Color(0xFFF6F4EE),
-    lightSurfaceLow = Color(0xFFEEEBE3),
-    lightSurfaceVariant = Color(0xFFE6E3DA),
-    lightSurfaceElevated = Color(0xFFDDD9CF),
-    lightSurfaceHighest = Color(0xFFD3CFC4),
-    lightOutlineVariant = Color(0xFFE8E4DC),
-    lightUnreadRowBg = Color(0xFFF9F7F2),
-    lightSelectedRowBg = Color(0xFFEBE7DE),
-    darkPrimary = Color(0xFFF4F2EC),
-    darkOnPrimary = Color(0xFF161513),
-    darkPrimaryContainer = Color(0xFF2E2D29),
-    darkOnPrimaryContainer = Color(0xFFF4F2EC),
-    darkSecondary = Color(0xFFD4D1C8),
-    darkOnSecondary = Color(0xFF1B1A17),
-    darkSecondaryContainer = Color(0xFF252420),
-    darkOnSecondaryContainer = Color(0xFFECEAE3),
-    darkSurfaceLowest = Color(0xFF181816),
-    darkSurfaceLow = Color(0xFF22211E),
-    darkSurfaceElevated = Color(0xFF2C2B27),
-    darkSurfaceHighest = Color(0xFF383632),
-    darkOutlineVariant = Color(0xFF2C2B27),
-    darkUnreadRowBg = Color(0xFF22211E),
-    darkSelectedRowBg = Color(0xFF2E2D29)
+    lightPrimary = Color(0xFF7C5836),
+    lightOnPrimary = Color(0xFFFFFFFF),
+    lightPrimaryContainer = Color(0xFFEFE5DA),
+    lightOnPrimaryContainer = Color(0xFF332010),
+    lightSecondary = Color(0xFF75624F),
+    lightOnSecondary = Color(0xFFFFFFFF),
+    lightSecondaryContainer = Color(0xFFF2EAE1),
+    lightOnSecondaryContainer = Color(0xFF332619),
+    lightBackground = Color(0xFFF5F2EE),
+    lightSurfaceLow = Color(0xFFEBE6DF),
+    lightSurfaceVariant = Color(0xFFE2DCD3),
+    lightSurfaceElevated = Color(0xFFD8D0C5),
+    lightSurfaceHighest = Color(0xFFCEC4B8),
+    lightOutlineVariant = Color(0xFFE8E2DA),
+    lightUnreadRowBg = Color(0xFFF9F6F2),
+    lightSelectedRowBg = Color(0xFFEFE5DA),
+    darkPrimary = Color(0xFFB38F6B),
+    darkOnPrimary = Color(0xFF261A0E),
+    darkPrimaryContainer = Color(0xFF36281A),
+    darkOnPrimaryContainer = Color(0xFFEFE5DA),
+    darkSecondary = Color(0xFFC2A487),
+    darkOnSecondary = Color(0xFF291D12),
+    darkSecondaryContainer = Color(0xFF2B221A),
+    darkOnSecondaryContainer = Color(0xFFE8DDD1),
+    darkSurfaceLowest = Color(0xFF171512),
+    darkSurfaceLow = Color(0xFF211D19),
+    darkSurfaceElevated = Color(0xFF2B2620),
+    darkSurfaceHighest = Color(0xFF363028),
+    darkOutlineVariant = Color(0xFF2A2520),
+    darkUnreadRowBg = Color(0xFF231C15),
+    darkSelectedRowBg = Color(0xFF36281A)
 )
 
 private val Level4CarbonObsidianPalette = SecurityLevelPalette(
     level = 4,
-    lightPrimary = Color(0xFF121417),
+    lightPrimary = Color(0xFF1D4B8F),
     lightOnPrimary = Color(0xFFFFFFFF),
-    lightPrimaryContainer = Color(0xFFE2E5EA),
-    lightOnPrimaryContainer = Color(0xFF121417),
-    lightSecondary = Color(0xFF4B5563),
+    lightPrimaryContainer = Color(0xFFDCE6F5),
+    lightOnPrimaryContainer = Color(0xFF0D254A),
+    lightSecondary = Color(0xFF4A5D78),
     lightOnSecondary = Color(0xFFFFFFFF),
-    lightSecondaryContainer = Color(0xFFE9ECEF),
-    lightOnSecondaryContainer = Color(0xFF1F2937),
-    lightBackground = LightBg,
-    lightSurfaceLow = LightSurfaceLow,
-    lightSurfaceVariant = LightSurfaceVariant,
-    lightSurfaceElevated = LightSurfaceElevated,
-    lightSurfaceHighest = LightSurfaceHighest,
-    lightOutlineVariant = LightOutlineVariant,
-    lightUnreadRowBg = Color(0xFFF3F4F6),
-    lightSelectedRowBg = Color(0xFFE2E5EA),
-    darkPrimary = Color(0xFFE5E7EB),
-    darkOnPrimary = Color(0xFF111317),
-    darkPrimaryContainer = Color(0xFF282B33),
-    darkOnPrimaryContainer = Color(0xFFF3F4F6),
-    darkSecondary = Color(0xFF9CA3AF),
-    darkOnSecondary = Color(0xFF111317),
-    darkSecondaryContainer = Color(0xFF21242B),
-    darkOnSecondaryContainer = Color(0xFFE5E7EB),
-    darkSurfaceLowest = ObsidianSurface,
-    darkSurfaceLow = ObsidianSurfaceVariant,
-    darkSurfaceElevated = ObsidianSurfaceElevated,
-    darkSurfaceHighest = ObsidianSurfaceHighest,
-    darkOutlineVariant = ObsidianDivider,
-    darkUnreadRowBg = Color(0xFF1E2127),
-    darkSelectedRowBg = Color(0xFF282B33)
+    lightSecondaryContainer = Color(0xFFE4EAF3),
+    lightOnSecondaryContainer = Color(0xFF19283D),
+    lightBackground = Color(0xFFEFF2F7),
+    lightSurfaceLow = Color(0xFFE5EAF2),
+    lightSurfaceVariant = Color(0xFFD9E1ED),
+    lightSurfaceElevated = Color(0xFFCFD9E8),
+    lightSurfaceHighest = Color(0xFFC4D0E2),
+    lightOutlineVariant = Color(0xFFE1E6EE),
+    lightUnreadRowBg = Color(0xFFF4F7FC),
+    lightSelectedRowBg = Color(0xFFDCE6F5),
+    darkPrimary = Color(0xFF6B93C9),
+    darkOnPrimary = Color(0xFF0A1B33),
+    darkPrimaryContainer = Color(0xFF182C4A),
+    darkOnPrimaryContainer = Color(0xFFDCE6F5),
+    darkSecondary = Color(0xFF8CA6CC),
+    darkOnSecondary = Color(0xFF102038),
+    darkSecondaryContainer = Color(0xFF1A2433),
+    darkOnSecondaryContainer = Color(0xFFD6DFED),
+    darkSurfaceLowest = Color(0xFF13161C),
+    darkSurfaceLow = Color(0xFF1B2028),
+    darkSurfaceElevated = Color(0xFF242A35),
+    darkSurfaceHighest = Color(0xFF2E3644),
+    darkOutlineVariant = Color(0xFF232934),
+    darkUnreadRowBg = Color(0xFF162235),
+    darkSelectedRowBg = Color(0xFF182C4A)
 )
 
 private val Level5MidnightSapphirePalette = SecurityLevelPalette(
     level = 5,
-    lightPrimary = Color(0xFF172554),
+    lightPrimary = Color(0xFF7A2836),
     lightOnPrimary = Color(0xFFFFFFFF),
-    lightPrimaryContainer = Color(0xFFD8E0F6),
-    lightOnPrimaryContainer = Color(0xFF0C1538),
-    lightSecondary = Color(0xFF3B476B),
+    lightPrimaryContainer = Color(0xFFEDE0E3),
+    lightOnPrimaryContainer = Color(0xFF380F17),
+    lightSecondary = Color(0xFF704850),
     lightOnSecondary = Color(0xFFFFFFFF),
-    lightSecondaryContainer = Color(0xFFE5E9F5),
-    lightOnSecondaryContainer = Color(0xFF18203B),
-    lightBackground = LightBg,
-    lightSurfaceLow = LightSurfaceLow,
-    lightSurfaceVariant = LightSurfaceVariant,
-    lightSurfaceElevated = LightSurfaceElevated,
-    lightSurfaceHighest = LightSurfaceHighest,
-    lightOutlineVariant = LightOutlineVariant,
-    lightUnreadRowBg = Color(0xFFEEF2FA),
-    lightSelectedRowBg = Color(0xFFD8E0F6),
-    darkPrimary = Color(0xFF6B9BF5),
-    darkOnPrimary = Color(0xFF08183D),
-    darkPrimaryContainer = Color(0xFF192852),
-    darkOnPrimaryContainer = Color(0xFFDCE6FC),
-    darkSecondary = Color(0xFF93A6CF),
-    darkOnSecondary = Color(0xFF121C36),
-    darkSecondaryContainer = Color(0xFF1D2438),
-    darkOnSecondaryContainer = Color(0xFFD8E0F2),
-    darkSurfaceLowest = ObsidianSurface,
-    darkSurfaceLow = ObsidianSurfaceVariant,
-    darkSurfaceElevated = ObsidianSurfaceElevated,
-    darkSurfaceHighest = ObsidianSurfaceHighest,
-    darkOutlineVariant = ObsidianDivider,
-    darkUnreadRowBg = Color(0xFF15203B),
-    darkSelectedRowBg = Color(0xFF192852)
+    lightSecondaryContainer = Color(0xFFF0E6E8),
+    lightOnSecondaryContainer = Color(0xFF331B20),
+    lightBackground = Color(0xFFF5F0F1),
+    lightSurfaceLow = Color(0xFFEBE4E6),
+    lightSurfaceVariant = Color(0xFFE2D8DA),
+    lightSurfaceElevated = Color(0xFFD8CCD0),
+    lightSurfaceHighest = Color(0xFFCEC0C4),
+    lightOutlineVariant = Color(0xFFE8DFE1),
+    lightUnreadRowBg = Color(0xFFF9F5F6),
+    lightSelectedRowBg = Color(0xFFEDE0E3),
+    darkPrimary = Color(0xFFB56C78),
+    darkOnPrimary = Color(0xFF290C11),
+    darkPrimaryContainer = Color(0xFF3D1B22),
+    darkOnPrimaryContainer = Color(0xFFEDE0E3),
+    darkSecondary = Color(0xFFC28C95),
+    darkOnSecondary = Color(0xFF2B1318),
+    darkSecondaryContainer = Color(0xFF2B1C20),
+    darkOnSecondaryContainer = Color(0xFFE8D8DC),
+    darkSurfaceLowest = Color(0xFF191416),
+    darkSurfaceLow = Color(0xFF221B1E),
+    darkSurfaceElevated = Color(0xFF2B2226),
+    darkSurfaceHighest = Color(0xFF362B30),
+    darkOutlineVariant = Color(0xFF2B2125),
+    darkUnreadRowBg = Color(0xFF26171B),
+    darkSelectedRowBg = Color(0xFF3D1B22)
 )
 
 fun securityLevelPalette(level: Int): SecurityLevelPalette = when (level.coerceIn(1, 5)) {

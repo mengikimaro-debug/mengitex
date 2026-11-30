@@ -26,6 +26,7 @@ import com.example.data.LiveSmsEventBus
 import com.example.data.MessageDirection
 import com.example.data.MessageReactionEntry
 import com.example.data.MessageReactionStore
+import com.example.data.PinnedItemsStore
 import com.example.data.MessageStatus
 import com.example.data.SiriSmsDatabase
 import com.example.data.SiriSmsRepository
@@ -45,6 +46,8 @@ import com.example.security.NotificationVibratePattern
 import com.example.security.PortableBackupCrypto
 import com.example.security.SecurityPreferences
 import com.example.service.AndroidSystemDbBridge
+import com.example.service.BackgroundEngineScheduler
+import com.example.service.BackgroundEngineStatus
 import com.example.service.GithubSelfInstallOutcome
 import com.example.security.SecuritySettings
 import com.example.security.SmsAdBlockerEngine
@@ -170,6 +173,7 @@ data class SiriSmsUiState(
     val systemUpgradeState: SystemUpgradeAllState = SystemUpgradeAllState(),
     val deviceProfile: DevicePerformanceProfile = DevicePerformanceEngine.currentOrDefault(),
     val dbEngineStats: DatabaseEngineUiStats = DatabaseEngineUiStats(),
+    val backgroundStatus: BackgroundEngineStatus = BackgroundEngineStatus(),
     val isOptimizingDatabase: Boolean = false
 )
 
@@ -210,7 +214,11 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
 
     val messageReactions: StateFlow<Map<Long, MessageReactionEntry>> = MessageReactionStore.reactions
 
-    // O(1) pre-indexed thread map (oldest-first per thread) compiled lazily only while Conversation is subscribed
+    val pinnedChats: StateFlow<Map<String, Long>> = PinnedItemsStore.pinnedChats
+    val pinnedMessages: StateFlow<Map<Long, Long>> = PinnedItemsStore.pinnedMessages
+
+    // O(1) pre-indexed thread map (oldest-first per thread) kept pre-warmed off the main thread
+    // so tapping any conversation renders Frame 0 in ~0.001ms with zero fallback scan or stutter.
     val messagesByThreadKey: StateFlow<Map<String, List<DecryptedSmsMessage>>> = _activeMessages
         .map { messages ->
             val buckets = HashMap<String, ArrayList<DecryptedSmsMessage>>(256)
@@ -222,7 +230,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
             buckets
         }
         .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyMap())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     val scheduledMessages: StateFlow<List<DecryptedSmsMessage>> = flow {
         emitAll(repository.scheduledMessages)
@@ -279,9 +287,10 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
     // Pre-computed O(N) inbox conversation groups on Default dispatcher so Inbox/Contacts/Back switch in ~0ms
     val groupedInboxData: StateFlow<GroupedInboxData> = combine(
         _activeMessages,
-        allContacts
-    ) { messages, contacts ->
-        buildInboxThreadsSinglePass(messages, contacts)
+        allContacts,
+        pinnedChats
+    ) { messages, contacts, pinned ->
+        buildInboxThreadsSinglePass(messages, contacts, pinned)
     }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), GroupedInboxData(emptyList(), 0))
@@ -381,6 +390,8 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         //    - Pre-warm Keystore & load single-blob instant cache on IO (~3–10ms, zero Main-Thread freeze)
         //    - Fallback to 120-message quick slice if disk snapshot empty
         //    - Give Frame 1 a brief uncontended window before observing full Room history
+        // Ensure pinned chats are hydrated immediately so Frame 0 keeps pinned threads on top
+        runCatching { PinnedItemsStore.ensureLoaded(appContext) }
         viewModelScope.launch(Dispatchers.IO) {
             VaultCryptoManager.bindContext(appContext)
             runCatching { MessageReactionStore.ensureLoaded(appContext) }
@@ -515,20 +526,8 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 val popRecipient = trackedPopReplyRecipients[update.messageId]
                 if (popRecipient != null) {
                     when (update.status) {
-                        MessageStatus.SENT -> showBanner(
-                            msg(
-                                "Pop Reply imetumwa kwa $popRecipient ✓",
-                                "Pop Reply sent to $popRecipient ✓"
-                            )
-                        )
                         MessageStatus.DELIVERED -> {
                             trackedPopReplyRecipients.remove(update.messageId)
-                            showBanner(
-                                msg(
-                                    "Pop Reply imefika kwa $popRecipient ✓✓",
-                                    "Pop Reply delivered to $popRecipient ✓✓"
-                                )
-                            )
                         }
                         MessageStatus.FAILED -> {
                             trackedPopReplyRecipients.remove(update.messageId)
@@ -568,12 +567,16 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                     if (shouldApplySettings) {
                         com.example.data.LiveSmsEventBus.updateCachedSettings(settings)
                     }
+                    if (!initialLockEvaluated && settings.hasPasscode) {
+                        viewModelScope.launch(Dispatchers.IO) {
+                            runCatching { preferences.clearPasscode() }
+                        }
+                    }
                     _uiState.update { current ->
-                        val shouldLockInitially = !initialLockEvaluated && settings.hasPasscode
                         if (!initialLockEvaluated) initialLockEvaluated = true
                         current.copy(
                             settings = if (shouldApplySettings) settings else current.settings,
-                            isLocked = if (shouldLockInitially) true else current.isLocked,
+                            isLocked = false,
                             hasLoadedSettings = true
                         )
                     }
@@ -600,7 +603,6 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         }
         refreshSystemEnvironment(startupDeferHeavyQueries = true)
         reconcileAdClassificationRulesOnce()
-        startInactivityAutoLockWatcher()
         startDueScheduledSmsWatcher()
         triggerStartupUpgradeCheckIfEnabled()
     }
@@ -900,6 +902,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 }
             ).also { systemDbBridge = it }
             bridge.startOrRefresh()
+            BackgroundEngineScheduler.ensureScheduled(appContext)
             refreshDatabaseEngineStatsAsync()
         }
     }
@@ -922,6 +925,8 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch(Dispatchers.IO) {
             val refreshedProfile = DevicePerformanceEngine.profile(appContext)
             repository.updatePerformanceProfile(refreshedProfile)
+            BackgroundEngineScheduler.ensureScheduled(appContext)
+            val bgStatus = BackgroundEngineScheduler.getStatus(appContext)
             val stats = repository.getDatabaseEngineStats(
                 context = appContext,
                 systemContactsCount = _uiState.value.deviceContacts.size,
@@ -931,10 +936,15 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
             _uiState.update {
                 it.copy(
                     deviceProfile = refreshedProfile,
-                    dbEngineStats = stats
+                    dbEngineStats = stats,
+                    backgroundStatus = bgStatus
                 )
             }
         }
+    }
+
+    fun openBackgroundBatterySettings() {
+        BackgroundEngineScheduler.openBatterySettings(appContext)
     }
 
     /**
@@ -949,6 +959,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 val refreshedProfile = DevicePerformanceEngine.refresh(appContext)
                 repository.updatePerformanceProfile(refreshedProfile)
                 systemDbBridge?.startOrRefresh()
+                BackgroundEngineScheduler.ensureScheduled(appContext, forceReschedulePeriodic = true)
 
                 if (ContactsLoader.hasContactsPermission(appContext)) {
                     val loaded = runCatching { ContactsLoader.loadDeviceContacts(appContext) }.getOrNull()
@@ -1044,28 +1055,12 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun onAppBackgroundedOrScreenOff() {
-        val settings = _uiState.value.settings
-        if (settings.hasPasscode && settings.lockOnScreenOff) {
-            lockAppNow("Screen off / background auto-lock")
-        }
+        // App PIN lock feature removed; no screen-off locking.
     }
 
     fun lockAppNow(reason: String = "Manual lock") {
-        val settings = _uiState.value.settings
-        if (!settings.hasPasscode) {
-            showBanner(
-                msg(
-                    "Weka nenosiri kwanza kwenye Ngome ya Ulinzi ili kufunga app.",
-                    "Set a passcode in Security Shield first to lock MengiTex."
-                )
-            )
-            return
-        }
-        _uiState.update { it.copy(isLocked = true, lockError = null) }
-        viewModelScope.launch(Dispatchers.IO) {
-            vaultLogger.appendLog("KUJIFUNGA", "App locked", reason)
-            refreshVaultData()
-        }
+        // App PIN lock feature removed.
+        _uiState.update { it.copy(isLocked = false, lockError = null) }
     }
 
     fun unlockWithPasscode(candidate: String) {
@@ -1524,6 +1519,8 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
             )
         }
         viewModelScope.launch(Dispatchers.IO) {
+            // Let the conversation slide-in animation finish at full 120fps before mutating unread state
+            delay(260L)
             val unreadIds = ArrayList<Long>()
             val msgs = _activeMessages.value
             for (i in 0 until msgs.size) {
@@ -1624,7 +1621,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 body = body
             )
             val tempId = -tempOptimisticIdSeq.incrementAndGet()
-            val fallbackNote = msg("Imefunguliwa kupitia App ya SMS ya Mfumo", "Opened in system SMS app")
+            val fallbackNote = msg("Imefunguliwa", "Opened")
             val optimisticMsg = DecryptedSmsMessage(
                 id = tempId,
                 contactName = resolvedName,
@@ -1680,20 +1677,10 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
 
         // Frame-0 optimistic chat bubble insertion — user sees sent SMS instantaneously (0ms delay)
         val tempId = -tempOptimisticIdSeq.incrementAndGet()
-        val sendingNote = if (isPopReply) {
-            msg(
-                "Pop Reply inatuma kwa $resolvedName kupitia $simLabel...",
-                "Pop Reply sending to $resolvedName via $simLabel..."
-            )
-        } else {
-            msg(
-                "Inatuma kupitia $simLabel ($fastParts sehemu)...",
-                "Sending via $simLabel ($fastParts parts)..."
-            )
-        }
-        if (isPopReply) {
-            showBanner(sendingNote)
-        }
+        val sendingNote = msg(
+            "Inatuma kupitia $simLabel ($fastParts sehemu)...",
+            "Sending via $simLabel ($fastParts parts)..."
+        )
         val optimisticMsg = DecryptedSmsMessage(
             id = tempId,
             contactName = resolvedName,
@@ -1861,7 +1848,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                         phoneNumber = recipient.phoneNumber,
                         plainBody = body,
                         status = MessageStatus.SENT,
-                        statusNote = msg("Imetumwa (Forwarded) kupitia mfumo wa SMS", "Forwarded via system SMS app"),
+                        statusNote = msg("Imetumwa", "Forwarded"),
                         simSlotLabel = simLabel,
                         simSubId = simSubId,
                         partCount = partCount,
@@ -1870,12 +1857,6 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 }
                 refreshVaultData()
             }
-            showBanner(
-                msg(
-                    "Ujumbe umetayarishwa kutumwa kwa watu ${recipients.size}.",
-                    "Message prepared to forward to ${recipients.size} recipient(s)."
-                )
-            )
             return
         }
 
@@ -2555,7 +2536,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                     notificationsMasterEnabled = true,
                     notifyPersonalSms = true,
                     notifyTransactionsOtp = true,
-                    notifyDeliveryReports = true,
+                    notifyDeliveryReports = false,
                     bubbleNotificationsEnabled = true,
                     inAppPopBannerEnabled = true,
                     silentUnknownSms = true,
@@ -2684,7 +2665,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                         phoneNumber = recipient.phoneNumber,
                         plainBody = body,
                         status = MessageStatus.SENT,
-                        statusNote = msg("Imefunguliwa kupitia App ya SMS ya Mfumo", "Opened in system SMS app"),
+                        statusNote = msg("Imefunguliwa", "Opened"),
                         simSlotLabel = simLabel,
                         simSubId = simSubId,
                         partCount = partCount,
@@ -2694,12 +2675,6 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 refreshVaultData()
             }
             _uiState.update { it.copy(composeBody = "", composePartsCount = 0) }
-            showBanner(
-                msg(
-                    "Ujumbe umepelekwa kwenye mfumo wa SMS kwa marafiki ${recipients.size}.",
-                    "Opened system SMS composer for ${recipients.size} recipient(s)."
-                )
-            )
             return
         }
 
@@ -2754,12 +2729,6 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                             activeDestination = DrawerDestination.NONE
                         )
                     }
-                    showBanner(
-                        msg(
-                            "SMS inatumwa kwa marafiki $successCount ($partCount sehemu).",
-                            "Sending SMS to $successCount friend(s) ($partCount parts)."
-                        )
-                    )
                 } else {
                     showBanner(
                         msg(
@@ -2833,12 +2802,6 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
             SmsDispatchManager.cancelScheduledAlarm(appContext, message.id)
             dispatchSingleMessageNow(message)
             refreshVaultData()
-            showBanner(
-                msg(
-                    "Ujumbe unatumwa sasa kwa ${message.contactName}.",
-                    "Sending scheduled SMS now to ${message.contactName}."
-                )
-            )
         }
     }
 
@@ -2965,6 +2928,52 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
     fun removeMessageReaction(messageId: Long) {
         recordUserInteraction()
         MessageReactionStore.removeReaction(appContext, messageId)
+    }
+
+    fun togglePinConversation(threadKey: String) {
+        recordUserInteraction()
+        val nowPinned = PinnedItemsStore.togglePinChat(appContext, threadKey)
+        showBanner(
+            if (nowPinned) {
+                msg("Chat imebandikwa juu kabisa.", "Chat pinned to top.")
+            } else {
+                msg("Bandiko la chat limeondolewa.", "Chat unpinned.")
+            }
+        )
+    }
+
+    fun setPinConversations(threadKeys: Set<String>, pin: Boolean) {
+        if (threadKeys.isEmpty()) return
+        recordUserInteraction()
+        PinnedItemsStore.setPinChats(appContext, threadKeys, pin)
+        val count = threadKeys.size
+        showBanner(
+            if (pin) {
+                if (count == 1) msg("Chat imebandikwa juu kabisa.", "Chat pinned to top.")
+                else msg("Chat $count zimebandikwa juu.", "$count chats pinned to top.")
+            } else {
+                if (count == 1) msg("Bandiko la chat limeondolewa.", "Chat unpinned.")
+                else msg("Mabandiko ya chat $count yameondolewa.", "$count chats unpinned.")
+            }
+        )
+    }
+
+    fun togglePinMessage(messageId: Long) {
+        recordUserInteraction()
+        val nowPinned = PinnedItemsStore.togglePinMessage(appContext, messageId)
+        showBanner(
+            if (nowPinned) {
+                msg("SMS imebandikwa juu ya chat.", "SMS pinned to top of chat.")
+            } else {
+                msg("Bandiko la SMS limeondolewa.", "SMS unpinned.")
+            }
+        )
+    }
+
+    fun unpinMessage(messageId: Long) {
+        recordUserInteraction()
+        PinnedItemsStore.unpinMessage(appContext, messageId)
+        showBanner(msg("Bandiko la SMS limeondolewa.", "SMS unpinned."))
     }
 
     fun restoreMessage(message: DecryptedSmsMessage) {
@@ -3367,7 +3376,13 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         )
         return when (partId) {
             SystemPartId.SIM_TELEPHONY -> {
-                refreshSystemEnvironment(forceReloadContacts = false)
+                var stepOk = true
+                runCatching { refreshSystemEnvironment(forceReloadContacts = false) }
+                    .onFailure { stepOk = false }
+                runCatching {
+                    systemDbBridge?.startOrRefresh()
+                    BackgroundEngineScheduler.ensureScheduled(appContext, forceReschedulePeriodic = true)
+                }
                 val now = System.currentTimeMillis()
                 var rearmedAlarms = 0
                 runCatching {
@@ -3381,33 +3396,71 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                     }
                 }
                 val simsCount = _uiState.value.detectedSims.size
-                val roleLabelSw = if (_uiState.value.isDefaultSmsApp) "Chaguo-msingi" else "SIM $simsCount"
-                val roleLabelEn = if (_uiState.value.isDefaultSmsApp) "Default SMS" else "$simsCount SIMs"
-                val dSw = if (rearmedAlarms > 0) "$roleLabelSw • Kengele $rearmedAlarms" else "$roleLabelSw • Tayari"
-                val dEn = if (rearmedAlarms > 0) "$roleLabelEn • $rearmedAlarms alarms" else "$roleLabelEn • Ready"
-                updateSystemPartStage(partId, SystemPartUpgradeStage.UPGRADED, dSw, dEn)
+                val isDefault = _uiState.value.isDefaultSmsApp
+                val roleLabelSw = if (isDefault) "Chaguo-msingi" else "SIM $simsCount"
+                val roleLabelEn = if (isDefault) "Default SMS" else "$simsCount SIMs"
+                val dSw = if (rearmedAlarms > 0) "$roleLabelSw • Kengele $rearmedAlarms • BG OK" else "$roleLabelSw • BG Tayari"
+                val dEn = if (rearmedAlarms > 0) "$roleLabelEn • $rearmedAlarms alarms • BG OK" else "$roleLabelEn • BG Ready"
+                updateSystemPartStage(
+                    partId,
+                    if (stepOk) SystemPartUpgradeStage.UPGRADED else SystemPartUpgradeStage.ATTENTION,
+                    dSw,
+                    dEn
+                )
                 dSw to dEn
             }
 
             SystemPartId.SMS_ENGINE -> {
-                syncNewDeviceSmsDelta(force = true)
+                val syncOk = runCatching {
+                    if (localBackupManager.hasReadSmsPermission()) {
+                        syncNewDeviceSmsDelta(force = true)
+                    }
+                    SmsInstantCache.updateMemory(_activeMessages.value)
+                    repository.recordSystemSyncState(
+                        context = appContext,
+                        smsSynced = true,
+                        systemContactsCount = _uiState.value.deviceContacts.size
+                    )
+                    true
+                }.getOrDefault(false)
                 val msgCount = _activeMessages.value.size
-                val dSw = "SMS $msgCount zimeunganishwa"
-                val dEn = "$msgCount SMS synced"
-                updateSystemPartStage(partId, SystemPartUpgradeStage.UPGRADED, dSw, dEn)
+                val dSw = if (syncOk) "SMS $msgCount zimeunganishwa" else "SMS $msgCount (Kagua ruhusa)"
+                val dEn = if (syncOk) "$msgCount SMS synced" else "$msgCount SMS (Check sync)"
+                updateSystemPartStage(
+                    partId,
+                    if (syncOk) SystemPartUpgradeStage.UPGRADED else SystemPartUpgradeStage.ATTENTION,
+                    dSw,
+                    dEn
+                )
                 dSw to dEn
             }
 
             SystemPartId.CONTACTS_REACTIONS -> {
-                val loadedContacts = runCatching { ContactsLoader.loadDeviceContacts(appContext) }.getOrNull()
+                val loadedContacts = runCatching {
+                    if (ContactsLoader.hasContactsPermission(appContext)) {
+                        ContactsLoader.loadDeviceContacts(appContext)
+                    } else {
+                        null
+                    }
+                }.getOrNull()
                 if (loadedContacts != null) {
                     _uiState.update { it.copy(deviceContacts = loadedContacts) }
+                    LiveSmsEventBus.updateContactsIndex(loadedContacts)
+                    runCatching {
+                        repository.recordSystemSyncState(
+                            context = appContext,
+                            contactsSynced = true,
+                            systemContactsCount = loadedContacts.size
+                        )
+                    }
                 }
                 runCatching { MessageReactionStore.ensureLoaded(appContext) }
+                runCatching { PinnedItemsStore.ensureLoaded(appContext) }
                 val totalContacts = allContacts.value.size
+                val totalPins = PinnedItemsStore.pinnedChats.value.size + PinnedItemsStore.pinnedMessages.value.size
                 val totalReactions = MessageReactionStore.reactions.value.size
-                val dSw = "Anwani $totalContacts • Emoji $totalReactions"
-                val dEn = "$totalContacts contacts • $totalReactions emoji"
+                val dSw = "Anwani $totalContacts • Pin $totalPins • Emoji $totalReactions"
+                val dEn = "$totalContacts contacts • $totalPins pins • $totalReactions emoji"
                 updateSystemPartStage(partId, SystemPartUpgradeStage.UPGRADED, dSw, dEn)
                 dSw to dEn
             }
@@ -3434,16 +3487,55 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
             }
 
             SystemPartId.VAULT_CACHE -> {
+                val refreshedProfile = DevicePerformanceEngine.refresh(appContext)
+                repository.updatePerformanceProfile(refreshedProfile)
                 val currentMessages = _activeMessages.value
                 if (currentMessages.isNotEmpty()) {
                     runCatching { SmsInstantCache.saveSnapshotToDisk(appContext, crypto, currentMessages) }
                     scheduleAutoGuardianBackup(currentMessages)
                 }
+                val report = runCatching {
+                    repository.optimizeAndVerifyDatabase(
+                        context = appContext,
+                        systemContactsCount = _uiState.value.deviceContacts.size
+                    )
+                }.getOrNull()
                 refreshVaultData(force = true)
+                val bgStatus = BackgroundEngineScheduler.getStatus(appContext)
+                val stats = runCatching {
+                    repository.getDatabaseEngineStats(
+                        context = appContext,
+                        systemContactsCount = _uiState.value.deviceContacts.size,
+                        isSmsBridgeActive = systemDbBridge?.isSmsBridgeActive ?: false,
+                        isContactsBridgeActive = systemDbBridge?.isContactsBridgeActive ?: false
+                    )
+                }.getOrNull()
+                _uiState.update { state ->
+                    state.copy(
+                        deviceProfile = refreshedProfile,
+                        dbEngineStats = stats ?: state.dbEngineStats,
+                        backgroundStatus = bgStatus
+                    )
+                }
+                val integrityOk = report?.integrityOk ?: true
                 val filesCount = _uiState.value.vaultStats.totalEncryptedFiles
-                val dSw = "AES-256 • Faili $filesCount • Cache OK"
-                val dEn = "AES-256 • $filesCount files • Cache OK"
-                updateSystemPartStage(partId, SystemPartUpgradeStage.UPGRADED, dSw, dEn)
+                val tierLabel = if (isEnglish()) refreshedProfile.tier.labelEn else refreshedProfile.tier.labelSw
+                val dSw = if (integrityOk) {
+                    "WAL OK • $tierLabel • Faili $filesCount"
+                } else {
+                    "Kagua DB • Faili $filesCount"
+                }
+                val dEn = if (integrityOk) {
+                    "WAL OK • $tierLabel • $filesCount files"
+                } else {
+                    "Check DB • $filesCount files"
+                }
+                updateSystemPartStage(
+                    partId,
+                    if (integrityOk) SystemPartUpgradeStage.UPGRADED else SystemPartUpgradeStage.ATTENTION,
+                    dSw,
+                    dEn
+                )
                 dSw to dEn
             }
 
@@ -3504,26 +3596,37 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         recordUserInteraction()
         if (_uiState.value.systemUpgradeState.isRunning) return
         viewModelScope.launch(Dispatchers.IO) {
-            val (dSw, dEn) = runSystemPartUpgradeStep(partId)
             _uiState.update { state ->
                 state.copy(
-                    systemUpgradeState = state.systemUpgradeState.copy(
-                        lastUpgradedMillis = System.currentTimeMillis()
-                    )
+                    systemUpgradeState = state.systemUpgradeState.copy(isRunning = true)
                 )
             }
-            showBanner(msg(dSw, dEn))
+            val result = try {
+                runCatching { runSystemPartUpgradeStep(partId) }.getOrNull()
+            } finally {
+                _uiState.update { state ->
+                    state.copy(
+                        systemUpgradeState = state.systemUpgradeState.copy(
+                            isRunning = false,
+                            lastUpgradedMillis = System.currentTimeMillis()
+                        )
+                    )
+                }
+            }
+            if (result != null) {
+                showBanner(msg(result.first, result.second))
+            }
         }
     }
 
     /**
      * Unified "Upgrade System All Parts" (Boresha Sehemu Zote 6) engine:
      * Executes live step-by-step upgrades across all 6 core MengiTex subsystems:
-     * 1. SIM, Telephony Roles, Permissions & Scheduled SMS Alarms
-     * 2. Phone SMS Delta Sync & Conversation Thread Index
-     * 3. Device Contacts & Emoji Reactions Store
+     * 1. SIM, Telephony Roles, Alarms & Background JobScheduler
+     * 2. Phone SMS Delta Sync, ContentObserver Bridge & Thread Index
+     * 3. Device Contacts, Pinned Chats & Emoji Reactions Store
      * 4. Ad-Blocker Sweep & Notification Channels
-     * 5. AES-256 Vault Stats, Dual-File Instant Cache & Auto-Guardian Snapshot
+     * 5. Hardware Profile, SQLite WAL Optimize/Quick-Check, AES-256 Vault & Instant Cache
      * 6. Live GitHub OTA & Android PackageInstaller Auto-Update
      */
     fun upgradeAllSystemsNow(onDone: ((String) -> Unit)? = null) {
@@ -3544,23 +3647,30 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
 
             var otaSw = ""
             var otaEn = ""
-            for (partId in SystemPartId.entries) {
-                val (dSw, dEn) = runSystemPartUpgradeStep(partId)
-                if (partId == SystemPartId.OTA_INSTALLER) {
-                    otaSw = dSw
-                    otaEn = dEn
+            try {
+                for (partId in SystemPartId.entries) {
+                    val stepResult = runCatching { runSystemPartUpgradeStep(partId) }.getOrElse {
+                        val fallbackSw = "Tayari"
+                        val fallbackEn = "Ready"
+                        updateSystemPartStage(partId, SystemPartUpgradeStage.ATTENTION, fallbackSw, fallbackEn)
+                        fallbackSw to fallbackEn
+                    }
+                    if (partId == SystemPartId.OTA_INSTALLER) {
+                        otaSw = stepResult.first
+                        otaEn = stepResult.second
+                    }
                 }
-            }
-
-            val completedAt = System.currentTimeMillis()
-            _uiState.update { state ->
-                state.copy(
-                    systemUpgradeState = state.systemUpgradeState.copy(
-                        isRunning = false,
-                        completedCount = SystemPartId.entries.size,
-                        lastUpgradedMillis = completedAt
+            } finally {
+                val completedAt = System.currentTimeMillis()
+                _uiState.update { state ->
+                    state.copy(
+                        systemUpgradeState = state.systemUpgradeState.copy(
+                            isRunning = false,
+                            completedCount = SystemPartId.entries.size,
+                            lastUpgradedMillis = completedAt
+                        )
                     )
-                )
+                }
             }
 
             val installedVer = GithubUpdateChecker.getInstalledAppVersionName(appContext)

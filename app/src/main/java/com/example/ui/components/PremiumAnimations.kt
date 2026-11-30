@@ -192,6 +192,7 @@ fun PremiumBottomNavBar(
         Surface(
             shape = RoundedCornerShape(50),
             color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
             tonalElevation = 0.dp,
             shadowElevation = 6.dp,
             modifier = Modifier

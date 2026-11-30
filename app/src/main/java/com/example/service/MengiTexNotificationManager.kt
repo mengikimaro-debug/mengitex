@@ -190,9 +190,9 @@ object MengiTexNotificationManager {
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
             description = if (isSw) {
-                "Arifa za ujumbe mpya zinasimamiwa kiotomatiki na mfumo wa Android"
+                "Arifa za SMS binafsi"
             } else {
-                "Incoming SMS alerts managed automatically by Android system"
+                "Personal SMS alerts"
             }
             enableLights(true)
             lightColor = 0xFF33496E.toInt()
@@ -780,6 +780,17 @@ object MengiTexNotificationManager {
      * Posts a clean SMS Delivery Report confirmation notification when enabled.
      */
     fun postDeliveryReportNotification(
+        context: Context,
+        recipientName: String,
+        phoneNumber: String,
+        statusNote: String,
+        settings: SecuritySettings
+    ) {
+        // Delivery status (✓✓) updates directly inside chat bubbles without system notifications.
+        return
+    }
+
+    private fun postLegacyDeliveryReportUnused(
         context: Context,
         recipientName: String,
         phoneNumber: String,

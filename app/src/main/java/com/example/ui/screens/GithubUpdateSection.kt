@@ -944,15 +944,17 @@ fun GithubUpdateSectionContent(
                                 } else {
                                     "Upgrading all systems & probing for APK..."
                                 }
-                                onUpgradeAllSystems?.invoke { summaryMsg ->
+                                if (onUpgradeAllSystems != null) {
+                                    onUpgradeAllSystems.invoke { summaryMsg ->
+                                        isUpgradingAllSystems = false
+                                        allSystemsUpgradedDone = true
+                                        actionFeedback = summaryMsg
+                                    }
+                                } else {
                                     isUpgradingAllSystems = false
                                     allSystemsUpgradedDone = true
-                                    actionFeedback = summaryMsg
-                                } ?: run {
-                                    isUpgradingAllSystems = false
-                                    allSystemsUpgradedDone = true
+                                    runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel)
                                 }
-                                runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel)
                             } else {
                                 startDownloadAndInstall(activeRelease)
                             }
@@ -997,15 +999,17 @@ fun GithubUpdateSectionContent(
                         } else {
                             "Upgrading all 6 system parts (SIM, SMS, Contacts/Emoji, Ad-Shield, Vault & OTA)..."
                         }
-                        onUpgradeAllSystems?.invoke { summaryMsg ->
+                        if (onUpgradeAllSystems != null) {
+                            onUpgradeAllSystems.invoke { summaryMsg ->
+                                isUpgradingAllSystems = false
+                                allSystemsUpgradedDone = true
+                                actionFeedback = summaryMsg
+                            }
+                        } else {
                             isUpgradingAllSystems = false
                             allSystemsUpgradedDone = true
-                            actionFeedback = summaryMsg
-                        } ?: run {
-                            isUpgradingAllSystems = false
-                            allSystemsUpgradedDone = true
+                            runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel)
                         }
-                        runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel)
                         if (hasApkAsset && isNewerAvailable) {
                             startDownloadAndInstall(activeRelease)
                         }

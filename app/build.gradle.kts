@@ -15,7 +15,7 @@ android {
   defaultConfig {
     val propVersionName = (project.findProperty("APP_VERSION_NAME") as String?)?.takeIf { it.isNotBlank() }
       ?: System.getenv("APP_VERSION_NAME")?.takeIf { it.isNotBlank() }
-      ?: "3.9.0"
+      ?: "4.1.0"
     val derivedVersionCode = propVersionName
       .trim()
       .removePrefix("v")
@@ -24,10 +24,10 @@ android {
       .substringBefore('+')
       .split('.')
       .let { parts ->
-        val major = parts.getOrNull(0)?.toIntOrNull() ?: 3
-        val minor = parts.getOrNull(1)?.toIntOrNull() ?: 9
+        val major = parts.getOrNull(0)?.toIntOrNull() ?: 4
+        val minor = parts.getOrNull(1)?.toIntOrNull() ?: 1
         val patch = parts.getOrNull(2)?.toIntOrNull() ?: 0
-        (major * 1_000_000 + minor * 10_000 + patch * 100).coerceAtLeast(3_090_000)
+        (major * 1_000_000 + minor * 10_000 + patch * 100).coerceAtLeast(4_010_000)
       }
     val propVersionCode = (project.findProperty("APP_VERSION_CODE") as String?)?.toIntOrNull()
       ?: System.getenv("APP_VERSION_CODE")?.toIntOrNull()

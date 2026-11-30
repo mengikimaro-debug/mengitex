@@ -531,15 +531,17 @@ fun UpgradeScreen(
                 } else {
                     "Upgrading all internal systems & probing for APK..."
                 }
-                onUpgradeAllSystems?.invoke { msg ->
+                if (onUpgradeAllSystems != null) {
+                    onUpgradeAllSystems.invoke { msg ->
+                        isUpgradingAllSystems = false
+                        allSystemsUpgradedDone = true
+                        actionFeedback = msg
+                    }
+                } else {
                     isUpgradingAllSystems = false
                     allSystemsUpgradedDone = true
-                    actionFeedback = msg
-                } ?: run {
-                    isUpgradingAllSystems = false
-                    allSystemsUpgradedDone = true
+                    runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel)
                 }
-                runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel)
             } else {
                 GithubUpdateChecker.markAutoTriggeredForTag(targetRelease.tagName)
                 isDownloadingApk = true
@@ -861,15 +863,17 @@ fun UpgradeScreen(
                             } else {
                                 "Upgrading all 6 system parts (SIM, SMS, Contacts/Emoji, Ad-Shield/Alerts, Vault & OTA)..."
                             }
-                            onUpgradeAllSystems?.invoke { summaryMsg ->
+                            if (onUpgradeAllSystems != null) {
+                                onUpgradeAllSystems.invoke { summaryMsg ->
+                                    isUpgradingAllSystems = false
+                                    allSystemsUpgradedDone = true
+                                    actionFeedback = summaryMsg
+                                }
+                            } else {
                                 isUpgradingAllSystems = false
                                 allSystemsUpgradedDone = true
-                                actionFeedback = summaryMsg
-                            } ?: run {
-                                isUpgradingAllSystems = false
-                                allSystemsUpgradedDone = true
+                                runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel)
                             }
-                            runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel)
                             if (hasApkAsset && isNewerAvailable) {
                                 startDownloadAndInstall(activeRelease)
                             }
@@ -1308,7 +1312,7 @@ fun UpgradeScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = if (isSw) "Sasisha Kiotomatiki (Android System)" else "Auto-Update by Android System",
+                                    text = if (isSw) "Sasisha Kiotomatiki" else "Auto-Update",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface,

@@ -3,6 +3,11 @@ package com.example.ui.screens
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +22,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -41,6 +47,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,16 +57,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import com.example.data.ContactItem
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.android17AvatarColors
@@ -141,12 +155,11 @@ fun buildSearchHighlightedText(
 }
 
 /**
- * 2026 Left-Side `+` Attachment Picker Sheet inside ConversationScreen:
- * Choose Photo (Android Photo Picker), Document (SAF), Contact Phone Number, Template, Secret Burn, or Schedule SMS.
+ * Left-Side `+` Floating Pop View inside ConversationScreen:
+ * Anchored directly above the left `+` button for quick attachment actions.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ConversationAttachmentSheet(
+fun ConversationAttachmentPopView(
     onPickPhoto: () -> Unit,
     onPickDocument: () -> Unit,
     onPickContactNumber: () -> Unit,
@@ -156,42 +169,60 @@ fun ConversationAttachmentSheet(
     onDismiss: () -> Unit
 ) {
     val s = LocalAppStrings.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val density = LocalDensity.current
+    val verticalOffsetPx = remember(density) { with(density) { 56.dp.roundToPx() } }
 
-    ModalBottomSheet(
+    val scaleAnim = remember { Animatable(0.88f) }
+    val alphaAnim = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        scaleAnim.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium)
+        )
+    }
+    LaunchedEffect(Unit) {
+        alphaAnim.animateTo(1f, animationSpec = tween(120))
+    }
+
+    val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val popBg = if (isLightSurface) {
+        MaterialTheme.colorScheme.surface
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val popBorder = BorderStroke(
+        0.75.dp,
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isLightSurface) 0.9f else 0.7f)
+    )
+
+    Popup(
+        alignment = Alignment.BottomStart,
+        offset = IntOffset(0, -verticalOffsetPx),
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        properties = PopupProperties(focusable = true)
     ) {
-        Column(
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = popBg,
+            border = popBorder,
+            tonalElevation = 0.dp,
+            shadowElevation = 10.dp,
             modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = s.attachSheetTitle,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Filled.Close, contentDescription = s.btnClose)
+                .width(228.dp)
+                .graphicsLayer {
+                    scaleX = scaleAnim.value
+                    scaleY = scaleAnim.value
+                    alpha = alphaAnim.value
+                    transformOrigin = TransformOrigin(0.12f, 1f)
                 }
-            }
-
-            // Row 1: Photo • Document • Phone Number
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                .testTag("attach_left_pop_view")
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 6.dp)
             ) {
-                AttachmentOptionTile(
+                AttachmentPopMenuItem(
                     icon = Icons.Filled.PhotoLibrary,
                     label = s.attachPhoto,
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -200,11 +231,9 @@ fun ConversationAttachmentSheet(
                         onDismiss()
                         onPickPhoto()
                     },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("attach_option_photo")
+                    modifier = Modifier.testTag("attach_option_photo")
                 )
-                AttachmentOptionTile(
+                AttachmentPopMenuItem(
                     icon = Icons.Filled.Description,
                     label = s.attachDocument,
                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -213,11 +242,9 @@ fun ConversationAttachmentSheet(
                         onDismiss()
                         onPickDocument()
                     },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("attach_option_document")
+                    modifier = Modifier.testTag("attach_option_document")
                 )
-                AttachmentOptionTile(
+                AttachmentPopMenuItem(
                     icon = Icons.Filled.ContactPhone,
                     label = s.attachContactNumber,
                     containerColor = MaterialTheme.colorScheme.tertiaryContainer,
@@ -226,18 +253,9 @@ fun ConversationAttachmentSheet(
                         onDismiss()
                         onPickContactNumber()
                     },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("attach_option_number")
+                    modifier = Modifier.testTag("attach_option_number")
                 )
-            }
-
-            // Row 2: Templates • Secret Burn • Schedule SMS
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                AttachmentOptionTile(
+                AttachmentPopMenuItem(
                     icon = Icons.Filled.ViewAgenda,
                     label = s.attachTemplate,
                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -246,11 +264,9 @@ fun ConversationAttachmentSheet(
                         onDismiss()
                         onOpenTemplates()
                     },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("attach_option_template")
+                    modifier = Modifier.testTag("attach_option_template")
                 )
-                AttachmentOptionTile(
+                AttachmentPopMenuItem(
                     icon = Icons.Filled.LocalFireDepartment,
                     label = s.attachSecretSms,
                     containerColor = MaterialTheme.colorScheme.errorContainer,
@@ -259,11 +275,9 @@ fun ConversationAttachmentSheet(
                         onDismiss()
                         onToggleSecret()
                     },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("attach_option_secret")
+                    modifier = Modifier.testTag("attach_option_secret")
                 )
-                AttachmentOptionTile(
+                AttachmentPopMenuItem(
                     icon = Icons.Filled.ScheduleSend,
                     label = s.attachScheduleSms,
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -272,19 +286,15 @@ fun ConversationAttachmentSheet(
                         onDismiss()
                         onScheduleSms()
                     },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("attach_option_schedule")
+                    modifier = Modifier.testTag("attach_option_schedule")
                 )
             }
-
-            Spacer(modifier = Modifier.height(10.dp))
         }
     }
 }
 
 @Composable
-private fun AttachmentOptionTile(
+private fun AttachmentPopMenuItem(
     icon: ImageVector,
     label: String,
     containerColor: Color,
@@ -292,43 +302,42 @@ private fun AttachmentOptionTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(22.dp)
-    Surface(
-        shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    Row(
         modifier = modifier
-            .clip(shape)
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(containerColor),
+            contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .size(46.dp)
-                    .clip(CircleShape)
-                    .background(containerColor),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = label,
-                    tint = contentColor,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(18.dp)
             )
         }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge.copy(
+                fontFamily = FontFamily.SansSerif,
+                fontSize = 15.sp,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 0.1.sp
+            ),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

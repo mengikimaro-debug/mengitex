@@ -22,7 +22,11 @@ class BootRescheduleReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
-        if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_MY_PACKAGE_REPLACED) {
+        if (action != Intent.ACTION_BOOT_COMPLETED &&
+            action != "android.intent.action.QUICKBOOT_POWERON" &&
+            action != "com.htc.intent.action.QUICKBOOT_POWERON" &&
+            action != Intent.ACTION_MY_PACKAGE_REPLACED
+        ) {
             return
         }
 
@@ -30,6 +34,7 @@ class BootRescheduleReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val appContext = context.applicationContext
+                BackgroundEngineScheduler.ensureScheduled(appContext, forceReschedulePeriodic = true)
                 val prefs = SecurityPreferences(appContext).getSnapshot()
                 if (action == Intent.ACTION_MY_PACKAGE_REPLACED) {
                     runCatching {

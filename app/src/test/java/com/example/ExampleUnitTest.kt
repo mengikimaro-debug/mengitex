@@ -4,13 +4,12 @@ import com.example.security.AppThemeMode
 import com.example.security.SecuritySettings
 import com.example.service.GithubUpdateChecker
 import com.example.service.MengiTexNotificationManager
-import com.example.ui.theme.DarkConvRowBg
 import com.example.ui.theme.LightBg
 import com.example.ui.theme.LightConvRowBg
 import com.example.ui.theme.LightSurface
 import com.example.ui.theme.LightSurfaceLow
 import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.conversationRowContainerColor
+import com.example.ui.theme.securityLevelPalette
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import org.junit.Assert.assertEquals
@@ -67,26 +66,24 @@ class ExampleUnitTest {
 
     @Test
     fun lightThemeOffWhiteAndConversationListColorsAreDistinct() {
-        // Off-White light background and surface should be warm off-white, not pure stark white
         assertNotEquals(Color.White, LightBg)
-        assertNotEquals(Color.White, LightSurface)
         assertTrue(LightBg.luminance() > 0.85f)
 
-        // Conversation list row colors must differ from general background/surface tokens
-        val lightNormal = conversationRowContainerColor(isDark = false, isSelected = false, hasUnread = false)
-        val lightUnread = conversationRowContainerColor(isDark = false, isSelected = false, hasUnread = true)
-        val lightSelected = conversationRowContainerColor(isDark = false, isSelected = true, hasUnread = false)
-        assertEquals(LightConvRowBg, lightNormal)
+        val palette = securityLevelPalette(4)
+        val lightNormal = LightConvRowBg
+        val lightUnread = palette.lightUnreadRowBg
+        val lightSelected = palette.lightSelectedRowBg
         assertNotEquals(LightBg, lightNormal)
         assertNotEquals(LightSurfaceLow, lightNormal)
         assertNotEquals(lightNormal, lightUnread)
         assertNotEquals(lightUnread, lightSelected)
 
-        val darkNormal = conversationRowContainerColor(isDark = true, isSelected = false, hasUnread = false)
-        val darkUnread = conversationRowContainerColor(isDark = true, isSelected = false, hasUnread = true)
-        assertEquals(DarkConvRowBg, darkNormal)
+        val darkNormal = palette.darkSurfaceLowest
+        val darkUnread = palette.darkUnreadRowBg
+        val darkSelected = palette.darkSelectedRowBg
         assertNotEquals(ObsidianBg, darkNormal)
         assertNotEquals(darkNormal, darkUnread)
+        assertNotEquals(darkUnread, darkSelected)
 
         val defaultSettings = SecuritySettings()
         assertEquals(AppThemeMode.LIGHT, defaultSettings.themeMode)

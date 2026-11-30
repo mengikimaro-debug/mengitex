@@ -2,10 +2,13 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -84,6 +87,7 @@ import com.example.data.DatabaseEngineUiStats
 import com.example.security.AppThemeMode
 import com.example.security.LauncherIconMode
 import com.example.security.SecuritySettings
+import com.example.service.BackgroundEngineStatus
 import com.example.service.DetectedSimCard
 import com.example.service.GithubReleaseInfo
 import com.example.service.GithubUpdateChannel
@@ -126,8 +130,10 @@ fun SettingsScreen(
     systemUpgradeState: SystemUpgradeAllState = SystemUpgradeAllState(),
     deviceProfile: DevicePerformanceProfile = DevicePerformanceEngine.currentOrDefault(),
     dbEngineStats: DatabaseEngineUiStats = DatabaseEngineUiStats(),
+    backgroundStatus: BackgroundEngineStatus = BackgroundEngineStatus(),
     isOptimizingDatabase: Boolean = false,
-    onOptimizeDatabaseNow: () -> Unit = {}
+    onOptimizeDatabaseNow: () -> Unit = {},
+    onOpenBatterySettings: () -> Unit = {}
 ) {
     BackHandler(onBack = onBack)
     val s = LocalAppStrings.current
@@ -168,7 +174,7 @@ fun SettingsScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         com.example.ui.components.OneUi85SubScreenHeader(
-            title = s.settingsTitle,
+            title = "",
             subtitle = null,
             backIcon = Icons.AutoMirrored.Filled.ArrowBack,
             backContentDescription = s.cdBack,
@@ -350,8 +356,8 @@ fun SettingsScreen(
 
                         AnimatedVisibility(
                             visible = settings.dimLightEnabled,
-                            enter = EnterTransition.None,
-                            exit = ExitTransition.None
+                            enter = expandVertically(animationSpec = tween(190, easing = FastOutSlowInEasing)) + fadeIn(tween(150)),
+                            exit = shrinkVertically(animationSpec = tween(160, easing = FastOutSlowInEasing)) + fadeOut(tween(110))
                         ) {
                             Column(
                                 modifier = Modifier
@@ -824,9 +830,9 @@ fun SettingsScreen(
                                     )
                                     Text(
                                         text = if (isSwLang) {
-                                            "Daraja la Android (SMS & Contacts)"
+                                            "Usawazishaji (SMS & Contacts)"
                                         } else {
-                                            "Android System Bridge (SMS & Contacts)"
+                                            "Live Sync (SMS & Contacts)"
                                         },
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Medium,
@@ -844,6 +850,79 @@ fun SettingsScreen(
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
                                 )
+                            }
+
+                            // Background Engine Status (runs even when app is closed/off)
+                            val bgReady = backgroundStatus.isPeriodicJobScheduled || backgroundStatus.isContentTriggerArmed
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = if (isSwLang) {
+                                            "Kufanya Kazi Background (Hata Ikiwa Off)"
+                                        } else {
+                                            "Background Engine (Active When Closed)"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = if (isSwLang) {
+                                            "SMS, Ratiba & Database zinajiendesha kila dk ${backgroundStatus.periodicIntervalMinutes} hata ukifunga app."
+                                        } else {
+                                            "SMS sync, schedules & DB run automatically every ${backgroundStatus.periodicIntervalMinutes}m even when closed."
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (bgReady) {
+                                        if (isSwLang) "IMEWASHWA" else "ACTIVE"
+                                    } else {
+                                        if (isSwLang) "TAYARI" else "READY"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+
+                            if (!backgroundStatus.isBatteryUnrestricted) {
+                                OutlinedButton(
+                                    onClick = onOpenBatterySettings,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("settings_unrestricted_battery_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.VerifiedUser,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = if (isSwLang) {
+                                            "Ruhusu Background Kamili (Betri)"
+                                        } else {
+                                            "Allow Unrestricted Background (Battery)"
+                                        }
+                                    )
+                                }
                             }
 
                             Button(
@@ -1129,8 +1208,8 @@ private fun SettingsSectionCard(
 
             AnimatedVisibility(
                 visible = expanded,
-                enter = EnterTransition.None,
-                exit = ExitTransition.None
+                enter = expandVertically(animationSpec = tween(200, easing = FastOutSlowInEasing)) + fadeIn(tween(160)),
+                exit = shrinkVertically(animationSpec = tween(170, easing = FastOutSlowInEasing)) + fadeOut(tween(120))
             ) {
                 Column(
                     modifier = Modifier

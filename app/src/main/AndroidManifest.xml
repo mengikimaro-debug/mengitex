@@ -48,6 +48,7 @@
     </queries>
 
     <application
+        android:name=".MengiTexApplication"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -148,12 +149,14 @@
             android:name=".service.ScheduledSmsReceiver"
             android:exported="false" />
 
-        <!-- Re-arms scheduled SMS alarms automatically after reboot or app update -->
+        <!-- Re-arms scheduled SMS alarms & background engine automatically after reboot or app update -->
         <receiver
             android:name=".service.BootRescheduleReceiver"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
@@ -192,6 +195,12 @@
                 <action android:name="android.telecom.CallScreeningService" />
             </intent-filter>
         </service>
+
+        <!-- Persistent Android OS Background Engine (runs SMS/Contacts sync, scheduled SMS & DB WAL maintenance even when app is closed/off) -->
+        <service
+            android:name=".service.BackgroundSyncJobService"
+            android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <!-- FileProvider for sharing AES-256 encrypted .mengitex backup archives -->
         <provider

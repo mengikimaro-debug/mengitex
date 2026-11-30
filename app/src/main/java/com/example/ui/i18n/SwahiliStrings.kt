@@ -247,7 +247,7 @@ object SwahiliStrings : AppStrings {
             1 -> "Kawaida"
             2 -> "Nyamazisha SMS geni"
             3 -> "Nyamazisha SMS na simu geni"
-            4 -> "Futa ujumbe wa siri na jifunge"
+            4 -> "Futa ujumbe wa siri na ulinzi wa faragha"
             else -> "Ulinzi kamili"
         }
     }
@@ -582,7 +582,7 @@ object SwahiliStrings : AppStrings {
     override val notifMgrMuteEmpty = "Hakuna."
     override val notifMgrUnmuteBtn = "Washa"
     override val notifMgrUnmuteAllBtn = "Washa Wote"
-    override val notifMgrSectionSystem = "Mfumo wa Android"
+    override val notifMgrSectionSystem = "Mipangilio ya Simu"
     override val notifMgrSectionSystemSub = ""
     override val notifMgrOpenAppNotifs = "Mipangilio ya Arifa"
     override val notifMgrOpenBubbles = "Mipangilio ya Viputo"

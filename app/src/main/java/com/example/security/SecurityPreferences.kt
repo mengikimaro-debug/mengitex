@@ -100,7 +100,7 @@ data class SecuritySettings(
     val notificationsMasterEnabled: Boolean = true,
     val notifyPersonalSms: Boolean = true,
     val notifyTransactionsOtp: Boolean = true,
-    val notifyDeliveryReports: Boolean = true,
+    val notifyDeliveryReports: Boolean = false,
     val inAppPopBannerEnabled: Boolean = true,
     val notifSoundEnabled: Boolean = true,
     val notifRingtoneUri: String = "",
@@ -295,7 +295,7 @@ class SecurityPreferences(private val context: Context) {
             notificationsMasterEnabled = prefs[Keys.NOTIF_MASTER_ENABLED] ?: true,
             notifyPersonalSms = prefs[Keys.NOTIF_PERSONAL_SMS] ?: true,
             notifyTransactionsOtp = prefs[Keys.NOTIF_TRANSACTIONS_OTP] ?: true,
-            notifyDeliveryReports = prefs[Keys.NOTIF_DELIVERY_REPORTS] ?: true,
+            notifyDeliveryReports = prefs[Keys.NOTIF_DELIVERY_REPORTS] ?: false,
             inAppPopBannerEnabled = prefs[Keys.NOTIF_IN_APP_POP] ?: true,
             notifSoundEnabled = prefs[Keys.NOTIF_SOUND_ENABLED] ?: true,
             notifRingtoneUri = prefs[Keys.NOTIF_RINGTONE_URI] ?: "",
@@ -806,7 +806,7 @@ class SecurityPreferences(private val context: Context) {
             p[Keys.NOTIF_MASTER_ENABLED] = true
             p[Keys.NOTIF_PERSONAL_SMS] = true
             p[Keys.NOTIF_TRANSACTIONS_OTP] = true
-            p[Keys.NOTIF_DELIVERY_REPORTS] = true
+            p[Keys.NOTIF_DELIVERY_REPORTS] = false
             p[Keys.BUBBLE_NOTIFICATIONS] = true
             p[Keys.NOTIF_IN_APP_POP] = true
             p[Keys.SILENT_UNKNOWN_SMS] = true

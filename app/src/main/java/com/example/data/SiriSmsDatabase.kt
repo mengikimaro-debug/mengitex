@@ -29,7 +29,7 @@ data class DbMaintenanceReport(
         SavedContactEntity::class,
         SystemSyncStateEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class SiriSmsDatabase : RoomDatabase() {
@@ -42,50 +42,152 @@ abstract class SiriSmsDatabase : RoomDatabase() {
         private var INSTANCE: SiriSmsDatabase? = null
 
         /**
-         * Non-destructive migration from schema v1 -> v2:
-         * Preserves 100% of existing messages, templates, and contacts while adding the
-         * Android System Sync state table and composite performance indexes.
+         * Non-destructive migration helpers (v1 -> v2 -> v3 and v1 -> v3):
+         * Preserves 100% of existing messages, templates, and contacts while reconciling
+         * any legacy columns, the `system_sync_state` table, and Room-declared indexes.
          */
         val MIGRATION_1_2: Migration = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL(
-                    """
-                    CREATE TABLE IF NOT EXISTS `system_sync_state` (
-                        `id` INTEGER NOT NULL,
-                        `lastSmsSyncTimestamp` INTEGER NOT NULL,
-                        `lastContactsSyncTimestamp` INTEGER NOT NULL,
-                        `lastDbOptimizeTimestamp` INTEGER NOT NULL,
-                        `syncedSmsCount` INTEGER NOT NULL,
-                        `syncedContactsCount` INTEGER NOT NULL,
-                        `performanceTier` TEXT NOT NULL,
-                        `dbSizeBytes` INTEGER NOT NULL,
-                        `integrityStatus` TEXT NOT NULL,
-                        `androidApiLevel` INTEGER NOT NULL,
-                        `updatedAt` INTEGER NOT NULL,
-                        PRIMARY KEY(`id`)
-                    )
-                    """.trimIndent()
+                migrateSchemaToV3(db)
+            }
+        }
+
+        val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                migrateSchemaToV3(db)
+            }
+        }
+
+        val MIGRATION_1_3: Migration = object : Migration(1, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                migrateSchemaToV3(db)
+            }
+        }
+
+        private fun migrateSchemaToV3(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `system_sync_state` (
+                    `id` INTEGER NOT NULL,
+                    `lastSmsSyncTimestamp` INTEGER NOT NULL,
+                    `lastContactsSyncTimestamp` INTEGER NOT NULL,
+                    `lastDbOptimizeTimestamp` INTEGER NOT NULL,
+                    `syncedSmsCount` INTEGER NOT NULL,
+                    `syncedContactsCount` INTEGER NOT NULL,
+                    `performanceTier` TEXT NOT NULL,
+                    `dbSizeBytes` INTEGER NOT NULL,
+                    `integrityStatus` TEXT NOT NULL,
+                    `androidApiLevel` INTEGER NOT NULL,
+                    `updatedAt` INTEGER NOT NULL,
+                    PRIMARY KEY(`id`)
                 )
-                ensurePerformanceIndexes(db)
+                """.trimIndent()
+            )
+
+            ensureTableColumns(
+                db = db,
+                tableName = "sms_messages",
+                requiredColumns = listOf(
+                    "contactName" to "TEXT NOT NULL DEFAULT ''",
+                    "phoneNumber" to "TEXT NOT NULL DEFAULT ''",
+                    "encryptedBody" to "TEXT NOT NULL DEFAULT ''",
+                    "direction" to "TEXT NOT NULL DEFAULT 'OUTGOING'",
+                    "status" to "TEXT NOT NULL DEFAULT 'SENDING'",
+                    "statusNote" to "TEXT NOT NULL DEFAULT ''",
+                    "timestamp" to "INTEGER NOT NULL DEFAULT 0",
+                    "scheduledFor" to "INTEGER",
+                    "simSlotLabel" to "TEXT NOT NULL DEFAULT 'SIM Chaguo-msingi'",
+                    "simSubId" to "INTEGER NOT NULL DEFAULT -1",
+                    "partCount" to "INTEGER NOT NULL DEFAULT 1",
+                    "isUnknownSender" to "INTEGER NOT NULL DEFAULT 0",
+                    "isSilentIntercepted" to "INTEGER NOT NULL DEFAULT 0",
+                    "isSecretBurnAfterRead" to "INTEGER NOT NULL DEFAULT 0",
+                    "isRead" to "INTEGER NOT NULL DEFAULT 1",
+                    "isDeleted" to "INTEGER NOT NULL DEFAULT 0",
+                    "deletedAt" to "INTEGER"
+                )
+            )
+
+            ensureTableColumns(
+                db = db,
+                tableName = "message_templates",
+                requiredColumns = listOf(
+                    "title" to "TEXT NOT NULL DEFAULT ''",
+                    "category" to "TEXT NOT NULL DEFAULT ''",
+                    "encryptedBody" to "TEXT NOT NULL DEFAULT ''",
+                    "usageCount" to "INTEGER NOT NULL DEFAULT 0",
+                    "updatedAt" to "INTEGER NOT NULL DEFAULT 0",
+                    "isDeleted" to "INTEGER NOT NULL DEFAULT 0",
+                    "deletedAt" to "INTEGER"
+                )
+            )
+
+            ensureTableColumns(
+                db = db,
+                tableName = "saved_contacts",
+                requiredColumns = listOf(
+                    "name" to "TEXT NOT NULL DEFAULT ''",
+                    "phoneNumber" to "TEXT NOT NULL DEFAULT ''",
+                    "isFavorite" to "INTEGER NOT NULL DEFAULT 0",
+                    "createdAt" to "INTEGER NOT NULL DEFAULT 0"
+                )
+            )
+
+            // Recreate indexes so names, columns, and ASC/DESC orders match Room's @Entity metadata
+            db.execSQL("DROP INDEX IF EXISTS `idx_sms_active_timestamp`")
+            db.execSQL("DROP INDEX IF EXISTS `idx_sms_phone`")
+            db.execSQL("DROP INDEX IF EXISTS `idx_sms_deleted`")
+            db.execSQL("DROP INDEX IF EXISTS `idx_contacts_phone`")
+            db.execSQL("DROP INDEX IF EXISTS `idx_templates_active`")
+            ensurePerformanceIndexes(db)
+        }
+
+        private fun ensureTableColumns(
+            db: SupportSQLiteDatabase,
+            tableName: String,
+            requiredColumns: List<Pair<String, String>>
+        ) {
+            val existingColumns = HashSet<String>()
+            db.query("PRAGMA table_info(`$tableName`)").use { cursor ->
+                val nameIndex = cursor.getColumnIndex("name")
+                while (cursor.moveToNext()) {
+                    if (nameIndex >= 0) {
+                        existingColumns.add(cursor.getString(nameIndex))
+                    }
+                }
+            }
+            if (existingColumns.isEmpty()) return
+            for ((columnName, columnDef) in requiredColumns) {
+                if (columnName !in existingColumns) {
+                    db.execSQL("ALTER TABLE `$tableName` ADD COLUMN `$columnName` $columnDef")
+                }
             }
         }
 
         private fun ensurePerformanceIndexes(db: SupportSQLiteDatabase) {
             db.execSQL(
-                "CREATE INDEX IF NOT EXISTS idx_sms_active_timestamp ON sms_messages(isDeleted, status, timestamp DESC)"
+                "CREATE INDEX IF NOT EXISTS `idx_sms_active_timestamp` ON `sms_messages` (`isDeleted` ASC, `status` ASC, `timestamp` DESC)"
             )
             db.execSQL(
-                "CREATE INDEX IF NOT EXISTS idx_sms_phone ON sms_messages(phoneNumber)"
+                "CREATE INDEX IF NOT EXISTS `idx_sms_phone` ON `sms_messages` (`phoneNumber`)"
             )
             db.execSQL(
-                "CREATE INDEX IF NOT EXISTS idx_sms_deleted ON sms_messages(isDeleted, deletedAt DESC)"
+                "CREATE INDEX IF NOT EXISTS `idx_sms_deleted` ON `sms_messages` (`isDeleted` ASC, `deletedAt` DESC)"
             )
             db.execSQL(
-                "CREATE INDEX IF NOT EXISTS idx_contacts_phone ON saved_contacts(phoneNumber)"
+                "CREATE INDEX IF NOT EXISTS `idx_contacts_phone` ON `saved_contacts` (`phoneNumber`)"
             )
             db.execSQL(
-                "CREATE INDEX IF NOT EXISTS idx_templates_active ON message_templates(isDeleted, usageCount DESC, updatedAt DESC)"
+                "CREATE INDEX IF NOT EXISTS `idx_templates_active` ON `message_templates` (`isDeleted` ASC, `usageCount` DESC, `updatedAt` DESC)"
             )
+        }
+
+        private fun execPragmaSafe(db: SupportSQLiteDatabase, pragmaSql: String) {
+            runCatching {
+                db.query(pragmaSql).use { cursor ->
+                    cursor.moveToFirst()
+                }
+            }
         }
 
         private fun applyAdaptiveSqlitePragmas(db: SupportSQLiteDatabase, appCtx: Context) {
@@ -93,13 +195,15 @@ abstract class SiriSmsDatabase : RoomDatabase() {
             // Safe hardware-scaled SQLite WAL tuning:
             // - Low-RAM phones use 4MB cache and 0 mmap to prevent OOM
             // - High-RAM phones unlock 16-32MB cache and 64-128MB mmap for instant queries
-            db.execSQL("PRAGMA busy_timeout = ${profile.sqliteBusyTimeoutMs}")
-            db.execSQL("PRAGMA synchronous = NORMAL")
-            db.execSQL("PRAGMA temp_store = MEMORY")
-            db.execSQL("PRAGMA cache_size = ${profile.sqliteCacheSizeKb}")
-            db.execSQL("PRAGMA mmap_size = ${profile.sqliteMmapBytes}")
-            db.execSQL("PRAGMA wal_autocheckpoint = ${profile.walAutoCheckpointPages}")
-            db.execSQL("PRAGMA foreign_keys = ON")
+            // Note: PRAGMAs like busy_timeout/mmap_size/wal_autocheckpoint return a row in SQLite,
+            // so we execute them via query() rather than execSQL() to avoid SQLiteException.
+            execPragmaSafe(db, "PRAGMA busy_timeout = ${profile.sqliteBusyTimeoutMs}")
+            execPragmaSafe(db, "PRAGMA synchronous = NORMAL")
+            execPragmaSafe(db, "PRAGMA temp_store = MEMORY")
+            execPragmaSafe(db, "PRAGMA cache_size = ${profile.sqliteCacheSizeKb}")
+            execPragmaSafe(db, "PRAGMA mmap_size = ${profile.sqliteMmapBytes}")
+            execPragmaSafe(db, "PRAGMA wal_autocheckpoint = ${profile.walAutoCheckpointPages}")
+            execPragmaSafe(db, "PRAGMA foreign_keys = ON")
         }
 
         fun getInstance(context: Context): SiriSmsDatabase {
@@ -112,13 +216,13 @@ abstract class SiriSmsDatabase : RoomDatabase() {
                     DATABASE_NAME
                 )
                     .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_1_3)
                     .addCallback(object : Callback() {
                         override fun onDestructiveMigration(db: SupportSQLiteDatabase) {
                             super.onDestructiveMigration(db)
                             runCatching {
                                 appCtx.getSharedPreferences("mengitex_db_meta", Context.MODE_PRIVATE)
-                                    .edit().putBoolean("db_indexes_v2_ready", false).apply()
+                                    .edit().putBoolean("db_indexes_v3_ready", true).apply()
                             }
                         }
 
@@ -126,14 +230,10 @@ abstract class SiriSmsDatabase : RoomDatabase() {
                             super.onOpen(db)
                             runCatching {
                                 applyAdaptiveSqlitePragmas(db, appCtx)
-                                val dbMeta = appCtx.getSharedPreferences("mengitex_db_meta", Context.MODE_PRIVATE)
-                                if (!dbMeta.getBoolean("db_indexes_v2_ready", false)) {
-                                    ensurePerformanceIndexes(db)
-                                    dbMeta.edit().putBoolean("db_indexes_v2_ready", true).apply()
-                                }
                             }
                         }
                     })
+                    .fallbackToDestructiveMigration(dropAllTables = true)
                     .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }
@@ -180,7 +280,7 @@ abstract class SiriSmsDatabase : RoomDatabase() {
                 sqliteDb.query("PRAGMA wal_checkpoint(PASSIVE)").use { cursor ->
                     cursor.moveToFirst()
                 }
-                sqliteDb.execSQL("PRAGMA optimize")
+                execPragmaSafe(sqliteDb, "PRAGMA optimize")
                 sqliteDb.query("PRAGMA quick_check").use { cursor ->
                     if (cursor.moveToFirst()) {
                         integrityOk = cursor.getString(0).equals("ok", ignoreCase = true)

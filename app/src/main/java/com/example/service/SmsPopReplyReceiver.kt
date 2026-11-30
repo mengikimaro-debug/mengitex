@@ -227,25 +227,9 @@ class SmsPopReplyReceiver : BroadcastReceiver() {
                             }
                         }
 
-                        MengiTexNotificationManager.registerPopReplyNotification(
-                            messageId = msgId,
-                            notificationId = notificationId,
-                            senderName = resolvedSenderName,
-                            phoneNumber = resolvedPhone,
-                            replyText = replyText,
-                            timestampMillis = now
-                        )
-                        MengiTexNotificationManager.postPopReplyProgressNotification(
-                            context = appContext,
-                            notificationId = notificationId,
-                            senderName = resolvedSenderName,
-                            phoneNumber = resolvedPhone,
-                            replyText = replyText,
-                            statusLine = sendingNote,
-                            isTerminal = false,
-                            isFailure = false,
-                            settings = prefs
-                        )
+                        if (notificationId != 0) {
+                            appContext.getSystemService(NotificationManager::class.java)?.cancel(notificationId)
+                        }
 
                         val result = SmsDispatchManager.sendMultipartSms(
                             context = appContext,

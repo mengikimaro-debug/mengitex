@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Block
@@ -31,15 +30,12 @@ import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.ContentPasteOff
-import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.EnhancedEncryption
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FolderOff
-import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.LocalFireDepartment
-import androidx.compose.material.icons.filled.LockClock
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Screenshot
@@ -47,22 +43,18 @@ import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SimCard
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -77,8 +69,6 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.security.LauncherIconMode
@@ -106,14 +96,9 @@ fun SecurityCenterScreen(
     onBlockUnknownCallsChange: (Boolean) -> Unit,
     onRequestCallScreeningRole: () -> Unit,
     onAutoDeleteSecretChange: (Boolean) -> Unit,
-    onAutoLockIdleSecondsChange: (Int) -> Unit,
-    onLockOnScreenOffChange: (Boolean) -> Unit,
     onBlockScreenshotsChange: (Boolean) -> Unit,
     onPrivacyCurtainChange: (Boolean) -> Unit,
     onClipboardAutoClearChange: (Boolean) -> Unit,
-    onWipeOnIntruderChange: (Boolean) -> Unit,
-    onSetPasscode: (String) -> Unit,
-    onRemovePasscode: () -> Unit,
     onRefreshSims: () -> Unit,
     onOpenIconStealthDialog: () -> Unit,
     onOpenHiddenLogs: () -> Unit,
@@ -122,11 +107,9 @@ fun SecurityCenterScreen(
     BackHandler(onBack = onBack)
     val s = LocalAppStrings.current
     val successGreen = MaterialTheme.colorScheme.primary
-    var showPasscodeDialog by remember { mutableStateOf(false) }
 
     var fortressExpanded by remember { mutableStateOf(true) }
     var stealthExpanded by remember { mutableStateOf(!isCallScreeningRoleHeld) }
-    var lockExpanded by remember { mutableStateOf(!settings.hasPasscode) }
     var simExpanded by remember { mutableStateOf(false) }
     var vaultExpanded by remember { mutableStateOf(false) }
 
@@ -137,8 +120,7 @@ fun SecurityCenterScreen(
     val fortressEnabledCount = listOf(
         settings.blockScreenshotsAndRecents,
         settings.privacyCurtainOnSwitch,
-        settings.clipboardAutoClearEnabled,
-        settings.wipeOnIntruderEnabled
+        settings.clipboardAutoClearEnabled
     ).count { it }
 
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -149,15 +131,13 @@ fun SecurityCenterScreen(
     )
 
     val fortressScore = remember(settings) {
-        var score = 24 // AES-256-GCM hardware vault always active
-        if (settings.privacyCurtainOnSwitch) score += 16
-        if (settings.silentUnknownSms) score += 14
-        if (settings.blockUnknownCalls) score += 14
-        if (settings.autoDeleteSecretAfterRead) score += 10
+        var score = 25 // AES-256-GCM hardware vault always active
+        if (settings.privacyCurtainOnSwitch) score += 18
+        if (settings.silentUnknownSms) score += 15
+        if (settings.blockUnknownCalls) score += 15
+        if (settings.autoDeleteSecretAfterRead) score += 11
         if (settings.clipboardAutoClearEnabled) score += 8
-        if (settings.hasPasscode) score += 9
-        if (settings.lockOnScreenOff) score += 5
-        if (settings.blockScreenshotsAndRecents) score += 5
+        if (settings.blockScreenshotsAndRecents) score += 8
         score.coerceIn(0, 100)
     }
     val animatedProgress by animateFloatAsState(
@@ -315,8 +295,8 @@ fun SecurityCenterScreen(
                     accentColor = MaterialTheme.colorScheme.primary,
                     expanded = fortressExpanded,
                     onToggleExpand = { fortressExpanded = !fortressExpanded },
-                    statusBadge = "$fortressEnabledCount/4",
-                    statusBadgeColor = if (fortressEnabledCount >= 3) successGreen else MaterialTheme.colorScheme.primary
+                    statusBadge = "$fortressEnabledCount/3",
+                    statusBadgeColor = if (fortressEnabledCount >= 2) successGreen else MaterialTheme.colorScheme.primary
                 ) {
                     SecurityToggleRow(
                         icon = Icons.Filled.Screenshot,
@@ -349,18 +329,6 @@ fun SecurityCenterScreen(
                         checked = settings.clipboardAutoClearEnabled,
                         onCheckedChange = onClipboardAutoClearChange,
                         testTag = "toggle_clipboard_auto_clear"
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 8.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh
-                    )
-                    SecurityToggleRow(
-                        icon = Icons.Filled.DeleteForever,
-                        title = s.toggleIntruderWipeTitle,
-                        subtitle = s.toggleIntruderWipeSub,
-                        checked = settings.wipeOnIntruderEnabled,
-                        onCheckedChange = onWipeOnIntruderChange,
-                        testTag = "toggle_wipe_on_intruder"
                     )
                 }
             }
@@ -504,75 +472,7 @@ fun SecurityCenterScreen(
                 }
             }
 
-            // 4. Passcode & Idle Auto-Lock (Minimizable, starts minimized once passcode set)
-            item {
-                SecurityCard(
-                    title = s.lockCardTitle,
-                    subtitle = if (settings.hasPasscode) s.lockCardPassSet else s.lockCardNoPass,
-                    icon = Icons.Filled.LockClock,
-                    accentColor = if (settings.hasPasscode) successGreen else MaterialTheme.colorScheme.tertiary,
-                    expanded = lockExpanded,
-                    onToggleExpand = { lockExpanded = !lockExpanded },
-                    statusBadge = if (settings.hasPasscode) s.settingsActiveShort else s.settingsOffShort,
-                    statusBadgeColor = if (settings.hasPasscode) successGreen else MaterialTheme.colorScheme.tertiary
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Button(
-                            onClick = { showPasscodeDialog = true },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("security_set_passcode_button")
-                        ) {
-                            Icon(Icons.Filled.Key, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(if (settings.hasPasscode) s.btnChangePasscode else s.btnSetPasscode)
-                        }
-                        if (settings.hasPasscode) {
-                            OutlinedButton(
-                                onClick = onRemovePasscode,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.testTag("security_remove_passcode_button")
-                            ) {
-                                Text(s.btnRemove)
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(text = s.idleLockHeader, style = MaterialTheme.typography.labelLarge)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        listOf(15 to "15s", 30 to "30s", 60 to "1m", 180 to "3m").forEach { (sec, label) ->
-                            FilterChip(
-                                selected = settings.autoLockIdleSeconds == sec,
-                                onClick = { onAutoLockIdleSecondsChange(sec) },
-                                label = { Text(label) },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-                    SecurityToggleRow(
-                        icon = Icons.Filled.LockClock,
-                        title = s.toggleLockScreenOffTitle,
-                        subtitle = s.toggleLockScreenOffSub,
-                        checked = settings.lockOnScreenOff,
-                        onCheckedChange = onLockOnScreenOffChange,
-                        testTag = "toggle_lock_on_screen_off"
-                    )
-                }
-            }
-
-            // 5. SIM Card Detection (Minimized by default)
+            // 4. SIM Card Detection (Minimized by default)
             item {
                 SecurityCard(
                     title = s.simCardTitle,
@@ -704,16 +604,6 @@ fun SecurityCenterScreen(
 
             item { Spacer(modifier = Modifier.height(48.dp)) }
         }
-    }
-
-    if (showPasscodeDialog) {
-        SetPasscodeDialog(
-            onDismiss = { showPasscodeDialog = false },
-            onConfirm = { newPass ->
-                onSetPasscode(newPass)
-                showPasscodeDialog = false
-            }
-        )
     }
 }
 
@@ -866,64 +756,4 @@ private fun SecurityToggleRow(
             modifier = Modifier.testTag(testTag)
         )
     }
-}
-
-@Composable
-private fun SetPasscodeDialog(
-    onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit
-) {
-    val s = LocalAppStrings.current
-    var pass1 by remember { mutableStateOf("") }
-    var pass2 by remember { mutableStateOf("") }
-    val mismatch = pass2.isNotEmpty() && pass1 != pass2
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Filled.Key, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-        title = { Text(s.passcodeDialogTitle) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(s.passcodeDialogDesc, style = MaterialTheme.typography.bodySmall)
-                OutlinedTextField(
-                    value = pass1,
-                    onValueChange = { pass1 = it },
-                    label = { Text(s.passcodeNewLabel) },
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("set_passcode_input_1")
-                )
-                OutlinedTextField(
-                    value = pass2,
-                    onValueChange = { pass2 = it },
-                    label = { Text(s.passcodeConfirmLabel) },
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    singleLine = true,
-                    isError = mismatch,
-                    supportingText = if (mismatch) {
-                        { Text(s.passcodeMismatch) }
-                    } else null,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("set_passcode_input_2")
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onConfirm(pass1) },
-                enabled = pass1.length >= 4 && pass1 == pass2,
-                modifier = Modifier.testTag("confirm_set_passcode_button")
-            ) {
-                Text(s.btnSavePasscode)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(s.btnCancel) }
-        }
-    )
 }

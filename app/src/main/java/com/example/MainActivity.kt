@@ -26,6 +26,13 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -115,7 +122,6 @@ import com.example.ui.components.NextGenIconOrb
 import com.example.ui.components.PremiumBottomNavBar
 import com.example.ui.components.PrivacyShieldCurtainOverlay
 import com.example.ui.components.SecurityDrawerContent
-import com.example.ui.components.VaultLockScreen
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.i18n.stringsFor
@@ -222,7 +228,7 @@ class MainActivity : ComponentActivity() {
             }
             val langCode = prefs.getString(KEY_FAST_LANG, AppLanguage.SW.code)
             fastBootLanguageState.value = if (langCode == AppLanguage.EN.code) AppLanguage.EN else AppLanguage.SW
-            fastBootLockedState.value = prefs.getBoolean(KEY_FAST_LOCKED, false)
+            fastBootLockedState.value = false
             fastBootSecurityLevelState.intValue = prefs.getInt(KEY_FAST_SECURITY_LEVEL, 4).coerceIn(1, 5)
         }
     }
@@ -231,14 +237,14 @@ class MainActivity : ComponentActivity() {
         val clampedLevel = securityLevel.coerceIn(1, 5)
         fastBootDarkState.value = isDark
         fastBootLanguageState.value = language
-        fastBootLockedState.value = hasPasscode
+        fastBootLockedState.value = false
         fastBootSecurityLevelState.intValue = clampedLevel
         runCatching {
             getSharedPreferences(FAST_BOOT_PREFS, Context.MODE_PRIVATE)
                 .edit()
                 .putBoolean(KEY_FAST_DARK, isDark)
                 .putString(KEY_FAST_LANG, language.code)
-                .putBoolean(KEY_FAST_LOCKED, hasPasscode)
+                .putBoolean(KEY_FAST_LOCKED, false)
                 .putInt(KEY_FAST_SECURITY_LEVEL, clampedLevel)
                 .apply()
         }
@@ -418,7 +424,7 @@ private fun MengiTexAppRoot(
     } else {
         fastBootDark ?: false
     }
-    val effectiveLocked = if (uiState.hasLoadedSettings) uiState.isLocked else fastBootLocked
+    val effectiveLocked = false
     val effectiveSecurityLevel = if (uiState.hasLoadedSettings) uiState.settings.securityLevel else fastBootSecurityLevel
 
     LaunchedEffect(
@@ -526,13 +532,6 @@ private fun MengiTexAppRoot(
     ) {
         viewModel.refreshSystemEnvironment()
         if (DefaultAppRoleHelper.isDefaultSmsApp(context)) {
-            viewModel.showBanner(
-                if (uiState.settings.language == AppLanguage.EN) {
-                    "MengiTex is now your Default SMS App with full Android system control."
-                } else {
-                    "MengiTex sasa ni App Kuu ya SMS yenye umiliki kamili wa simu!"
-                }
-            )
             if (uiState.hasSmsPermission) {
                 viewModel.importPhoneSystemSmsNow()
             }
@@ -744,26 +743,13 @@ private fun MengiTexAppRoot(
             dimLightLevel = uiState.settings.dimLightLevel
         ) {
             NextGenAmbientBackdrop {
-                AnimatedContent(
-                    targetState = effectiveLocked,
-                    transitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
-                    label = "vault_lock_transition"
-                ) { locked ->
-                    if (locked) {
-                        VaultLockScreen(
-                            errorMessage = uiState.lockError,
-                            failedAttempts = uiState.settings.failedUnlockAttempts,
-                            lockoutUntilMillis = uiState.settings.lockoutUntilMillis,
-                            wipeOnIntruderEnabled = uiState.settings.wipeOnIntruderEnabled,
-                            onUnlock = viewModel::unlockWithPasscode
-                        )
-                    } else {
                     BackHandler(enabled = drawerState.isOpen) {
                         scope.launch { drawerState.close() }
                     }
 
                     ModalNavigationDrawer(
                         drawerState = drawerState,
+                        gesturesEnabled = uiState.activeDestination == DrawerDestination.NONE || drawerState.isOpen,
                         scrimColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.28f),
                         drawerContent = {
                             val shouldRenderDrawer = drawerState.isOpen ||
@@ -786,14 +772,6 @@ private fun MengiTexAppRoot(
                                     onNavigateDestination = { dest ->
                                         scope.launch { drawerState.close() }
                                         viewModel.openDestination(dest)
-                                    },
-                                    onLockNow = {
-                                        scope.launch { drawerState.close() }
-                                        if (uiState.settings.hasPasscode) {
-                                            viewModel.lockAppNow()
-                                        } else {
-                                            viewModel.openDestination(DrawerDestination.SECURITY)
-                                        }
                                     }
                                 )
                             } else {
@@ -804,103 +782,12 @@ private fun MengiTexAppRoot(
                         }
                     ) {
                         val s = LocalAppStrings.current
+                        val richMotion = uiState.deviceProfile.enableRichVisualEffects
 
                         Scaffold(
                             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
                             containerColor = Color.Transparent,
-                            contentWindowInsets = WindowInsets.safeDrawing,
-                            topBar = {
-                                AnimatedVisibility(
-                                    visible = uiState.activeDestination == DrawerDestination.NONE,
-                                    enter = EnterTransition.None,
-                                    exit = ExitTransition.None
-                                ) {
-                                    Surface(
-                                        color = MaterialTheme.colorScheme.background,
-                                        tonalElevation = 0.dp,
-                                        shadowElevation = 0.dp,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .statusBarsPadding()
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                                modifier = Modifier.weight(1f)
-                                            ) {
-                                                IconButton(
-                                                    onClick = { scope.launch { drawerState.open() } },
-                                                    modifier = Modifier
-                                                        .size(48.dp)
-                                                        .testTag("top_bar_open_drawer_button")
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Filled.Menu,
-                                                        contentDescription = s.cdOpenDrawer,
-                                                        tint = MaterialTheme.colorScheme.onSurface,
-                                                        modifier = Modifier.size(24.dp)
-                                                    )
-                                                }
-
-                                                AnimatedContent(
-                                                    targetState = uiState.selectedTab,
-                                                    transitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
-                                                    label = "top_bar_title_anim"
-                                                ) { tab ->
-                                                    if (tab == MainTab.MESSAGES) {
-                                                        Row(
-                                                            verticalAlignment = Alignment.CenterVertically,
-                                                            horizontalArrangement = Arrangement.spacedBy(9.dp),
-                                                            modifier = Modifier.testTag("top_bar_brand_logo")
-                                                        ) {
-                                                            MengiTexLogoMark(
-                                                                size = 30.dp,
-                                                                cornerRadius = 10.dp,
-                                                                showGlow = false
-                                                            )
-                                                            Text(
-                                                                text = "MengiTex",
-                                                                style = MaterialTheme.typography.titleLarge,
-                                                                fontWeight = FontWeight.SemiBold,
-                                                                color = MaterialTheme.colorScheme.onSurface
-                                                            )
-                                                        }
-                                                    } else {
-                                                        Text(
-                                                            text = s.contactsTitle,
-                                                            style = MaterialTheme.typography.titleLarge,
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            color = MaterialTheme.colorScheme.onSurface
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            },
-                            bottomBar = {
-                                // Slim 2-tab Premium Animated Bottom Bar ONLY: Messages & Contacts
-                                AnimatedVisibility(
-                                    visible = uiState.activeDestination == DrawerDestination.NONE,
-                                    enter = EnterTransition.None,
-                                    exit = ExitTransition.None
-                                ) {
-                                    PremiumBottomNavBar(
-                                        selectedTab = uiState.selectedTab,
-                                        messagesLabel = s.tabMessages,
-                                        contactsLabel = s.tabContacts,
-                                        onSelectTab = viewModel::selectTab
-                                    )
-                                }
-                            }
+                            contentWindowInsets = WindowInsets.safeDrawing
                         ) { innerPadding ->
                             Box(
                                 modifier = Modifier
@@ -910,7 +797,42 @@ private fun MengiTexAppRoot(
                             ) {
                                 AnimatedContent(
                                     targetState = uiState.activeDestination,
-                                    transitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
+                                    transitionSpec = {
+                                        val isOpeningSubScreen = initialState == DrawerDestination.NONE && targetState != DrawerDestination.NONE
+                                        val isReturningHome = initialState != DrawerDestination.NONE && targetState == DrawerDestination.NONE
+                                        val slideMs = if (richMotion) 230 else 150
+                                        val fadeInMs = if (richMotion) 170 else 120
+                                        val fadeOutMs = if (richMotion) 140 else 100
+                                        val enterSlideFrac = if (richMotion) 0.18f else 0.08f
+                                        val exitParallaxFrac = if (richMotion) 0.06f else 0.03f
+
+                                        when {
+                                            isOpeningSubScreen -> {
+                                                (slideInHorizontally(
+                                                    animationSpec = tween(slideMs, easing = FastOutSlowInEasing),
+                                                    initialOffsetX = { fullWidth -> (fullWidth * enterSlideFrac).toInt() }
+                                                ) + fadeIn(tween(fadeInMs, easing = FastOutSlowInEasing))) togetherWith
+                                                    (slideOutHorizontally(
+                                                        animationSpec = tween(slideMs, easing = FastOutSlowInEasing),
+                                                        targetOffsetX = { fullWidth -> -(fullWidth * exitParallaxFrac).toInt() }
+                                                    ) + fadeOut(tween(fadeOutMs, easing = FastOutSlowInEasing)))
+                                            }
+                                            isReturningHome -> {
+                                                (slideInHorizontally(
+                                                    animationSpec = tween(slideMs, easing = FastOutSlowInEasing),
+                                                    initialOffsetX = { fullWidth -> -(fullWidth * exitParallaxFrac).toInt() }
+                                                ) + fadeIn(tween(fadeInMs, easing = FastOutSlowInEasing))) togetherWith
+                                                    (slideOutHorizontally(
+                                                        animationSpec = tween(slideMs, easing = FastOutSlowInEasing),
+                                                        targetOffsetX = { fullWidth -> (fullWidth * enterSlideFrac).toInt() }
+                                                    ) + fadeOut(tween(fadeOutMs, easing = FastOutSlowInEasing)))
+                                            }
+                                            else -> {
+                                                fadeIn(tween(fadeInMs, easing = FastOutSlowInEasing)) togetherWith
+                                                    fadeOut(tween(fadeOutMs, easing = FastOutSlowInEasing))
+                                            }
+                                        } using SizeTransform(clip = false)
+                                    },
                                     label = "destination_transition"
                                 ) { dest ->
                                     when (dest) {
@@ -918,6 +840,8 @@ private fun MengiTexAppRoot(
                                             val messagesByThreadKey by viewModel.messagesByThreadKey.collectAsStateWithLifecycle()
                                             val activeTemplates by viewModel.activeTemplates.collectAsStateWithLifecycle()
                                             val messageReactions by viewModel.messageReactions.collectAsStateWithLifecycle()
+                                            val pinnedChats by viewModel.pinnedChats.collectAsStateWithLifecycle()
+                                            val pinnedMessages by viewModel.pinnedMessages.collectAsStateWithLifecycle()
                                             val activeThreadKey = remember(uiState.activeConversationPhone, uiState.activeConversationName) {
                                                 ContactsLoader.resolveCanonicalThreadKey(
                                                     uiState.activeConversationPhone,
@@ -932,6 +856,8 @@ private fun MengiTexAppRoot(
                                                 allActiveMessages = activeMessages,
                                                 preIndexedThreadMessages = messagesByThreadKey[activeThreadKey],
                                                 messageReactions = messageReactions,
+                                                isChatPinned = activeThreadKey in pinnedChats,
+                                                pinnedMessages = pinnedMessages,
                                                 contacts = allContacts,
                                                 templates = activeTemplates,
                                                 detectedSims = uiState.detectedSims,
@@ -940,6 +866,9 @@ private fun MengiTexAppRoot(
                                                 hasMicPermission = uiState.hasMicPermission,
                                                 activeSecretReader = uiState.activeSecretReaderMessage,
                                                 onSelectSim = viewModel::selectSim,
+                                                onTogglePinChat = { viewModel.togglePinConversation(activeThreadKey) },
+                                                onTogglePinMessage = viewModel::togglePinMessage,
+                                                onUnpinMessage = viewModel::unpinMessage,
                                                 onToggleMessageReaction = viewModel::toggleMessageReaction,
                                                 onSetMessageReaction = viewModel::setMessageReaction,
                                                 onRemoveMessageReaction = viewModel::removeMessageReaction,
@@ -1052,17 +981,12 @@ private fun MengiTexAppRoot(
                                             onBlockScreenshotsChange = viewModel::setBlockScreenshotsAndRecents,
                                             onPrivacyCurtainChange = viewModel::setPrivacyCurtainOnSwitch,
                                             onClipboardAutoClearChange = viewModel::setClipboardAutoClear,
-                                            onWipeOnIntruderChange = viewModel::setWipeOnIntruder,
                                             onSilentUnknownSmsChange = viewModel::setSilentUnknownSms,
                                             onAutoBlockAdsChange = viewModel::setAutoBlockAdsEnabled,
                                             onAutoSweepAdsNow = viewModel::autoSweepExistingAdsNow,
                                             onBlockUnknownCallsChange = viewModel::setBlockUnknownCalls,
                                             onRequestCallScreeningRole = requestCallScreeningRole,
                                             onAutoDeleteSecretChange = viewModel::setAutoDeleteSecret,
-                                            onAutoLockIdleSecondsChange = viewModel::setAutoLockIdleSeconds,
-                                            onLockOnScreenOffChange = viewModel::setLockOnScreenOff,
-                                            onSetPasscode = viewModel::setOrChangePasscode,
-                                            onRemovePasscode = viewModel::removePasscode,
                                             onRefreshSims = viewModel::refreshSystemEnvironment,
                                             onOpenIconStealthDialog = { showIconStealthDialog = true },
                                             onOpenHiddenLogs = { viewModel.openDestination(DrawerDestination.HIDDEN_LOGS) },
@@ -1210,8 +1134,13 @@ private fun MengiTexAppRoot(
                                             systemUpgradeState = uiState.systemUpgradeState,
                                             deviceProfile = uiState.deviceProfile,
                                             dbEngineStats = uiState.dbEngineStats,
+                                            backgroundStatus = uiState.backgroundStatus,
                                             isOptimizingDatabase = uiState.isOptimizingDatabase,
-                                            onOptimizeDatabaseNow = viewModel::optimizeDatabaseAndSyncNow
+                                            onOptimizeDatabaseNow = viewModel::optimizeDatabaseAndSyncNow,
+                                            onOpenBatterySettings = {
+                                                onWillLaunchExternalSystemUi()
+                                                viewModel.openBackgroundBatterySettings()
+                                            }
                                         )
 
                                         DrawerDestination.UPGRADE -> UpgradeScreen(
@@ -1227,65 +1156,170 @@ private fun MengiTexAppRoot(
                                         )
 
                                         DrawerDestination.NONE -> {
-                                            AnimatedContent(
-                                                targetState = uiState.selectedTab,
-                                                transitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
-                                                label = "main_tab_transition"
-                                            ) { tab ->
-                                                when (tab) {
-                                                    MainTab.MESSAGES -> InboxAndReportsScreen(
-                                                        messages = activeMessages,
-                                                        contacts = allContacts,
-                                                        precomputedGroupedInbox = groupedInboxData,
-                                                        filter = uiState.inboxFilter,
-                                                        settings = uiState.settings,
-                                                        isDefaultSmsApp = uiState.isDefaultSmsApp,
-                                                        isMessagesLoading = !uiState.isInitialMessagesLoaded,
-                                                        activeSecretReader = uiState.activeSecretReaderMessage,
-                                                        onSelectFilter = viewModel::setInboxFilter,
-                                                        onOpenConversation = viewModel::openConversation,
-                                                        onOpenSecretReader = viewModel::openSecretReader,
-                                                        onCloseSecretReader = viewModel::closeSecretReader,
-                                                        onMoveToTrash = viewModel::moveMessageToTrash,
-                                                        onRequestDefaultSmsApp = requestDefaultSmsRole,
-                                                        onSaveContactName = { phone, newName ->
-                                                            viewModel.saveContactNameForConversation(
-                                                                newName = newName,
-                                                                phoneNumber = phone
-                                                            )
-                                                        },
-                                                        onAutoSweepAds = viewModel::autoSweepExistingAdsNow,
-                                                        onAllowBlockedAdSender = viewModel::allowBlockedAdSender,
-                                                        onDeleteAllBlockedAds = viewModel::deleteAllBlockedAdsNow,
-                                                        onDeleteConversations = viewModel::deleteConversationsByThreadKeys,
-                                                        onMarkConversationsRead = viewModel::markConversationsReadByThreadKeys,
-                                                        onToggleMuteConversations = viewModel::toggleMuteConversations,
-                                                        onShowMessage = viewModel::showBanner,
-                                                        onQuickCompose = { viewModel.openDestination(DrawerDestination.COMPOSE) }
-                                                    )
+                                            Column(modifier = Modifier.fillMaxSize()) {
+                                                // Stable Home Top Bar (never reflows when pushing/popping Conversation)
+                                                Surface(
+                                                    color = MaterialTheme.colorScheme.background,
+                                                    tonalElevation = 0.dp,
+                                                    shadowElevation = 0.dp,
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.SpaceBetween
+                                                    ) {
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                            modifier = Modifier.weight(1f)
+                                                        ) {
+                                                            IconButton(
+                                                                onClick = { scope.launch { drawerState.open() } },
+                                                                modifier = Modifier
+                                                                    .size(48.dp)
+                                                                    .testTag("top_bar_open_drawer_button")
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = Icons.Filled.Menu,
+                                                                    contentDescription = s.cdOpenDrawer,
+                                                                    tint = MaterialTheme.colorScheme.onSurface,
+                                                                    modifier = Modifier.size(24.dp)
+                                                                )
+                                                            }
 
-                                                    MainTab.CONTACTS -> ContactsScreen(
-                                                        contacts = allContacts,
-                                                        selectedRecipients = uiState.selectedRecipients,
-                                                        allMessages = activeMessages,
-                                                        hasContactsPermission = uiState.hasContactsPermission,
-                                                        onRequestPermissions = requestContactsPermission,
-                                                        onToggleRecipient = viewModel::toggleRecipient,
-                                                        onSelectAll = { viewModel.selectAllContacts(allContacts) },
-                                                        onClearAll = viewModel::clearSelectedRecipients,
-                                                        onAddManualFriend = viewModel::addManualRecipient,
-                                                        onQuickMessageSingle = viewModel::openComposeForSingleContact,
-                                                        onOpenConversation = viewModel::openConversation,
-                                                        onSaveContactName = { phone, newName ->
-                                                            viewModel.saveContactNameForConversation(
-                                                                newName = newName,
-                                                                phoneNumber = phone
-                                                            )
-                                                        },
-                                                        onShowMessage = viewModel::showBanner,
-                                                        onSendToSelected = { viewModel.openDestination(DrawerDestination.COMPOSE) }
-                                                    )
+                                                            AnimatedContent(
+                                                                targetState = uiState.selectedTab,
+                                                                transitionSpec = {
+                                                                    fadeIn(tween(140, easing = FastOutSlowInEasing)) togetherWith
+                                                                        fadeOut(tween(100, easing = FastOutSlowInEasing))
+                                                                },
+                                                                label = "top_bar_title_anim"
+                                                            ) { tab ->
+                                                                if (tab == MainTab.MESSAGES) {
+                                                                    Row(
+                                                                        verticalAlignment = Alignment.CenterVertically,
+                                                                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                                                                        modifier = Modifier.testTag("top_bar_brand_logo")
+                                                                    ) {
+                                                                        MengiTexLogoMark(
+                                                                            size = 30.dp,
+                                                                            cornerRadius = 10.dp,
+                                                                            showGlow = false
+                                                                        )
+                                                                        Text(
+                                                                            text = "MengiTex",
+                                                                            style = MaterialTheme.typography.titleLarge,
+                                                                            fontWeight = FontWeight.SemiBold,
+                                                                            color = MaterialTheme.colorScheme.onSurface
+                                                                        )
+                                                                    }
+                                                                } else {
+                                                                    Text(
+                                                                        text = s.contactsTitle,
+                                                                        style = MaterialTheme.typography.titleLarge,
+                                                                        fontWeight = FontWeight.SemiBold,
+                                                                        color = MaterialTheme.colorScheme.onSurface
+                                                                    )
+                                                                }
+                                                            }
+                                                        }
+                                                    }
                                                 }
+
+                                                Box(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .fillMaxWidth()
+                                                ) {
+                                                    AnimatedContent(
+                                                        targetState = uiState.selectedTab,
+                                                        transitionSpec = {
+                                                            val toContacts = targetState == MainTab.CONTACTS
+                                                            val slideMs = if (richMotion) 180 else 120
+                                                            val offsetFrac = if (richMotion) 0.08f else 0.04f
+                                                            (slideInHorizontally(
+                                                                animationSpec = tween(slideMs, easing = FastOutSlowInEasing),
+                                                                initialOffsetX = { w -> if (toContacts) (w * offsetFrac).toInt() else -(w * offsetFrac).toInt() }
+                                                            ) + fadeIn(tween(140, easing = FastOutSlowInEasing))) togetherWith
+                                                                (slideOutHorizontally(
+                                                                    animationSpec = tween(slideMs, easing = FastOutSlowInEasing),
+                                                                    targetOffsetX = { w -> if (toContacts) -(w * offsetFrac).toInt() else (w * offsetFrac).toInt() }
+                                                                ) + fadeOut(tween(110, easing = FastOutSlowInEasing))) using SizeTransform(clip = false)
+                                                        },
+                                                        label = "main_tab_transition"
+                                                    ) { tab ->
+                                                        when (tab) {
+                                                            MainTab.MESSAGES -> {
+                                                                val pinnedChats by viewModel.pinnedChats.collectAsStateWithLifecycle()
+                                                                InboxAndReportsScreen(
+                                                                    messages = activeMessages,
+                                                                    contacts = allContacts,
+                                                                    precomputedGroupedInbox = groupedInboxData,
+                                                                    filter = uiState.inboxFilter,
+                                                                    settings = uiState.settings,
+                                                                    isDefaultSmsApp = uiState.isDefaultSmsApp,
+                                                                    isMessagesLoading = !uiState.isInitialMessagesLoaded,
+                                                                    activeSecretReader = uiState.activeSecretReaderMessage,
+                                                                    onSelectFilter = viewModel::setInboxFilter,
+                                                                    onOpenConversation = viewModel::openConversation,
+                                                                    onOpenSecretReader = viewModel::openSecretReader,
+                                                                    onCloseSecretReader = viewModel::closeSecretReader,
+                                                                    onMoveToTrash = viewModel::moveMessageToTrash,
+                                                                    onRequestDefaultSmsApp = requestDefaultSmsRole,
+                                                                    onSaveContactName = { phone, newName ->
+                                                                        viewModel.saveContactNameForConversation(
+                                                                            newName = newName,
+                                                                            phoneNumber = phone
+                                                                        )
+                                                                    },
+                                                                    onAutoSweepAds = viewModel::autoSweepExistingAdsNow,
+                                                                    onAllowBlockedAdSender = viewModel::allowBlockedAdSender,
+                                                                    onDeleteAllBlockedAds = viewModel::deleteAllBlockedAdsNow,
+                                                                    onDeleteConversations = viewModel::deleteConversationsByThreadKeys,
+                                                                    onMarkConversationsRead = viewModel::markConversationsReadByThreadKeys,
+                                                                    onToggleMuteConversations = viewModel::toggleMuteConversations,
+                                                                    onSetPinConversations = viewModel::setPinConversations,
+                                                                    pinnedChats = pinnedChats,
+                                                                    onShowMessage = viewModel::showBanner,
+                                                                    onQuickCompose = { viewModel.openDestination(DrawerDestination.COMPOSE) }
+                                                                )
+                                                            }
+
+                                                            MainTab.CONTACTS -> ContactsScreen(
+                                                                contacts = allContacts,
+                                                                selectedRecipients = uiState.selectedRecipients,
+                                                                allMessages = activeMessages,
+                                                                hasContactsPermission = uiState.hasContactsPermission,
+                                                                onRequestPermissions = requestContactsPermission,
+                                                                onToggleRecipient = viewModel::toggleRecipient,
+                                                                onSelectAll = { viewModel.selectAllContacts(allContacts) },
+                                                                onClearAll = viewModel::clearSelectedRecipients,
+                                                                onAddManualFriend = viewModel::addManualRecipient,
+                                                                onQuickMessageSingle = viewModel::openComposeForSingleContact,
+                                                                onOpenConversation = viewModel::openConversation,
+                                                                onSaveContactName = { phone, newName ->
+                                                                    viewModel.saveContactNameForConversation(
+                                                                        newName = newName,
+                                                                        phoneNumber = phone
+                                                                    )
+                                                                },
+                                                                onShowMessage = viewModel::showBanner,
+                                                                onSendToSelected = { viewModel.openDestination(DrawerDestination.COMPOSE) }
+                                                            )
+                                                        }
+                                                    }
+                                                }
+
+                                                // Stable Slim 2-tab Floating Capsule Bottom Bar (Messages & Contacts)
+                                                PremiumBottomNavBar(
+                                                    selectedTab = uiState.selectedTab,
+                                                    messagesLabel = s.tabMessages,
+                                                    contactsLabel = s.tabContacts,
+                                                    onSelectTab = viewModel::selectTab
+                                                )
                                             }
                                         }
                                     }
@@ -1304,8 +1338,6 @@ private fun MengiTexAppRoot(
                             onDismiss = { showIconStealthDialog = false }
                         )
                     }
-                }
-            }
 
                 // Live In-App Pop Message Banner with Pop Icon + Inline Pop Reply
                 InAppPopMessageOverlay(

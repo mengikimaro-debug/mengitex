@@ -86,28 +86,28 @@ data class SystemUpgradeAllState(
 fun defaultSystemParts(): List<SystemPartState> = listOf(
     SystemPartState(
         id = SystemPartId.SIM_TELEPHONY,
-        detailSw = "SIM, ruhusa na kengele",
-        detailEn = "SIMs, roles & alarms"
+        detailSw = "SIM, kengele na background",
+        detailEn = "SIMs, alarms & background"
     ),
     SystemPartState(
         id = SystemPartId.SMS_ENGINE,
-        detailSw = "Ulandanishi wa SMS na nyuzi",
-        detailEn = "SMS delta sync & index"
+        detailSw = "Ulandanishi wa SMS & daraja",
+        detailEn = "SMS delta sync & bridge"
     ),
     SystemPartState(
         id = SystemPartId.CONTACTS_REACTIONS,
-        detailSw = "Anwani na emoji reactions",
-        detailEn = "Contacts & emoji store"
+        detailSw = "Anwani, pins & emoji",
+        detailEn = "Contacts, pins & emoji"
     ),
     SystemPartState(
         id = SystemPartId.AD_SHIELD_NOTIFS,
-        detailSw = "Kinga ya matangazo na arifa",
+        detailSw = "Kinga ya matangazo & arifa",
         detailEn = "Ad-Shield & notif channels"
     ),
     SystemPartState(
         id = SystemPartId.VAULT_CACHE,
-        detailSw = "Vault AES-256 & Cache",
-        detailEn = "AES-256 Vault & Cache"
+        detailSw = "SQLite WAL, Vault & Cache",
+        detailEn = "SQLite WAL, Vault & Cache"
     ),
     SystemPartState(
         id = SystemPartId.OTA_INSTALLER,

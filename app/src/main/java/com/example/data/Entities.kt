@@ -1,6 +1,7 @@
 package com.example.data
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
 object MessageDirection {
@@ -18,7 +19,25 @@ object MessageStatus {
     const val BLOCKED_AD = "BLOCKED_AD"
 }
 
-@Entity(tableName = "sms_messages")
+@Entity(
+    tableName = "sms_messages",
+    indices = [
+        Index(
+            value = ["isDeleted", "status", "timestamp"],
+            orders = [Index.Order.ASC, Index.Order.ASC, Index.Order.DESC],
+            name = "idx_sms_active_timestamp"
+        ),
+        Index(
+            value = ["phoneNumber"],
+            name = "idx_sms_phone"
+        ),
+        Index(
+            value = ["isDeleted", "deletedAt"],
+            orders = [Index.Order.ASC, Index.Order.DESC],
+            name = "idx_sms_deleted"
+        )
+    ]
+)
 data class SmsMessageEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val contactName: String,
@@ -40,7 +59,16 @@ data class SmsMessageEntity(
     val deletedAt: Long? = null
 )
 
-@Entity(tableName = "message_templates")
+@Entity(
+    tableName = "message_templates",
+    indices = [
+        Index(
+            value = ["isDeleted", "usageCount", "updatedAt"],
+            orders = [Index.Order.ASC, Index.Order.DESC, Index.Order.DESC],
+            name = "idx_templates_active"
+        )
+    ]
+)
 data class MessageTemplateEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val title: String,
@@ -52,7 +80,15 @@ data class MessageTemplateEntity(
     val deletedAt: Long? = null
 )
 
-@Entity(tableName = "saved_contacts")
+@Entity(
+    tableName = "saved_contacts",
+    indices = [
+        Index(
+            value = ["phoneNumber"],
+            name = "idx_contacts_phone"
+        )
+    ]
+)
 data class SavedContactEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,

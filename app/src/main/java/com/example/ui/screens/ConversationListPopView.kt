@@ -1,18 +1,19 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,11 +26,13 @@ import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Deselect
 import androidx.compose.material.icons.filled.MarkChatRead
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.HorizontalDivider
@@ -43,18 +46,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
 /**
- * Floating Pop View shown when holding (long-pressing) any conversation in the conversation list.
- * Provides instant Mark All, Unmark All, Delete, Mark Read, Mute/Unmute, Select More, Call, Copy,
- * View Profile, and Allow Sender actions in a calm matte Off-White floating pop card.
+ * Native Android System Options Pop View shown when long-pressing a conversation thread.
  */
 @Composable
 fun ConversationListPopViewDialog(
@@ -63,11 +67,13 @@ fun ConversationListPopViewDialog(
     totalCount: Int,
     isAllSelected: Boolean,
     isAnchorMuted: Boolean,
+    isAnchorPinned: Boolean = false,
     isSw: Boolean,
     canCallAnchor: Boolean,
     onMarkAll: () -> Unit,
     onUnmarkAll: () -> Unit,
     onSelectMoreOnList: () -> Unit,
+    onTogglePinSelected: () -> Unit = {},
     onDeleteSelected: () -> Unit,
     onMarkSelectedRead: () -> Unit,
     onToggleMuteSelected: () -> Unit,
@@ -80,37 +86,56 @@ fun ConversationListPopViewDialog(
 ) {
     val activeCount = selectedCount.coerceAtLeast(1)
     val isSingle = activeCount == 1
+    val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val popBg = if (isLightSurface) {
+        MaterialTheme.colorScheme.surface
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val headerBg = if (isLightSurface) {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    } else {
+        MaterialTheme.colorScheme.surfaceContainer
+    }
+    val popBorder = BorderStroke(
+        0.75.dp,
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isLightSurface) 0.9f else 0.7f)
+    )
 
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(20.dp),
+            color = popBg,
+            border = popBorder,
             tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
+            shadowElevation = 10.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
+                .widthIn(max = 304.dp)
+                .padding(horizontal = 20.dp, vertical = 16.dp)
                 .testTag("conversation_list_pop_view")
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(bottom = 6.dp)
             ) {
-                // 1. Pop View Header
+                // Clean Android System Header
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(headerBg)
+                        .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(36.dp)
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.primaryContainer),
                         contentAlignment = Alignment.Center
@@ -121,9 +146,11 @@ fun ConversationListPopViewDialog(
                             } else {
                                 activeCount.toString()
                             },
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontFamily = FontFamily.SansSerif,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
@@ -131,11 +158,13 @@ fun ConversationListPopViewDialog(
                             text = if (isSingle) {
                                 anchorThread.displayName
                             } else {
-                                if (isSw) "Mazungumzo $activeCount Yamechaguliwa"
-                                else "$activeCount Conversations Selected"
+                                if (isSw) "Mazungumzo $activeCount" else "$activeCount Selected"
                             },
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontFamily = FontFamily.SansSerif,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -145,31 +174,21 @@ fun ConversationListPopViewDialog(
                                 val msgWord = if (isSw) "ujumbe" else "msgs"
                                 "${anchorThread.phoneNumber} • ${anchorThread.messageCount} $msgWord"
                             } else {
-                                if (isSw) "Chagua hatua unayotaka kufanya mara moja"
-                                else "Choose an action for the selected threads"
+                                "$activeCount / $totalCount"
                             },
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontFamily = FontFamily.SansSerif,
+                                fontSize = 12.sp
+                            ),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer
-                    ) {
-                        Text(
-                            text = "$activeCount/$totalCount",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
                     IconButton(
                         onClick = onDismiss,
                         modifier = Modifier
-                            .size(34.dp)
+                            .size(36.dp)
                             .testTag("pop_view_close_button")
                     ) {
                         Icon(
@@ -181,169 +200,174 @@ fun ConversationListPopViewDialog(
                     }
                 }
 
-                // 2. Quick Selection Pills: Mark All • Unmark All • Select More
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    PopQuickPillButton(
-                        icon = Icons.Filled.SelectAll,
-                        label = if (isSw) "Chagua Zote" else "Mark All",
-                        highlighted = isAllSelected,
-                        accentColor = MaterialTheme.colorScheme.primary,
-                        onClick = onMarkAll,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("pop_view_mark_all_button")
-                    )
-                    PopQuickPillButton(
-                        icon = Icons.Filled.Deselect,
-                        label = if (isSw) "Ondoa Zote" else "Unmark All",
-                        highlighted = false,
-                        accentColor = MaterialTheme.colorScheme.secondary,
-                        onClick = onUnmarkAll,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("pop_view_unmark_all_button")
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+
+                if (isSingle) {
+                    SystemListOptionRow(
+                        icon = Icons.Filled.Chat,
+                        title = if (isSw) "Fungua mazungumzo" else "Open conversation",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        onClick = onOpenAnchorChat,
+                        modifier = Modifier.testTag("pop_view_open_chat_button")
                     )
                 }
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-                // 3. Primary Actions inside Pop View
-                PopActionRowItem(
-                    icon = Icons.Filled.Delete,
-                    title = if (isSingle) {
-                        if (isSw) "Futa Mazungumzo (Hamishia Taka)" else "Delete Conversation"
+                SystemListOptionRow(
+                    icon = Icons.Filled.PushPin,
+                    title = if (isAnchorPinned) {
+                        if (isSw) "Ondoa bandiko" else "Unpin"
                     } else {
-                        if (isSw) "Futa Mazungumzo $activeCount" else "Delete $activeCount Conversations"
+                        if (isSw) "Bandika juu" else "Pin to top"
                     },
-                    subtitle = if (isSw) "Ujumbe utahamishiwa kwenye Taka mara moja" else "Moves messages to Trash immediately",
-                    tint = MaterialTheme.colorScheme.error,
-                    containerBg = MaterialTheme.colorScheme.errorContainer,
-                    onClick = onDeleteSelected,
-                    modifier = Modifier.testTag("pop_view_delete_button")
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    onClick = onTogglePinSelected,
+                    modifier = Modifier.testTag("pop_view_pin_chat_button")
                 )
 
-                PopActionRowItem(
-                    icon = Icons.Filled.Checklist,
-                    title = if (isSw) "Chagua Mazungumzo Zaidi" else "Select More Conversations",
-                    subtitle = if (isSw) "Gusa mazungumzo mengine kwenye orodha kuyawekea alama" else "Tap multiple threads on the list to batch edit",
-                    tint = MaterialTheme.colorScheme.primary,
-                    onClick = onSelectMoreOnList,
-                    modifier = Modifier.testTag("pop_view_select_more_button")
-                )
-
-                PopActionRowItem(
+                SystemListOptionRow(
                     icon = Icons.Filled.MarkChatRead,
-                    title = if (isSingle) {
-                        if (isSw) "Weka Imesomwa" else "Mark as Read"
-                    } else {
-                        if (isSw) "Weka Zote Zimesomwa ($activeCount)" else "Mark Selected as Read ($activeCount)"
-                    },
-                    subtitle = if (isSw) "Ondoa alama za ujumbe ambao haujasomwa" else "Clear unread badges right away",
-                    tint = MaterialTheme.colorScheme.primary,
+                    title = if (isSw) "Weka imesomwa" else "Mark as read",
+                    tint = MaterialTheme.colorScheme.onSurface,
                     onClick = onMarkSelectedRead,
                     modifier = Modifier.testTag("pop_view_mark_read_button")
                 )
 
-                PopActionRowItem(
+                SystemListOptionRow(
                     icon = if (isAnchorMuted) Icons.Filled.NotificationsActive else Icons.Filled.NotificationsOff,
                     title = if (isAnchorMuted) {
-                        if (isSw) "Washa Arifa Tena" else "Unmute Notifications"
+                        if (isSw) "Washa arifa" else "Unmute notifications"
                     } else {
-                        if (isSw) "Nyamazisha Arifa" else "Mute Notifications"
+                        if (isSw) "Nyamazisha arifa" else "Mute notifications"
                     },
-                    subtitle = if (isAnchorMuted) {
-                        if (isSw) "Ruhusu mlio na pop-up kwa mtumaji huyu" else "Re-enable sound and pop-up alerts"
-                    } else {
-                        if (isSw) "Zima mlio na pop-up kwa mazungumzo haya" else "Silence sound and pop-up alerts"
-                    },
-                    tint = MaterialTheme.colorScheme.secondary,
+                    tint = MaterialTheme.colorScheme.onSurface,
                     onClick = onToggleMuteSelected,
                     modifier = Modifier.testTag("pop_view_mute_button")
                 )
 
                 if (isSingle && onAllowBlockedAd != null) {
-                    PopActionRowItem(
+                    SystemListOptionRow(
                         icon = Icons.Filled.VerifiedUser,
-                        title = if (isSw) "Ruhusu Mtumaji (Siyo Tangazo)" else "Allow Sender (Not an Ad)",
-                        subtitle = if (isSw) "Rejesha ujumbe wake wote kwenye Kikasha" else "Restore messages back to your Inbox",
+                        title = if (isSw) "Ruhusu mtumaji" else "Allow sender",
                         tint = MaterialTheme.colorScheme.primary,
                         onClick = onAllowBlockedAd,
                         modifier = Modifier.testTag("pop_view_allow_ad_button")
                     )
                 }
 
-                // Single-conversation quick extras
                 if (isSingle) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        PopMiniActionChip(
-                            icon = Icons.Filled.Chat,
-                            label = if (isSw) "Fungua" else "Open",
-                            onClick = onOpenAnchorChat,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("pop_view_open_chat_button")
-                        )
-                        if (canCallAnchor) {
-                            PopMiniActionChip(
-                                icon = Icons.Filled.Call,
-                                label = if (isSw) "Piga" else "Call",
-                                onClick = onCallAnchor,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("pop_view_call_button")
-                            )
-                        }
-                        PopMiniActionChip(
-                            icon = Icons.Filled.ContentCopy,
-                            label = if (isSw) "Nakili" else "Copy",
-                            onClick = onCopyAnchorNumber,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("pop_view_copy_button")
-                        )
-                        PopMiniActionChip(
-                            icon = Icons.Filled.AccountCircle,
-                            label = if (isSw) "Wasifu" else "Profile",
-                            onClick = onViewAnchorProfile,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("pop_view_profile_button")
+                    if (canCallAnchor) {
+                        SystemListOptionRow(
+                            icon = Icons.Filled.Call,
+                            title = if (isSw) "Piga simu" else "Call",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            onClick = onCallAnchor,
+                            modifier = Modifier.testTag("pop_view_call_button")
                         )
                     }
+                    SystemListOptionRow(
+                        icon = Icons.Filled.ContentCopy,
+                        title = if (isSw) "Nakili namba" else "Copy number",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        onClick = onCopyAnchorNumber,
+                        modifier = Modifier.testTag("pop_view_copy_button")
+                    )
+                    SystemListOptionRow(
+                        icon = Icons.Filled.AccountCircle,
+                        title = if (isSw) "Taarifa za contact" else "Contact info",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        onClick = onViewAnchorProfile,
+                        modifier = Modifier.testTag("pop_view_profile_button")
+                    )
                 }
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                )
+
+                SystemListOptionRow(
+                    icon = Icons.Filled.Checklist,
+                    title = if (isSw) "Chagua nyingi" else "Select multiple",
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    onClick = onSelectMoreOnList,
+                    modifier = Modifier.testTag("pop_view_select_more_button")
+                )
+
+                SystemListOptionRow(
+                    icon = Icons.Filled.SelectAll,
+                    title = if (isSw) "Chagua zote" else "Select all",
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    onClick = onMarkAll,
+                    modifier = Modifier.testTag("pop_view_mark_all_button")
+                )
+
+                if (isAllSelected || selectedCount > 1) {
+                    SystemListOptionRow(
+                        icon = Icons.Filled.Deselect,
+                        title = if (isSw) "Ondoa alama zote" else "Deselect all",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        onClick = onUnmarkAll,
+                        modifier = Modifier.testTag("pop_view_unmark_all_button")
+                    )
+                }
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                )
+
+                SystemListOptionRow(
+                    icon = Icons.Filled.DeleteOutline,
+                    title = if (isSingle) {
+                        if (isSw) "Futa" else "Delete"
+                    } else {
+                        if (isSw) "Futa ($activeCount)" else "Delete ($activeCount)"
+                    },
+                    tint = MaterialTheme.colorScheme.error,
+                    isDestructive = true,
+                    onClick = onDeleteSelected,
+                    modifier = Modifier.testTag("pop_view_delete_button")
+                )
             }
         }
     }
 }
 
 /**
- * Floating Pop Action Bar displayed while multi-selecting conversations on the list.
+ * Floating Action Bar displayed while multi-selecting conversations on the list.
  */
 @Composable
 fun ConversationMultiSelectFloatingBar(
     selectedCount: Int,
     totalCount: Int,
     isAllSelected: Boolean,
+    allSelectedPinned: Boolean = false,
     isSw: Boolean,
     onMarkAllToggle: () -> Unit,
+    onTogglePin: () -> Unit = {},
     onMarkRead: () -> Unit,
     onDelete: () -> Unit,
     onOpenMorePopView: () -> Unit,
     onExitSelection: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val barBg = if (isLightSurface) {
+        MaterialTheme.colorScheme.surface
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val barBorder = BorderStroke(
+        0.75.dp,
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isLightSurface) 0.9f else 0.7f)
+    )
+
     Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(20.dp),
+        color = barBg,
+        border = barBorder,
         tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
+        shadowElevation = 6.dp,
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 14.dp, vertical = 10.dp)
@@ -376,8 +400,10 @@ fun ConversationMultiSelectFloatingBar(
                 Text(
                     text = if (isSw) "$selectedCount / $totalCount Zimechaguliwa"
                     else "$selectedCount / $totalCount Selected",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontFamily = FontFamily.SansSerif,
+                        fontWeight = FontWeight.SemiBold
+                    ),
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f)
                 )
@@ -406,8 +432,10 @@ fun ConversationMultiSelectFloatingBar(
                             } else {
                                 if (isSw) "Chagua Zote" else "Mark All"
                             },
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = FontFamily.SansSerif,
+                                fontWeight = FontWeight.SemiBold
+                            ),
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -416,8 +444,18 @@ fun ConversationMultiSelectFloatingBar(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                PopQuickPillButton(
+                    icon = Icons.Filled.PushPin,
+                    label = if (allSelectedPinned) "Unpin" else if (isSw) "Bandika" else "Pin",
+                    highlighted = !allSelectedPinned,
+                    accentColor = MaterialTheme.colorScheme.primary,
+                    onClick = onTogglePin,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("multiselect_pin_button")
+                )
                 PopQuickPillButton(
                     icon = Icons.Filled.MarkChatRead,
                     label = if (isSw) "Imesomwa" else "Read",
@@ -435,7 +473,7 @@ fun ConversationMultiSelectFloatingBar(
                     accentColor = MaterialTheme.colorScheme.error,
                     onClick = onDelete,
                     modifier = Modifier
-                        .weight(1.15f)
+                        .weight(1.1f)
                         .testTag("multiselect_delete_button")
                 )
                 PopQuickPillButton(
@@ -445,11 +483,51 @@ fun ConversationMultiSelectFloatingBar(
                     accentColor = MaterialTheme.colorScheme.secondary,
                     onClick = onOpenMorePopView,
                     modifier = Modifier
-                        .weight(0.85f)
+                        .weight(0.8f)
                         .testTag("multiselect_more_button")
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun SystemListOptionRow(
+    icon: ImageVector,
+    title: String,
+    tint: Color,
+    isDestructive: Boolean = false,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(20.dp)
+        )
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge.copy(
+                fontFamily = FontFamily.SansSerif,
+                fontSize = 15.sp,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 0.1.sp
+            ),
+            color = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -466,7 +544,7 @@ private fun PopQuickPillButton(
     val bg = when {
         highlighted && accentColor == MaterialTheme.colorScheme.error -> MaterialTheme.colorScheme.errorContainer
         highlighted -> MaterialTheme.colorScheme.primaryContainer
-        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+        else -> MaterialTheme.colorScheme.surfaceContainerLow
     }
     val fg = when {
         highlighted && accentColor == MaterialTheme.colorScheme.error -> MaterialTheme.colorScheme.onErrorContainer
@@ -496,112 +574,11 @@ private fun PopQuickPillButton(
             Spacer(modifier = Modifier.width(5.dp))
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = FontFamily.SansSerif,
+                    fontWeight = FontWeight.SemiBold
+                ),
                 color = fg,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-@Composable
-private fun PopActionRowItem(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    tint: Color,
-    containerBg: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val shape = RoundedCornerShape(18.dp)
-    val isError = tint == MaterialTheme.colorScheme.error
-    val iconBoxBg = if (isError) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHighest
-    Surface(
-        shape = shape,
-        color = containerBg,
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .clickable(onClick = onClick)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(iconBoxBg),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = if (isError) MaterialTheme.colorScheme.onErrorContainer else tint,
-                    modifier = Modifier.size(19.dp)
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (isError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (isError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun PopMiniActionChip(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val shape = RoundedCornerShape(14.dp)
-    Surface(
-        shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = modifier
-            .clip(shape)
-            .clickable(onClick = onClick)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(17.dp)
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

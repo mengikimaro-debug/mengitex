@@ -36,7 +36,6 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.ScheduleSend
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
@@ -90,8 +89,7 @@ fun SecurityDrawerContent(
     hasUpgradeAvailable: Boolean = false,
     latestUpgradeTag: String = "",
     onSecurityLevelChange: (Int) -> Unit,
-    onNavigateDestination: (DrawerDestination) -> Unit,
-    onLockNow: () -> Unit
+    onNavigateDestination: (DrawerDestination) -> Unit
 ) {
     val s = LocalAppStrings.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -445,39 +443,6 @@ fun SecurityDrawerContent(
                     testTag = "drawer_settings_button",
                     onClick = { onNavigateDestination(DrawerDestination.SETTINGS) }
                 )
-            }
-
-            // 6. Matte Instant Lock Button
-            val lockShape = RoundedCornerShape(20.dp)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 2.dp)
-                    .clip(lockShape)
-                    .background(MaterialTheme.colorScheme.primary)
-                    .premiumBounceClickable(onClick = onLockNow)
-                    .padding(horizontal = 16.dp, vertical = 13.dp)
-                    .testTag("drawer_lock_now_button"),
-                contentAlignment = Alignment.Center
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Lock,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = if (settings.hasPasscode) s.drawerLockNow else s.drawerSetPasscodeFirst,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimary
-                    )
-                }
             }
 
             Spacer(modifier = Modifier.height(8.dp))

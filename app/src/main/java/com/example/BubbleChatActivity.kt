@@ -1134,35 +1134,73 @@ private fun BubbleChatContent(
                     )
                 }
 
-                // Compact Bottom Authentic Android Phone SMS Composer Bar inside Bubble Pop
+                // Native Android System SMS Composer Bar inside Bubble Pop
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Surface(
                         shape = RoundedCornerShape(24.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        tonalElevation = 0.dp,
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 38.dp)
+                            .heightIn(min = 48.dp)
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                .padding(start = 14.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .align(Alignment.CenterVertically)
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                if (replyText.isEmpty()) {
+                                    Text(
+                                        text = if (isSw) {
+                                            "Andika SMS kwa ${activeSenderName.ifBlank { activePhoneNumber }}..."
+                                        } else {
+                                            "Text message to ${activeSenderName.ifBlank { activePhoneNumber }}..."
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontSize = 15.sp,
+                                            lineHeight = 21.sp
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                BasicTextField(
+                                    value = replyText,
+                                    onValueChange = { replyText = it },
+                                    minLines = 1,
+                                    maxLines = 5,
+                                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        fontSize = 15.sp,
+                                        lineHeight = 21.sp
+                                    ),
+                                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                             Surface(
-                                shape = RoundedCornerShape(50),
-                                color = MaterialTheme.colorScheme.primaryContainer
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                modifier = Modifier.padding(bottom = 8.dp)
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.SimCard,
@@ -1173,42 +1211,11 @@ private fun BubbleChatContent(
                                     Text(
                                         text = "SMS",
                                         style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        fontSize = 9.sp
-                                    )
-                                }
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(vertical = 2.dp),
-                                contentAlignment = Alignment.CenterStart
-                            ) {
-                                if (replyText.isEmpty()) {
-                                    Text(
-                                        text = if (isSw) {
-                                            "Andika SMS kwa ${activeSenderName.ifBlank { activePhoneNumber }}..."
-                                        } else {
-                                            "Text message to ${activeSenderName.ifBlank { activePhoneNumber }}..."
-                                        },
-                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        fontSize = 10.sp
                                     )
                                 }
-                                BasicTextField(
-                                    value = replyText,
-                                    onValueChange = { replyText = it },
-                                    maxLines = 4,
-                                    textStyle = MaterialTheme.typography.bodySmall.copy(
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        fontSize = 13.5.sp
-                                    ),
-                                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                    modifier = Modifier.fillMaxWidth()
-                                )
                             }
                         }
                     }
@@ -1226,7 +1233,7 @@ private fun BubbleChatContent(
                     val canSend = replyText.isNotBlank() && targetDest.isNotBlank()
                     Box(
                         modifier = Modifier
-                            .size(38.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .background(
                                 if (canSend) {
@@ -1249,7 +1256,7 @@ private fun BubbleChatContent(
                                     if (!SmsDispatchManager.hasSendSmsPermission(appCtx)) {
                                         withContext(Dispatchers.Main) {
                                             SmsDispatchManager.openSystemSmsFallback(context, listOf(targetDest), text)
-                                            statusText = if (isSw) "Imefunguliwa kwenye mfumo wa SMS" else "Opened in system SMS"
+                                            statusText = if (isSw) "Imefunguliwa" else "Opened"
                                         }
                                         return@launch
                                     }

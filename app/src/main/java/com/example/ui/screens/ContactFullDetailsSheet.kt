@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -188,15 +189,27 @@ fun ContactFullDetailsSheet(
         else -> s.contactDetailsSourceUnsaved
     }
 
+    val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val popBg = if (isLightSurface) {
+        MaterialTheme.colorScheme.surface
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val popBorder = BorderStroke(
+        0.75.dp,
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isLightSurface) 0.9f else 0.7f)
+    )
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(22.dp),
+            color = popBg,
+            border = popBorder,
             tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
+            shadowElevation = 10.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 20.dp)
@@ -210,7 +223,6 @@ fun ContactFullDetailsSheet(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(13.dp)
             ) {
-                // Pop View Header Row with Close Button
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -227,10 +239,10 @@ fun ContactFullDetailsSheet(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = if (isSw) "Contact Pop View • $contactKeystoreFingerprint" else "Contact Pop View • $contactKeystoreFingerprint",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.primary,
+                            text = if (isSw) "Taarifa za Contact" else "Contact Info",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )

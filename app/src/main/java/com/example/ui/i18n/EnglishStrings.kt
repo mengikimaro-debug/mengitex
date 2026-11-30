@@ -247,7 +247,7 @@ object EnglishStrings : AppStrings {
             1 -> "Standard"
             2 -> "Silence unknown SMS"
             3 -> "Silence unknown SMS & calls"
-            4 -> "Auto-delete secret & auto-lock"
+            4 -> "Auto-delete secret & privacy shield"
             else -> "Maximum protection"
         }
     }
@@ -582,7 +582,7 @@ object EnglishStrings : AppStrings {
     override val notifMgrMuteEmpty = "None."
     override val notifMgrUnmuteBtn = "Unmute"
     override val notifMgrUnmuteAllBtn = "Unmute All"
-    override val notifMgrSectionSystem = "System Settings"
+    override val notifMgrSectionSystem = "Device Settings"
     override val notifMgrSectionSystemSub = ""
     override val notifMgrOpenAppNotifs = "App Notifications"
     override val notifMgrOpenBubbles = "Bubble Settings"

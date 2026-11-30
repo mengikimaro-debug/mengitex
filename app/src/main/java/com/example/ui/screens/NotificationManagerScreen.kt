@@ -1303,7 +1303,7 @@ fun NotificationManagerScreen(
                         accent = MaterialTheme.colorScheme.secondary,
                         expanded = systemExpanded,
                         onToggleExpand = { systemExpanded = !systemExpanded },
-                        statusBadge = "Android",
+                        statusBadge = "",
                         statusBadgeColor = MaterialTheme.colorScheme.secondary,
                         headerTestTag = "notif_mgr_system_header"
                     ) {
@@ -1429,19 +1429,21 @@ internal fun NotifCollapsibleCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = statusBadgeColor.copy(alpha = 0.14f)
-                ) {
-                    Text(
-                        text = statusBadge,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = statusBadgeColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
+                if (statusBadge.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = statusBadgeColor.copy(alpha = 0.14f)
+                    ) {
+                        Text(
+                            text = statusBadge,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = statusBadgeColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
                 }
                 Icon(
                     imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,

@@ -10,10 +10,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -70,6 +73,7 @@ import androidx.compose.material.icons.filled.UnfoldLess
 import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.ScheduleSend
@@ -82,6 +86,7 @@ import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -98,20 +103,28 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -150,6 +163,9 @@ private val chatDetailDateFormatter = object : ThreadLocal<SimpleDateFormat>() {
     override fun initialValue(): SimpleDateFormat = SimpleDateFormat("dd MMM yyyy, HH:mm:ss", Locale.getDefault())
 }
 
+private val OutgoingBubbleShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 22.dp, bottomEnd = 6.dp)
+private val IncomingBubbleShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 6.dp, bottomEnd = 22.dp)
+
 private sealed interface ChatTimelineItem {
     data class DateHeader(val label: String) : ChatTimelineItem
     data class MessageRow(val message: DecryptedSmsMessage) : ChatTimelineItem
@@ -173,6 +189,8 @@ fun ConversationScreen(
     allActiveMessages: List<DecryptedSmsMessage>,
     preIndexedThreadMessages: List<DecryptedSmsMessage>? = null,
     messageReactions: Map<Long, MessageReactionEntry> = emptyMap(),
+    isChatPinned: Boolean = false,
+    pinnedMessages: Map<Long, Long> = emptyMap(),
     contacts: List<ContactItem> = emptyList(),
     templates: List<DecryptedTemplate>,
     detectedSims: List<DetectedSimCard>,
@@ -181,6 +199,9 @@ fun ConversationScreen(
     hasMicPermission: Boolean,
     activeSecretReader: DecryptedSmsMessage?,
     onSelectSim: (Int) -> Unit,
+    onTogglePinChat: () -> Unit = {},
+    onTogglePinMessage: (Long) -> Unit = {},
+    onUnpinMessage: (Long) -> Unit = {},
     onToggleMessageReaction: (Long, String) -> Unit = { _, _ -> },
     onSetMessageReaction: (Long, String) -> Unit = { _, _ -> },
     onRemoveMessageReaction: (Long) -> Unit = {},
@@ -217,6 +238,7 @@ fun ConversationScreen(
     var isSecretBurnArmed by remember { mutableStateOf(false) }
     var showTemplatesTray by remember { mutableStateOf(false) }
     var activePopMessage by remember { mutableStateOf<DecryptedSmsMessage?>(null) }
+    var activePopAnchorYFraction by remember { mutableFloatStateOf(0.5f) }
     var showContactProfile by remember { mutableStateOf(false) }
     var showInChatSearch by remember { mutableStateOf(false) }
     var inChatSearchQuery by remember { mutableStateOf("") }
@@ -367,6 +389,28 @@ fun ConversationScreen(
     val timelineItems = remember(displayedMessages, s.convToday, s.convYesterday) {
         buildTimelineItems(displayedMessages, s.convToday, s.convYesterday)
     }
+    // Reversed view for reverseLayout = true so index 0 is ALWAYS the newest message at the bottom
+    // with ZERO scrollToItem() jump or double-layout pass when opening a conversation.
+    val reversedTimelineItems = remember(timelineItems) {
+        timelineItems.asReversed()
+    }
+
+    val pinnedThreadMessages = remember(threadMessages, pinnedMessages) {
+        if (pinnedMessages.isEmpty()) emptyList()
+        else threadMessages
+            .filter { it.id in pinnedMessages }
+            .sortedByDescending { pinnedMessages[it.id] ?: 0L }
+    }
+    var activePinnedBannerIndex by remember(normPhone, pinnedThreadMessages.size) { mutableIntStateOf(0) }
+    var highlightedPinnedMessageId by remember(normPhone) { mutableStateOf<Long?>(null) }
+    val scrollScope = rememberCoroutineScope()
+
+    LaunchedEffect(highlightedPinnedMessageId) {
+        if (highlightedPinnedMessageId != null) {
+            delay(1600L)
+            highlightedPinnedMessageId = null
+        }
+    }
 
     val activeSim = remember(detectedSims, settings.selectedSimSubId) {
         detectedSims.firstOrNull { it.subscriptionId == settings.selectedSimSubId }
@@ -421,11 +465,13 @@ fun ConversationScreen(
     }
 
     val listState = rememberLazyListState()
-    var hasInitialScrolled by remember(normPhone) { mutableStateOf(false) }
-    LaunchedEffect(timelineItems.size) {
-        if (timelineItems.isNotEmpty()) {
-            hasInitialScrolled = true
-            listState.scrollToItem(timelineItems.lastIndex)
+    val newestMessageId = displayedMessages.lastOrNull()?.id
+    var lastObservedNewestId by remember(normPhone) { mutableStateOf(newestMessageId) }
+    LaunchedEffect(newestMessageId) {
+        val prev = lastObservedNewestId
+        lastObservedNewestId = newestMessageId
+        if (prev != null && newestMessageId != null && prev != newestMessageId && listState.firstVisibleItemIndex <= 2) {
+            listState.animateScrollToItem(0)
         }
     }
 
@@ -673,6 +719,153 @@ fun ConversationScreen(
                                 }
                             }
                         }
+
+                        // Quick Pin/Unpin Conversation Chat Action
+                        IconButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onTogglePinChat()
+                            },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("conversation_pin_chat_button")
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (isChatPinned) MaterialTheme.colorScheme.primaryContainer
+                                        else Color.Transparent
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (isChatPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                                    contentDescription = if (settings.language == AppLanguage.SW) {
+                                        if (isChatPinned) "Ondoa Bandiko la Chat" else "Bandika Chat Juu"
+                                    } else {
+                                        if (isChatPinned) "Unpin Chat" else "Pin Chat to Top"
+                                    },
+                                    tint = if (isChatPinned) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .rotate(45f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 1a. Pinned SMS Banner (tap to jump smoothly to pinned SMS, cycles if multiple)
+        AnimatedVisibility(
+            visible = pinnedThreadMessages.isNotEmpty(),
+            enter = expandVertically(animationSpec = tween(180, easing = FastOutSlowInEasing)) + fadeIn(tween(140)),
+            exit = shrinkVertically(animationSpec = tween(150, easing = FastOutSlowInEasing)) + fadeOut(tween(110))
+        ) {
+            val safeIdx = if (pinnedThreadMessages.isEmpty()) 0 else activePinnedBannerIndex % pinnedThreadMessages.size
+            val currentPinnedMsg = pinnedThreadMessages.getOrNull(safeIdx)
+            if (currentPinnedMsg != null) {
+                val isSw = settings.language == AppLanguage.SW
+                val pinPreviewText = if (currentPinnedMsg.isSecretBurnAfterRead) {
+                    s.secretCardMask
+                } else {
+                    currentPinnedMsg.body.replace('\n', ' ').trim()
+                }
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 5.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .clickable {
+                            val targetIndex = reversedTimelineItems.indexOfFirst {
+                                it is ChatTimelineItem.MessageRow && it.message.id == currentPinnedMsg.id
+                            }
+                            if (targetIndex >= 0) {
+                                highlightedPinnedMessageId = currentPinnedMsg.id
+                                scrollScope.launch {
+                                    listState.animateScrollToItem(targetIndex)
+                                }
+                            }
+                            if (pinnedThreadMessages.size > 1) {
+                                activePinnedBannerIndex = (safeIdx + 1) % pinnedThreadMessages.size
+                            }
+                        }
+                        .testTag("conversation_pinned_sms_banner")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(3.dp)
+                                .height(30.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(MaterialTheme.colorScheme.primary)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.PushPin,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .size(15.dp)
+                                    .rotate(45f)
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(1.dp)
+                        ) {
+                            Text(
+                                text = if (pinnedThreadMessages.size > 1) {
+                                    if (isSw) "SMS Iliyobandikwa (${safeIdx + 1}/${pinnedThreadMessages.size})"
+                                    else "Pinned SMS (${safeIdx + 1}/${pinnedThreadMessages.size})"
+                                } else {
+                                    if (isSw) "SMS Iliyobandikwa" else "Pinned SMS"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = pinPreviewText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        IconButton(
+                            onClick = { onUnpinMessage(currentPinnedMsg.id) },
+                            modifier = Modifier
+                                .size(40.dp)
+                                .testTag("conversation_unpin_sms_banner_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = if (isSw) "Ondoa Bandiko la SMS" else "Unpin SMS",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -681,8 +874,8 @@ fun ConversationScreen(
         // 1b. Optional Live In-Chat Search Pill
         AnimatedVisibility(
             visible = showInChatSearch,
-            enter = EnterTransition.None,
-            exit = ExitTransition.None
+            enter = expandVertically(animationSpec = tween(180, easing = FastOutSlowInEasing)) + fadeIn(tween(140)),
+            exit = shrinkVertically(animationSpec = tween(150, easing = FastOutSlowInEasing)) + fadeOut(tween(110))
         ) {
             Surface(
                 shape = RoundedCornerShape(50),
@@ -795,12 +988,13 @@ fun ConversationScreen(
             } else {
                 LazyColumn(
                     state = listState,
+                    reverseLayout = true,
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom),
                     modifier = Modifier.fillMaxSize()
                 ) {
                     items(
-                        items = timelineItems,
+                        items = reversedTimelineItems,
                         key = { item ->
                             when (item) {
                                 is ChatTimelineItem.DateHeader -> "date_${item.label}"
@@ -840,9 +1034,13 @@ fun ConversationScreen(
                             is ChatTimelineItem.MessageRow -> {
                                 val msgId = item.message.id
                                 val isRowSelected = isSelectionMode && msgId in selectedMessageIds
+                                val isMsgPinned = msgId in pinnedMessages
+                                val isJumpHighlighted = highlightedPinnedMessageId == msgId
                                 PremiumChatBubble(
                                     message = item.message,
                                     reaction = messageReactions[msgId],
+                                    isPinned = isMsgPinned,
+                                    isJumpHighlighted = isJumpHighlighted,
                                     isSelectionMode = isSelectionMode,
                                     isSelected = isRowSelected,
                                     chatSizeScale = chatSizeScale,
@@ -859,7 +1057,7 @@ fun ConversationScreen(
                                             onOpenSecretReader(item.message)
                                         }
                                     },
-                                    onTapNormal = {
+                                    onTapNormal = { yFrac ->
                                         if (isSelectionMode) {
                                             selectedMessageIds = if (isRowSelected) {
                                                 selectedMessageIds - msgId
@@ -867,10 +1065,11 @@ fun ConversationScreen(
                                                 selectedMessageIds + msgId
                                             }
                                         } else {
+                                            activePopAnchorYFraction = yFrac
                                             activePopMessage = item.message
                                         }
                                     },
-                                    onLongPress = {
+                                    onLongPress = { yFrac ->
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         if (isSelectionMode) {
                                             selectedMessageIds = if (isRowSelected) {
@@ -879,6 +1078,7 @@ fun ConversationScreen(
                                                 selectedMessageIds + msgId
                                             }
                                         } else {
+                                            activePopAnchorYFraction = yFrac
                                             activePopMessage = item.message
                                         }
                                     },
@@ -903,8 +1103,8 @@ fun ConversationScreen(
         // 3. Optional Secret Burn Armed Strip
         AnimatedVisibility(
             visible = isSecretBurnArmed,
-            enter = EnterTransition.None,
-            exit = ExitTransition.None
+            enter = expandVertically(animationSpec = tween(170, easing = FastOutSlowInEasing)) + fadeIn(tween(130)),
+            exit = shrinkVertically(animationSpec = tween(140, easing = FastOutSlowInEasing)) + fadeOut(tween(100))
         ) {
             Surface(
                 color = MaterialTheme.colorScheme.tertiaryContainer,
@@ -934,8 +1134,8 @@ fun ConversationScreen(
         // 4. Optional Live Voice Waveform Bar
         AnimatedVisibility(
             visible = isListeningVoice,
-            enter = EnterTransition.None,
-            exit = ExitTransition.None
+            enter = expandVertically(animationSpec = tween(170, easing = FastOutSlowInEasing)) + fadeIn(tween(130)),
+            exit = shrinkVertically(animationSpec = tween(140, easing = FastOutSlowInEasing)) + fadeOut(tween(100))
         ) {
             Surface(
                 color = MaterialTheme.colorScheme.primaryContainer,
@@ -963,8 +1163,8 @@ fun ConversationScreen(
         // 5. Optional Quick Templates Strip
         AnimatedVisibility(
             visible = showTemplatesTray && templates.isNotEmpty(),
-            enter = EnterTransition.None,
-            exit = ExitTransition.None
+            enter = expandVertically(animationSpec = tween(180, easing = FastOutSlowInEasing)) + fadeIn(tween(140)),
+            exit = shrinkVertically(animationSpec = tween(150, easing = FastOutSlowInEasing)) + fadeOut(tween(110))
         ) {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
@@ -1064,33 +1264,16 @@ fun ConversationScreen(
                             .weight(1f)
                             .testTag("selection_action_forward")
                     )
-                    if (selectedMessages.size == 1) {
-                        SelectionBottomActionButton(
-                            icon = Icons.Filled.Info,
-                            label = s.convActionInfo,
-                            accentColor = MaterialTheme.colorScheme.primary,
-                            enabled = true,
-                            onClick = {
-                                activePopMessage = selectedMessages.first()
-                                isSelectionMode = false
-                                selectedMessageIds = emptySet()
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("selection_action_info")
-                        )
-                    } else {
-                        SelectionBottomActionButton(
-                            icon = Icons.Filled.DeleteOutline,
-                            label = s.btnDelete,
-                            accentColor = MaterialTheme.colorScheme.error,
-                            enabled = selectedMessages.isNotEmpty(),
-                            onClick = { showDeleteSelectedConfirm = true },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("selection_action_delete")
-                        )
-                    }
+                    SelectionBottomActionButton(
+                        icon = Icons.Filled.DeleteOutline,
+                        label = s.btnDelete,
+                        accentColor = MaterialTheme.colorScheme.error,
+                        enabled = selectedMessages.isNotEmpty(),
+                        onClick = { showDeleteSelectedConfirm = true },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("selection_action_delete")
+                    )
                 }
             }
         } else {
@@ -1343,8 +1526,8 @@ fun ConversationScreen(
                     val attached = pendingAttachment
                     AnimatedVisibility(
                         visible = attached != null,
-                        enter = EnterTransition.None,
-                        exit = ExitTransition.None
+                        enter = expandVertically(animationSpec = tween(170, easing = FastOutSlowInEasing)) + fadeIn(tween(130)),
+                        exit = shrinkVertically(animationSpec = tween(140, easing = FastOutSlowInEasing)) + fadeOut(tween(100))
                     ) {
                         if (attached != null) {
                             Surface(
@@ -1407,90 +1590,90 @@ fun ConversationScreen(
                         }
                     }
 
-                    // Compact Android 17 Google Messages Composer Row
-                    var isComposerExpanded by remember { mutableStateOf(false) }
+                    // Native Android System SMS Composer Bar
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.Bottom,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                .clickable { showAttachmentSheet = true }
-                                .testTag("conversation_attach_button"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Add,
-                                contentDescription = s.attachSheetTitle,
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(20.dp)
-                            )
+                        Box {
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (showAttachmentSheet) MaterialTheme.colorScheme.primaryContainer
+                                        else MaterialTheme.colorScheme.surfaceContainerHigh
+                                    )
+                                    .clickable { showAttachmentSheet = !showAttachmentSheet }
+                                    .testTag("conversation_attach_button"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (showAttachmentSheet) Icons.Filled.Close else Icons.Filled.Add,
+                                    contentDescription = s.attachSheetTitle,
+                                    tint = if (showAttachmentSheet) MaterialTheme.colorScheme.onPrimaryContainer
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+
+                            if (showAttachmentSheet) {
+                                ConversationAttachmentPopView(
+                                    onPickPhoto = {
+                                        photoPickerLauncher.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                        )
+                                    },
+                                    onPickDocument = {
+                                        documentPickerLauncher.launch(arrayOf("*/*"))
+                                    },
+                                    onPickContactNumber = {
+                                        showContactNumberPicker = true
+                                    },
+                                    onOpenTemplates = {
+                                        showTemplatesTray = true
+                                    },
+                                    onToggleSecret = {
+                                        isSecretBurnArmed = !isSecretBurnArmed
+                                    },
+                                    onScheduleSms = {
+                                        onScheduleDraft(draftText)
+                                    },
+                                    onDismiss = { showAttachmentSheet = false }
+                                )
+                            }
                         }
 
                         Surface(
-                            shape = RoundedCornerShape(26.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            shape = RoundedCornerShape(24.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             tonalElevation = 0.dp,
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 42.dp)
+                                .heightIn(min = 48.dp)
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 10.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    .padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                                verticalAlignment = Alignment.Bottom,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = MaterialTheme.colorScheme.secondaryContainer,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .clickable {
-                                            if (detectedSims.size > 1) {
-                                                val currentIdx = detectedSims.indexOfFirst { it.subscriptionId == activeSim?.subscriptionId }
-                                                val nextSim = detectedSims[(currentIdx + 1) % detectedSims.size]
-                                                onSelectSim(nextSim.subscriptionId)
-                                            }
-                                        }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.SimCard,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                            modifier = Modifier.size(11.dp)
-                                        )
-                                        Text(
-                                            text = activeSim?.let { "SIM ${it.slotIndex + 1}" } ?: "SMS",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                            fontSize = 9.sp
-                                        )
-                                    }
-                                }
-
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .padding(vertical = 2.dp),
+                                        .align(Alignment.CenterVertically)
+                                        .padding(vertical = 8.dp),
                                     contentAlignment = Alignment.CenterStart
                                 ) {
                                     if (draftText.isEmpty()) {
                                         Text(
                                             text = s.convInputPlaceholder,
-                                            style = MaterialTheme.typography.bodySmall,
+                                            style = MaterialTheme.typography.bodyLarge.copy(
+                                                fontSize = 16.sp,
+                                                lineHeight = 22.sp
+                                            ),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -1499,10 +1682,12 @@ fun ConversationScreen(
                                     BasicTextField(
                                         value = draftText,
                                         onValueChange = { draftText = it },
-                                        maxLines = if (isComposerExpanded) Int.MAX_VALUE else 6,
-                                        textStyle = MaterialTheme.typography.bodySmall.copy(
+                                        minLines = 1,
+                                        maxLines = 6,
+                                        textStyle = MaterialTheme.typography.bodyLarge.copy(
                                             color = MaterialTheme.colorScheme.onSurface,
-                                            fontSize = 14.sp
+                                            fontSize = 16.sp,
+                                            lineHeight = 22.sp
                                         ),
                                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                                         modifier = Modifier
@@ -1511,46 +1696,72 @@ fun ConversationScreen(
                                     )
                                 }
 
-                                Box(
-                                    modifier = Modifier
-                                        .size(28.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (isListeningVoice) MaterialTheme.colorScheme.errorContainer
-                                            else Color.Transparent
-                                        )
-                                        .clickable {
-                                            if (!hasMicPermission) {
-                                                onRequestMicPermission()
-                                                return@clickable
-                                            }
-                                            if (isListeningVoice) {
-                                                voiceHelper.stopListening()
-                                            } else {
-                                                voiceHelper.startListening(settings.language)
-                                            }
-                                        },
-                                    contentAlignment = Alignment.Center
+                                Row(
+                                    modifier = Modifier.height(40.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
-                                    Icon(
-                                        imageVector = if (isListeningVoice) Icons.Filled.Stop else Icons.Filled.Mic,
-                                        contentDescription = s.voiceDictateBtn,
-                                        tint = if (isListeningVoice) MaterialTheme.colorScheme.onErrorContainer
-                                        else MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(17.dp)
-                                    )
-                                }
+                                    Surface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .clickable {
+                                                if (detectedSims.size > 1) {
+                                                    val currentIdx = detectedSims.indexOfFirst { it.subscriptionId == activeSim?.subscriptionId }
+                                                    val nextSim = detectedSims[(currentIdx + 1) % detectedSims.size]
+                                                    onSelectSim(nextSim.subscriptionId)
+                                                }
+                                            }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.SimCard,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(11.dp)
+                                            )
+                                            Text(
+                                                text = activeSim?.let { "${it.slotIndex + 1}" } ?: "SMS",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                fontSize = 10.5.sp
+                                            )
+                                        }
+                                    }
 
-                                if (draftText.length > 120 || draftText.contains('\n')) {
-                                    IconButton(
-                                        onClick = { isComposerExpanded = !isComposerExpanded },
-                                        modifier = Modifier.size(24.dp)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (isListeningVoice) MaterialTheme.colorScheme.errorContainer
+                                                else Color.Transparent
+                                            )
+                                            .clickable {
+                                                if (!hasMicPermission) {
+                                                    onRequestMicPermission()
+                                                    return@clickable
+                                                }
+                                                if (isListeningVoice) {
+                                                    voiceHelper.stopListening()
+                                                } else {
+                                                    voiceHelper.startListening(settings.language)
+                                                }
+                                            },
+                                        contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
-                                            imageVector = if (isComposerExpanded) Icons.Filled.UnfoldLess else Icons.Filled.UnfoldMore,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(16.dp)
+                                            imageVector = if (isListeningVoice) Icons.Filled.Stop else Icons.Filled.Mic,
+                                            contentDescription = s.voiceDictateBtn,
+                                            tint = if (isListeningVoice) MaterialTheme.colorScheme.onErrorContainer
+                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(20.dp)
                                         )
                                     }
                                 }
@@ -1560,7 +1771,7 @@ fun ConversationScreen(
                         val canSend = draftText.isNotBlank() || pendingAttachment != null
                         Box(
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
                                 .background(
                                     if (canSend) {
@@ -1610,7 +1821,7 @@ fun ConversationScreen(
                                 } else {
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 },
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
@@ -1725,6 +1936,13 @@ fun ConversationScreen(
                 activePopMessage = null
                 onScheduleDraft(bodyToSchedule)
             },
+            isPinned = popMsg.id in pinnedMessages,
+            anchorYFraction = activePopAnchorYFraction,
+            onTogglePinMessage = {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onTogglePinMessage(popMsg.id)
+                activePopMessage = null
+            },
             onCopySpecificText = { specificText ->
                 copyMessageBody(specificText)
                 activePopMessage = null
@@ -1804,33 +2022,6 @@ fun ConversationScreen(
                 forwardingMessageBody = null
             },
             onDismiss = { forwardingMessageBody = null }
-        )
-    }
-
-    // Left `+` Choose What To Send Sheet (Photo • Document • Contact Number • Template • Secret • Schedule)
-    if (showAttachmentSheet) {
-        ConversationAttachmentSheet(
-            onPickPhoto = {
-                photoPickerLauncher.launch(
-                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                )
-            },
-            onPickDocument = {
-                documentPickerLauncher.launch(arrayOf("*/*"))
-            },
-            onPickContactNumber = {
-                showContactNumberPicker = true
-            },
-            onOpenTemplates = {
-                showTemplatesTray = true
-            },
-            onToggleSecret = {
-                isSecretBurnArmed = !isSecretBurnArmed
-            },
-            onScheduleSms = {
-                onScheduleDraft(draftText)
-            },
-            onDismiss = { showAttachmentSheet = false }
         )
     }
 
@@ -1947,20 +2138,24 @@ private fun SelectionBottomActionButton(
 private fun PremiumChatBubble(
     message: DecryptedSmsMessage,
     reaction: MessageReactionEntry? = null,
+    isPinned: Boolean = false,
+    isJumpHighlighted: Boolean = false,
     isSelectionMode: Boolean,
     isSelected: Boolean,
     chatSizeScale: Float = 1.0f,
     latestIncomingReplyTimestamp: Long = 0L,
     highlightQuery: String = "",
     onTapSecret: () -> Unit,
-    onTapNormal: () -> Unit,
-    onLongPress: () -> Unit,
+    onTapNormal: (Float) -> Unit,
+    onLongPress: (Float) -> Unit,
     onCallPhoneNumber: (String) -> Unit = {},
     onCopyPhoneNumber: (String) -> Unit = {},
     onOpenPhoneNumberOptions: (String) -> Unit = {}
 ) {
     val s = LocalAppStrings.current
     val isSw = s.btnCancel == "Ghairi"
+    val view = LocalView.current
+    var bubbleYFraction by remember { mutableFloatStateOf(0.5f) }
     val isOutgoing = message.direction == MessageDirection.OUTGOING
     val timeText = remember(message.timestamp) {
         (chatBubbleTimeFormatter.get() ?: SimpleDateFormat("HH:mm", Locale.getDefault()))
@@ -1982,21 +2177,30 @@ private fun PremiumChatBubble(
     val scaledBodyLineHeight = (20.2f * chatSizeScale).sp
     val scaledMetaFontSize = (10.5f * chatSizeScale).coerceIn(9.2f, 13.5f).sp
 
-    val bubbleShape = if (isOutgoing) {
-        RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 22.dp, bottomEnd = 6.dp)
-    } else {
-        RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 6.dp, bottomEnd = 22.dp)
-    }
+    val bubbleShape = if (isOutgoing) OutgoingBubbleShape else IncomingBubbleShape
+    val rowBgHighlight by animateColorAsState(
+        targetValue = when {
+            isSelected -> MaterialTheme.colorScheme.primaryContainer
+            isJumpHighlighted -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+            else -> Color.Transparent
+        },
+        animationSpec = tween(220),
+        label = "bubble_row_highlight"
+    )
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .onGloballyPositioned { coords ->
+                val h = view.height
+                if (h > 0) {
+                    bubbleYFraction = ((coords.positionInWindow().y + coords.size.height * 0.5f) / h.toFloat())
+                        .coerceIn(0.15f, 0.85f)
+                }
+            }
             .clip(RoundedCornerShape(16.dp))
-            .background(
-                if (isSelected) MaterialTheme.colorScheme.primaryContainer
-                else Color.Transparent
-            )
-            .padding(horizontal = if (isSelectionMode) 4.dp else 0.dp, vertical = if (isSelected) 3.dp else 0.dp),
+            .background(rowBgHighlight)
+            .padding(horizontal = if (isSelectionMode || isJumpHighlighted) 4.dp else 0.dp, vertical = if (isSelected || isJumpHighlighted) 3.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = if (isOutgoing) Arrangement.End else Arrangement.Start
     ) {
@@ -2020,7 +2224,7 @@ private fun PremiumChatBubble(
                         .clip(bubbleShape)
                         .combinedClickable(
                             onClick = onTapSecret,
-                            onLongClick = onLongPress
+                            onLongClick = { onLongPress(bubbleYFraction) }
                         )
                         .testTag("chat_secret_bubble_${message.id}")
                 ) {
@@ -2071,7 +2275,7 @@ private fun PremiumChatBubble(
                     BubbleReactionBadge(
                         emoji = reaction.emoji,
                         messageId = message.id,
-                        onClick = if (isSelectionMode) onTapSecret else onLongPress,
+                        onClick = if (isSelectionMode) onTapSecret else { { onLongPress(bubbleYFraction) } },
                         modifier = Modifier
                             .align(if (isOutgoing) Alignment.BottomStart else Alignment.BottomEnd)
                             .padding(horizontal = 8.dp)
@@ -2112,8 +2316,8 @@ private fun PremiumChatBubble(
                         .clip(bubbleShape)
                         .background(outBubbleBg)
                         .combinedClickable(
-                            onClick = onTapNormal,
-                            onLongClick = onLongPress
+                            onClick = { onTapNormal(bubbleYFraction) },
+                            onLongClick = { onLongPress(bubbleYFraction) }
                         )
                         .padding(horizontal = scaledHorizontalPad, vertical = scaledVerticalPad)
                         .testTag("chat_bubble_${message.id}")
@@ -2173,6 +2377,16 @@ private fun PremiumChatBubble(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
+                            if (isPinned) {
+                                Icon(
+                                    imageVector = Icons.Filled.PushPin,
+                                    contentDescription = if (isSw) "SMS Imebandikwa" else "Pinned SMS",
+                                    tint = outBubbleFg,
+                                    modifier = Modifier
+                                        .size(12.dp)
+                                        .rotate(45f)
+                                )
+                            }
                             if (message.partCount > 1) {
                                 Text(
                                     text = "${message.partCount}p •",
@@ -2206,7 +2420,7 @@ private fun PremiumChatBubble(
                     BubbleReactionBadge(
                         emoji = reaction.emoji,
                         messageId = message.id,
-                        onClick = onTapNormal,
+                        onClick = { onTapNormal(bubbleYFraction) },
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .padding(start = 8.dp)
@@ -2226,8 +2440,8 @@ private fun PremiumChatBubble(
                         .padding(bottom = if (reaction != null) 14.dp else 0.dp)
                         .clip(bubbleShape)
                         .combinedClickable(
-                            onClick = onTapNormal,
-                            onLongClick = onLongPress
+                            onClick = { onTapNormal(bubbleYFraction) },
+                            onLongClick = { onLongPress(bubbleYFraction) }
                         )
                         .testTag("chat_bubble_${message.id}")
                 ) {
@@ -2333,19 +2547,34 @@ private fun PremiumChatBubble(
                                 onOpenOptions = onOpenPhoneNumberOptions
                             )
                         }
-                        Text(
-                            text = timeText,
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = scaledMetaFontSize),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.align(Alignment.End)
-                        )
+                        Row(
+                            modifier = Modifier.align(Alignment.End),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (isPinned) {
+                                Icon(
+                                    imageVector = Icons.Filled.PushPin,
+                                    contentDescription = if (isSw) "SMS Imebandikwa" else "Pinned SMS",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .size(12.dp)
+                                        .rotate(45f)
+                                )
+                            }
+                            Text(
+                                text = timeText,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = scaledMetaFontSize),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
                 if (reaction != null) {
                     BubbleReactionBadge(
                         emoji = reaction.emoji,
                         messageId = message.id,
-                        onClick = onTapNormal,
+                        onClick = { onTapNormal(bubbleYFraction) },
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(end = 8.dp)

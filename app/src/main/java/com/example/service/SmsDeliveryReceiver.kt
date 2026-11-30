@@ -80,13 +80,6 @@ class SmsDeliveryReceiver : BroadcastReceiver() {
                                         appCtx, crypto, messageId, MessageStatus.SENT, note
                                     )
                                     LiveSmsEventBus.emitStatusUpdate(messageId, MessageStatus.SENT, note)
-                                    MengiTexNotificationManager.updatePopReplyNotificationStatus(
-                                        context = appCtx,
-                                        messageId = messageId,
-                                        status = MessageStatus.SENT,
-                                        statusNote = note,
-                                        settings = settings
-                                    )
                                 }
                                 // Persist to Android's Telephony.Sms.Sent ONCE with the EXACT Room timestamp
                                 if (existingMsg != null &&
@@ -189,19 +182,6 @@ class SmsDeliveryReceiver : BroadcastReceiver() {
                                     appCtx, crypto, messageId, MessageStatus.DELIVERED, note
                                 )
                                 LiveSmsEventBus.emitStatusUpdate(messageId, MessageStatus.DELIVERED, note)
-                                MengiTexNotificationManager.updatePopReplyNotificationStatus(
-                                    appCtx, messageId, MessageStatus.DELIVERED, note, settings
-                                )
-                                runCatching {
-                                    val recipientLabel = existingMsg?.contactName?.ifBlank { existingMsg.phoneNumber } ?: "SMS"
-                                    MengiTexNotificationManager.postDeliveryReportNotification(
-                                        context = appCtx,
-                                        recipientName = recipientLabel,
-                                        phoneNumber = existingMsg?.phoneNumber.orEmpty(),
-                                        statusNote = note,
-                                        settings = settings
-                                    )
-                                }
                             }
 
                             isTemporaryUnreachable || !hasPdu || code != Activity.RESULT_OK -> {
@@ -213,9 +193,6 @@ class SmsDeliveryReceiver : BroadcastReceiver() {
                                         appCtx, crypto, messageId, MessageStatus.SENT, note
                                     )
                                     LiveSmsEventBus.emitStatusUpdate(messageId, MessageStatus.SENT, note)
-                                    MengiTexNotificationManager.updatePopReplyNotificationStatus(
-                                        appCtx, messageId, MessageStatus.SENT, note, settings
-                                    )
                                 }
                             }
 
@@ -228,9 +205,6 @@ class SmsDeliveryReceiver : BroadcastReceiver() {
                                         appCtx, crypto, messageId, MessageStatus.SENT, note
                                     )
                                     LiveSmsEventBus.emitStatusUpdate(messageId, MessageStatus.SENT, note)
-                                    MengiTexNotificationManager.updatePopReplyNotificationStatus(
-                                        appCtx, messageId, MessageStatus.SENT, note, settings
-                                    )
                                 }
                             }
                         }

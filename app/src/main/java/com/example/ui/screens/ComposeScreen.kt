@@ -9,6 +9,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -811,15 +812,16 @@ fun ComposeScreen(
                         }
                     }
 
+                    // Native Android System SMS Composer Bar
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.Bottom,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         val canAct = selectedRecipients.isNotEmpty() && bodyText.isNotBlank()
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                                 .clickable(enabled = canAct) { showScheduleDialog = true }
@@ -831,68 +833,39 @@ fun ComposeScreen(
                                 contentDescription = s.btnSchedule,
                                 tint = if (canAct) MaterialTheme.colorScheme.primary
                                 else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(21.dp)
                             )
                         }
 
                         Surface(
-                            shape = RoundedCornerShape(22.dp),
+                            shape = RoundedCornerShape(24.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            tonalElevation = 0.dp,
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 38.dp)
+                                .heightIn(min = 48.dp)
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 8.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    .padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                                verticalAlignment = Alignment.Bottom,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .clickable {
-                                            if (detectedSims.size > 1) {
-                                                val currentIdx = detectedSims.indexOfFirst { it.subscriptionId == activeSim?.subscriptionId }
-                                                val nextSim = detectedSims[(currentIdx + 1) % detectedSims.size]
-                                                onSelectSim(nextSim.subscriptionId)
-                                            }
-                                        }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.SimCard,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            modifier = Modifier.size(11.dp)
-                                        )
-                                        Text(
-                                            text = activeSim?.let { "SIM ${it.slotIndex + 1}" } ?: "SMS",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            fontSize = 9.sp
-                                        )
-                                    }
-                                }
-
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .padding(vertical = 2.dp),
+                                        .align(Alignment.CenterVertically)
+                                        .padding(vertical = 8.dp),
                                     contentAlignment = Alignment.CenterStart
                                 ) {
                                     if (bodyText.isEmpty()) {
                                         Text(
                                             text = s.unlimitedPlaceholder,
-                                            style = MaterialTheme.typography.bodySmall,
+                                            style = MaterialTheme.typography.bodyLarge.copy(
+                                                fontSize = 16.sp,
+                                                lineHeight = 22.sp
+                                            ),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -901,10 +874,12 @@ fun ComposeScreen(
                                     BasicTextField(
                                         value = bodyText,
                                         onValueChange = onBodyChange,
-                                        maxLines = 5,
-                                        textStyle = MaterialTheme.typography.bodySmall.copy(
+                                        minLines = 1,
+                                        maxLines = 6,
+                                        textStyle = MaterialTheme.typography.bodyLarge.copy(
                                             color = MaterialTheme.colorScheme.onSurface,
-                                            fontSize = 13.5.sp
+                                            fontSize = 16.sp,
+                                            lineHeight = 22.sp
                                         ),
                                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                                         modifier = Modifier
@@ -913,44 +888,84 @@ fun ComposeScreen(
                                     )
                                 }
 
-                                Box(
-                                    modifier = Modifier
-                                        .size(26.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (isVoiceListening) MaterialTheme.colorScheme.errorContainer
-                                            else Color.Transparent
-                                        )
-                                        .premiumBounceClickable {
-                                            if (isVoiceListening) {
-                                                voiceHelper.stopListening()
-                                            } else if (hasMicPermission) {
-                                                voiceHelper.startListening(s.language)
-                                            } else {
-                                                onRequestMicPermission()
-                                            }
-                                        }
-                                        .testTag("compose_voice_mic_button"),
-                                    contentAlignment = Alignment.Center
+                                Row(
+                                    modifier = Modifier.height(40.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
-                                    Icon(
-                                        imageVector = if (isVoiceListening) Icons.Filled.Stop else Icons.Filled.Mic,
-                                        contentDescription = s.voiceDictateBtn,
-                                        tint = if (isVoiceListening) MaterialTheme.colorScheme.error
-                                        else MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .clickable {
+                                                if (detectedSims.size > 1) {
+                                                    val currentIdx = detectedSims.indexOfFirst { it.subscriptionId == activeSim?.subscriptionId }
+                                                    val nextSim = detectedSims[(currentIdx + 1) % detectedSims.size]
+                                                    onSelectSim(nextSim.subscriptionId)
+                                                }
+                                            }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.SimCard,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(11.dp)
+                                            )
+                                            Text(
+                                                text = activeSim?.let { "${it.slotIndex + 1}" } ?: "SMS",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                fontSize = 10.5.sp
+                                            )
+                                        }
+                                    }
+
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (isVoiceListening) MaterialTheme.colorScheme.errorContainer
+                                                else Color.Transparent
+                                            )
+                                            .premiumBounceClickable {
+                                                if (isVoiceListening) {
+                                                    voiceHelper.stopListening()
+                                                } else if (hasMicPermission) {
+                                                    voiceHelper.startListening(s.language)
+                                                } else {
+                                                    onRequestMicPermission()
+                                                }
+                                            }
+                                            .testTag("compose_voice_mic_button"),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isVoiceListening) Icons.Filled.Stop else Icons.Filled.Mic,
+                                            contentDescription = s.voiceDictateBtn,
+                                            tint = if (isVoiceListening) MaterialTheme.colorScheme.error
+                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
 
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
                                 .background(
                                     if (canAct) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.surfaceContainerHighest
+                                    else MaterialTheme.colorScheme.surfaceContainerHigh
                                 )
                                 .clickable(enabled = canAct) { onSendNow(false) }
                                 .testTag("compose_send_now_button"),
@@ -961,7 +976,7 @@ fun ComposeScreen(
                                 contentDescription = s.btnSendCount(selectedRecipients.size),
                                 tint = if (canAct) MaterialTheme.colorScheme.onPrimary
                                 else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(17.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
@@ -1053,15 +1068,27 @@ private fun ComposeContactQuickPopDialog(
         android17AvatarColors(contact.phoneNumber, isDark)
     }
 
+    val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val popBg = if (isLightSurface) {
+        MaterialTheme.colorScheme.surface
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val popBorder = BorderStroke(
+        0.75.dp,
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isLightSurface) 0.9f else 0.7f)
+    )
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(22.dp),
+            color = popBg,
+            border = popBorder,
             tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
+            shadowElevation = 10.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
@@ -1080,10 +1107,10 @@ private fun ComposeContactQuickPopDialog(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = if (isSw) "Contact Pop View" else "Contact Pop View",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.primary
+                        text = if (isSw) "Taarifa za Mtu" else "Contact Info",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
                         Icon(Icons.Filled.Close, contentDescription = s.btnClose, modifier = Modifier.size(18.dp))
