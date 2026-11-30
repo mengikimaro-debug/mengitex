@@ -72,16 +72,12 @@ import com.example.service.ContactsLoader
 import com.example.ui.components.MengiStandardEasing
 import com.example.ui.components.NextGenGradientFab
 import com.example.ui.components.NextGenIconOrb
-import com.example.ui.components.atelierHardShadow
-import com.example.ui.components.auraGlassBevelBrush
 import com.example.ui.components.mengiPopScaleEnter
 import com.example.ui.components.mengiPopScaleExit
 import com.example.ui.i18n.LocalAppStrings
-import com.example.ui.theme.AtelierAcidLime
-import com.example.ui.theme.AtelierInk
-import com.example.ui.theme.AtelierPaperCard
-import com.example.ui.theme.AtelierPaperSand
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.OutfitFontFamily
+import com.example.ui.theme.PlusJakartaSansFontFamily
 import com.example.ui.theme.android17AvatarColors
 
 /**
@@ -190,9 +186,9 @@ fun ContactsScreen(
                         modifier = Modifier
                             .weight(1f)
                             .clip(searchShape)
-                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
                             .border(
-                                width = if (isSearching) 1.3.dp else 0.85.dp,
+                                width = if (isSearching) 1.3.dp else 0.9.dp,
                                 color = if (isSearching) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
                                 shape = searchShape
                             )
@@ -214,7 +210,9 @@ fun ContactsScreen(
                                 if (search.isEmpty()) {
                                     Text(
                                         text = s.contactsSearchHint,
-                                        style = MaterialTheme.typography.bodyMedium,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontFamily = PlusJakartaSansFontFamily
+                                        ),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -223,6 +221,7 @@ fun ContactsScreen(
                                     onValueChange = { search = it },
                                     singleLine = true,
                                     textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                        fontFamily = PlusJakartaSansFontFamily,
                                         color = MaterialTheme.colorScheme.onSurface
                                     ),
                                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
@@ -405,8 +404,10 @@ fun ContactsScreen(
                                 ) {
                                     Text(
                                         text = initials,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            fontFamily = OutfitFontFamily,
+                                            fontWeight = FontWeight.Bold
+                                        ),
                                         color = if (isSelected) MaterialTheme.colorScheme.onPrimary else avatarFg
                                     )
                                 }
@@ -431,20 +432,26 @@ fun ContactsScreen(
                             Spacer(modifier = Modifier.width(13.dp))
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
                                 Text(
                                     text = contact.name,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontFamily = OutfitFontFamily,
+                                        fontWeight = FontWeight.Bold
+                                    ),
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = contact.phoneNumber,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontFamily = JetBrainsMonoFontFamily
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                             IconButton(
@@ -455,13 +462,14 @@ fun ContactsScreen(
                                     modifier = Modifier
                                         .size(38.dp)
                                         .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.surfaceContainerLow),
+                                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                        .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.AccountCircle,
                                         contentDescription = s.contactDetailsViewProfileCd,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        tint = MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }

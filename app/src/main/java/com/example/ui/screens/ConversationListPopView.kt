@@ -49,13 +49,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.OutfitFontFamily
+import com.example.ui.theme.PlusJakartaSansFontFamily
 
 /**
  * Native Android System Options Pop View shown when long-pressing a conversation thread.
@@ -88,9 +90,9 @@ fun ConversationListPopViewDialog(
     val isSingle = activeCount == 1
     val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     val popBg = if (isLightSurface) {
-        MaterialTheme.colorScheme.surface
+        MaterialTheme.colorScheme.surfaceContainerLowest
     } else {
-        MaterialTheme.colorScheme.surfaceContainerHigh
+        MaterialTheme.colorScheme.surfaceContainerLow
     }
     val headerBg = if (isLightSurface) {
         MaterialTheme.colorScheme.surfaceContainerLow
@@ -98,8 +100,12 @@ fun ConversationListPopViewDialog(
         MaterialTheme.colorScheme.surfaceContainer
     }
     val popBorder = BorderStroke(
-        0.75.dp,
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isLightSurface) 0.9f else 0.7f)
+        0.95.dp,
+        if (isLightSurface) {
+            MaterialTheme.colorScheme.outlineVariant
+        } else {
+            MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+        }
     )
 
     Dialog(
@@ -107,14 +113,14 @@ fun ConversationListPopViewDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(22.dp),
             color = popBg,
             border = popBorder,
             tonalElevation = 0.dp,
-            shadowElevation = 10.dp,
+            shadowElevation = 0.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 304.dp)
+                .widthIn(max = 310.dp)
                 .padding(horizontal = 20.dp, vertical = 16.dp)
                 .testTag("conversation_list_pop_view")
         ) {
@@ -135,7 +141,7 @@ fun ConversationListPopViewDialog(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(38.dp)
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.primaryContainer),
                         contentAlignment = Alignment.Center
@@ -147,7 +153,7 @@ fun ConversationListPopViewDialog(
                                 activeCount.toString()
                             },
                             style = MaterialTheme.typography.labelLarge.copy(
-                                fontFamily = FontFamily.SansSerif,
+                                fontFamily = OutfitFontFamily,
                                 fontWeight = FontWeight.Bold
                             ),
                             color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -161,9 +167,9 @@ fun ConversationListPopViewDialog(
                                 if (isSw) "Mazungumzo $activeCount" else "$activeCount Selected"
                             },
                             style = MaterialTheme.typography.titleSmall.copy(
-                                fontFamily = FontFamily.SansSerif,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold
+                                fontFamily = OutfitFontFamily,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold
                             ),
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
@@ -177,10 +183,11 @@ fun ConversationListPopViewDialog(
                                 "$activeCount / $totalCount"
                             },
                             style = MaterialTheme.typography.bodySmall.copy(
-                                fontFamily = FontFamily.SansSerif,
-                                fontSize = 12.sp
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 11.5.sp
                             ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -353,21 +360,25 @@ fun ConversationMultiSelectFloatingBar(
 ) {
     val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     val barBg = if (isLightSurface) {
-        MaterialTheme.colorScheme.surface
+        MaterialTheme.colorScheme.surfaceContainerLowest
     } else {
-        MaterialTheme.colorScheme.surfaceContainerHigh
+        MaterialTheme.colorScheme.surfaceContainerLow
     }
     val barBorder = BorderStroke(
-        0.75.dp,
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isLightSurface) 0.9f else 0.7f)
+        0.95.dp,
+        if (isLightSurface) {
+            MaterialTheme.colorScheme.outlineVariant
+        } else {
+            MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+        }
     )
 
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(22.dp),
         color = barBg,
         border = barBorder,
         tonalElevation = 0.dp,
-        shadowElevation = 6.dp,
+        shadowElevation = 0.dp,
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 14.dp, vertical = 10.dp)
@@ -401,8 +412,8 @@ fun ConversationMultiSelectFloatingBar(
                     text = if (isSw) "$selectedCount / $totalCount Zimechaguliwa"
                     else "$selectedCount / $totalCount Selected",
                     style = MaterialTheme.typography.titleSmall.copy(
-                        fontFamily = FontFamily.SansSerif,
-                        fontWeight = FontWeight.SemiBold
+                        fontFamily = OutfitFontFamily,
+                        fontWeight = FontWeight.Bold
                     ),
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f)
@@ -433,8 +444,8 @@ fun ConversationMultiSelectFloatingBar(
                                 if (isSw) "Chagua Zote" else "Mark All"
                             },
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = FontFamily.SansSerif,
-                                fontWeight = FontWeight.SemiBold
+                                fontFamily = OutfitFontFamily,
+                                fontWeight = FontWeight.Bold
                             ),
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -518,10 +529,10 @@ private fun SystemListOptionRow(
         Text(
             text = title,
             style = MaterialTheme.typography.bodyLarge.copy(
-                fontFamily = FontFamily.SansSerif,
+                fontFamily = PlusJakartaSansFontFamily,
                 fontSize = 15.sp,
                 lineHeight = 20.sp,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight.SemiBold,
                 letterSpacing = 0.1.sp
             ),
             color = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
@@ -544,7 +555,7 @@ private fun PopQuickPillButton(
     val bg = when {
         highlighted && accentColor == MaterialTheme.colorScheme.error -> MaterialTheme.colorScheme.errorContainer
         highlighted -> MaterialTheme.colorScheme.primaryContainer
-        else -> MaterialTheme.colorScheme.surfaceContainerLow
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh
     }
     val fg = when {
         highlighted && accentColor == MaterialTheme.colorScheme.error -> MaterialTheme.colorScheme.onErrorContainer
@@ -575,8 +586,8 @@ private fun PopQuickPillButton(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontFamily = FontFamily.SansSerif,
-                    fontWeight = FontWeight.SemiBold
+                    fontFamily = OutfitFontFamily,
+                    fontWeight = FontWeight.Bold
                 ),
                 color = fg,
                 maxLines = 1,

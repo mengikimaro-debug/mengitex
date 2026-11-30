@@ -143,6 +143,8 @@ import com.example.ui.theme.AtelierPaperSand
 import com.example.ui.theme.AtelierVermilionTint
 import com.example.ui.theme.AuraAquaDeep
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.OutfitFontFamily
+import com.example.ui.theme.PlusJakartaSansFontFamily
 import com.example.ui.theme.android17AvatarColors
 import com.example.ui.theme.conversationRowBorderColor
 import com.example.ui.theme.conversationRowContainerColor
@@ -1520,6 +1522,7 @@ private fun PremiumConversationRow(
             hasUnread = true,
             isDark = isDark
         )
+        isDark -> MaterialTheme.colorScheme.surfaceContainerLow
         else -> MaterialTheme.colorScheme.surfaceContainerLowest
     }
     val rowBg by animateColorAsState(
@@ -1530,7 +1533,8 @@ private fun PremiumConversationRow(
     val rowBorderColor = when {
         isSelected -> MaterialTheme.colorScheme.primary
         thread.isBlockedAdThread -> MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
-        hasUnread -> MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+        hasUnread -> MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)
+        isDark -> MaterialTheme.colorScheme.outline.copy(alpha = 0.36f)
         else -> MaterialTheme.colorScheme.outlineVariant
     }
 
@@ -1540,7 +1544,7 @@ private fun PremiumConversationRow(
             .clip(cardShape)
             .background(rowBg)
             .border(
-                width = if (isSelected) 1.3.dp else 0.85.dp,
+                width = if (isSelected) 1.3.dp else 0.95.dp,
                 color = rowBorderColor,
                 shape = cardShape
             )
@@ -1609,8 +1613,11 @@ private fun PremiumConversationRow(
                         } else {
                             Text(
                                 text = extractInitials(thread.displayName),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontFamily = OutfitFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 16.sp
+                                ),
                                 color = avatarFg
                             )
                         }
@@ -1656,8 +1663,12 @@ private fun PremiumConversationRow(
                                 highlightColor = highlightColor,
                                 highlightBg = highlightBg
                             ),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = if (hasUnread) FontWeight.Bold else FontWeight.SemiBold,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontFamily = OutfitFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.5.sp,
+                                lineHeight = 22.sp
+                            ),
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -1679,12 +1690,14 @@ private fun PremiumConversationRow(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(50))
                                     .background(MaterialTheme.colorScheme.errorContainer)
-                                    .padding(horizontal = 7.dp, vertical = 1.dp)
+                                    .padding(horizontal = 7.dp, vertical = 1.5.dp)
                             ) {
                                 Text(
                                     text = "Ads",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = OutfitFontFamily,
+                                        fontWeight = FontWeight.Bold
+                                    ),
                                     color = MaterialTheme.colorScheme.error
                                 )
                             }
@@ -1701,8 +1714,10 @@ private fun PremiumConversationRow(
                         ) {
                             Text(
                                 text = s.adBlockerAllowSenderBtn,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = OutfitFontFamily,
+                                    fontWeight = FontWeight.Bold
+                                ),
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
@@ -1710,9 +1725,16 @@ private fun PremiumConversationRow(
                     } else {
                         Text(
                             text = formattedTime,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (hasUnread) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (hasUnread) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 11.5.sp
+                            ),
+                            color = if (hasUnread) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.76f)
+                            }
                         )
                     }
                 }
@@ -1725,10 +1747,10 @@ private fun PremiumConversationRow(
                     if (previewMsg.direction == MessageDirection.OUTGOING) {
                         val (tickIcon, tickColor) = when (previewMsg.status) {
                             MessageStatus.DELIVERED -> Icons.Filled.DoneAll to MaterialTheme.colorScheme.primary
-                            MessageStatus.SENT -> Icons.Filled.Done to MaterialTheme.colorScheme.onSurfaceVariant
+                            MessageStatus.SENT -> Icons.Filled.Done to MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
                             MessageStatus.SENDING -> Icons.Filled.Schedule to MaterialTheme.colorScheme.tertiary
                             MessageStatus.FAILED -> Icons.Filled.ErrorOutline to MaterialTheme.colorScheme.error
-                            else -> Icons.Filled.Done to MaterialTheme.colorScheme.onSurfaceVariant
+                            else -> Icons.Filled.Done to MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
                         }
                         Icon(
                             imageVector = tickIcon,
@@ -1752,9 +1774,12 @@ private fun PremiumConversationRow(
                             )
                             Text(
                                 text = s.secretCardMask,
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontFamily = PlusJakartaSansFontFamily,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.5.sp
+                                ),
                                 color = MaterialTheme.colorScheme.tertiary,
-                                fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -1768,12 +1793,16 @@ private fun PremiumConversationRow(
                                 highlightColor = highlightColor,
                                 highlightBg = highlightBg
                             ),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = if (hasUnread) FontWeight.Medium else FontWeight.Normal,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontFamily = PlusJakartaSansFontFamily,
+                                fontWeight = if (hasUnread) FontWeight.SemiBold else FontWeight.Medium,
+                                fontSize = 14.2.sp,
+                                lineHeight = 20.sp
+                            ),
                             color = if (hasUnread) {
                                 MaterialTheme.colorScheme.onSurface
                             } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.80f)
                             },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -1791,8 +1820,11 @@ private fun PremiumConversationRow(
                         ) {
                             Text(
                                 text = if (thread.unreadCount > 99) "99+" else thread.unreadCount.toString(),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = OutfitFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.5.sp
+                                ),
                                 color = MaterialTheme.colorScheme.onPrimary
                             )
                         }
@@ -1800,7 +1832,7 @@ private fun PremiumConversationRow(
                         Icon(
                             imageVector = Icons.Filled.NotificationsOff,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
                             modifier = Modifier.size(15.dp)
                         )
                     }

@@ -17,13 +17,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -35,12 +39,14 @@ import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CheckCircleOutline
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.ScheduleSend
 import androidx.compose.material.icons.filled.SelectAll
@@ -60,13 +66,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -79,6 +85,12 @@ import com.example.data.MessageReactionEntry
 import com.example.service.ContactsLoader
 import com.example.service.MengiTexNotificationManager
 import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.OutfitFontFamily
+import com.example.ui.theme.PlusJakartaSansFontFamily
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private val QUICK_REACTION_EMOJIS = listOf("👍", "❤️", "😂", "😮", "😢", "🙏")
 private val EXTRA_REACTION_EMOJIS = listOf(
@@ -88,8 +100,9 @@ private val EXTRA_REACTION_EMOJIS = listOf(
 )
 
 /**
- * Clean Native Android / One UI Floating Context Pop View when holding/tapping a message.
- * Displays a compact emoji reaction pill above a crisp, borderless action menu (no Details clutter).
+ * Matte Android Vision Floating Context Pop View opened when touching or holding an SMS.
+ * Combines a crisp emoji reaction bar, quoted preview card with sender & time,
+ * 4-tile quick action bar, grouped secondary actions, and high-contrast typography.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -123,14 +136,14 @@ fun MessageReactionPopView(
     val isSecret = message.isSecretBurnAfterRead
     val isOutgoing = message.direction == MessageDirection.OUTGOING
 
-    val scaleAnim = remember { Animatable(0.92f) }
+    val scaleAnim = remember { Animatable(0.93f) }
     val alphaAnim = remember { Animatable(0f) }
     LaunchedEffect(message.id) {
-        scaleAnim.snapTo(0.92f)
+        scaleAnim.snapTo(0.93f)
         alphaAnim.snapTo(0f)
         scaleAnim.animateTo(
             targetValue = 1f,
-            animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMedium)
+            animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMedium)
         )
     }
     LaunchedEffect(message.id) {
@@ -145,30 +158,36 @@ fun MessageReactionPopView(
     val detectedOtp = remember(message.body, isSecret) {
         if (isSecret) null else MengiTexNotificationManager.extractOtpCode(message.body)
     }
+    val formattedTime = remember(message.timestamp) {
+        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(message.timestamp))
+    }
 
     val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val popShellBg = MaterialTheme.colorScheme.background
     val popCardBg = if (isLightSurface) {
-        MaterialTheme.colorScheme.surface
+        MaterialTheme.colorScheme.surfaceContainerLowest
     } else {
-        MaterialTheme.colorScheme.surfaceContainerHigh
+        MaterialTheme.colorScheme.surfaceContainerLow
     }
     val popHeaderBg = if (isLightSurface) {
         MaterialTheme.colorScheme.surfaceContainerLow
     } else {
-        MaterialTheme.colorScheme.surfaceContainer
+        MaterialTheme.colorScheme.surfaceContainerHigh
     }
     val popControlBg = if (isLightSurface) {
         MaterialTheme.colorScheme.surfaceContainerLow
     } else {
-        MaterialTheme.colorScheme.surfaceContainerHighest
+        MaterialTheme.colorScheme.surfaceContainerHigh
     }
-    val popCardBorder = BorderStroke(
-        0.75.dp,
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isLightSurface) 0.9f else 0.7f)
-    )
+    val popBorderColor = if (isLightSurface) {
+        MaterialTheme.colorScheme.outlineVariant
+    } else {
+        MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+    }
+    val popCardBorder = BorderStroke(0.95.dp, popBorderColor)
 
     val verticalBias = remember(anchorYFraction) {
-        ((anchorYFraction - 0.5f) * 2f).coerceIn(-0.72f, 0.72f)
+        ((anchorYFraction - 0.5f) * 2f).coerceIn(-0.68f, 0.68f)
     }
     val backdropInteraction = remember { MutableInteractionSource() }
     val cardInteraction = remember { MutableInteractionSource() }
@@ -180,6 +199,7 @@ fun MessageReactionPopView(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .background(Color.Black.copy(alpha = if (isLightSurface) 0.24f else 0.50f))
                 .systemBarsPadding()
                 .clickable(
                     interactionSource = backdropInteraction,
@@ -187,8 +207,8 @@ fun MessageReactionPopView(
                     onClick = onDismiss
                 )
                 .padding(
-                    start = if (isOutgoing) 48.dp else 12.dp,
-                    end = if (isOutgoing) 12.dp else 48.dp,
+                    start = if (isOutgoing) 26.dp else 14.dp,
+                    end = if (isOutgoing) 14.dp else 26.dp,
                     top = 16.dp,
                     bottom = 16.dp
                 ),
@@ -200,7 +220,7 @@ fun MessageReactionPopView(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 276.dp)
+                    .widthIn(max = 328.dp)
                     .clickable(
                         interactionSource = cardInteraction,
                         indication = null,
@@ -218,94 +238,27 @@ fun MessageReactionPopView(
                 horizontalAlignment = if (isOutgoing) Alignment.End else Alignment.Start,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-            // 1. Crisp Floating Emoji Reaction Pill
-            Surface(
-                shape = RoundedCornerShape(26.dp),
-                color = popCardBg,
-                border = popCardBorder,
-                tonalElevation = 0.dp,
-                shadowElevation = 10.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("message_reaction_emoji_bar")
-            ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                // 1. Crisp Floating Emoji Reaction Pill
+                Surface(
+                    shape = RoundedCornerShape(28.dp),
+                    color = popCardBg,
+                    border = popCardBorder,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("message_reaction_emoji_bar")
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        QUICK_REACTION_EMOJIS.forEach { emoji ->
-                            val isChosen = currentReaction?.emoji == emoji
-                            EmojiReactionChip(
-                                emoji = emoji,
-                                selected = isChosen,
-                                onClick = {
-                                    onReactEmoji(emoji)
-                                    onDismiss()
-                                },
-                                modifier = Modifier.testTag("reaction_emoji_$emoji")
-                            )
-                        }
-                        if (currentReaction != null) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(popControlBg)
-                                    .clickable {
-                                        onRemoveReaction()
-                                        onDismiss()
-                                    }
-                                    .testTag("reaction_clear_pill"),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Close,
-                                    contentDescription = if (isSw) "Ondoa" else "Remove",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (showMoreEmojis) MaterialTheme.colorScheme.primaryContainer
-                                    else popControlBg
-                                )
-                                .clickable { showMoreEmojis = !showMoreEmojis }
-                                .testTag("reaction_more_emojis_button"),
-                            contentAlignment = Alignment.Center
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = if (showMoreEmojis) Icons.Filled.ExpandLess else Icons.Filled.Add,
-                                contentDescription = if (isSw) "Emoji Zaidi" else "More Emojis",
-                                tint = if (showMoreEmojis) MaterialTheme.colorScheme.onPrimaryContainer
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-
-                    AnimatedVisibility(
-                        visible = showMoreEmojis,
-                        enter = expandVertically(tween(140)) + fadeIn(tween(140)),
-                        exit = shrinkVertically(tween(110))
-                    ) {
-                        FlowRow(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 2.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            EXTRA_REACTION_EMOJIS.forEach { emoji ->
+                            QUICK_REACTION_EMOJIS.forEach { emoji ->
                                 val isChosen = currentReaction?.emoji == emoji
                                 EmojiReactionChip(
                                     emoji = emoji,
@@ -317,167 +270,503 @@ fun MessageReactionPopView(
                                     modifier = Modifier.testTag("reaction_emoji_$emoji")
                                 )
                             }
+                            if (currentReaction != null) {
+                                Surface(
+                                    onClick = {
+                                        onRemoveReaction()
+                                        onDismiss()
+                                    },
+                                    shape = CircleShape,
+                                    color = popControlBg,
+                                    border = BorderStroke(0.75.dp, popBorderColor),
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .testTag("reaction_clear_pill")
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Close,
+                                            contentDescription = if (isSw) "Ondoa" else "Remove",
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Surface(
+                                onClick = { showMoreEmojis = !showMoreEmojis },
+                                shape = CircleShape,
+                                color = if (showMoreEmojis) MaterialTheme.colorScheme.primaryContainer else popControlBg,
+                                border = BorderStroke(0.75.dp, popBorderColor),
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .testTag("reaction_more_emojis_button")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = if (showMoreEmojis) Icons.Filled.ExpandLess else Icons.Filled.Add,
+                                        contentDescription = if (isSw) "Emoji Zaidi" else "More Emojis",
+                                        tint = if (showMoreEmojis) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        AnimatedVisibility(
+                            visible = showMoreEmojis,
+                            enter = expandVertically(tween(140)) + fadeIn(tween(140)),
+                            exit = shrinkVertically(tween(110))
+                        ) {
+                            FlowRow(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                EXTRA_REACTION_EMOJIS.forEach { emoji ->
+                                    val isChosen = currentReaction?.emoji == emoji
+                                    EmojiReactionChip(
+                                        emoji = emoji,
+                                        selected = isChosen,
+                                        onClick = {
+                                            onReactEmoji(emoji)
+                                            onDismiss()
+                                        },
+                                        modifier = Modifier.testTag("reaction_emoji_$emoji")
+                                    )
+                                }
+                            }
                         }
                     }
                 }
-            }
 
-            // 2. Clean Floating Action Menu (Crisp Pop Surface + Native Android SansSerif)
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = popCardBg,
-                border = popCardBorder,
-                tonalElevation = 0.dp,
-                shadowElevation = 10.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 460.dp)
-                    .testTag("message_hold_pop_view")
-            ) {
-                Column(
+                // 2. Crisp Matte Android Vision Options Pop View
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = popShellBg,
+                    border = popCardBorder,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(bottom = 6.dp)
+                        .heightIn(max = 500.dp)
+                        .testTag("message_hold_pop_view")
                 ) {
-                    if (!isSecret && message.body.isNotBlank()) {
-                        Box(
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(9.dp)
+                    ) {
+                        // Quoted Message Preview Card (Sender + Time + High-Contrast Text)
+                        val senderTitle = if (isOutgoing) {
+                            if (isSw) "Ujumbe Wako" else "You"
+                        } else {
+                            threadContactName.ifBlank { message.phoneNumber }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = popHeaderBg,
+                            border = BorderStroke(0.85.dp, popBorderColor),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(IntrinsicSize.Min)
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(3.dp)
+                                        .fillMaxHeight()
+                                        .clip(RoundedCornerShape(50))
+                                        .background(
+                                            if (isSecret) MaterialTheme.colorScheme.tertiary
+                                            else MaterialTheme.colorScheme.primary
+                                        )
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            if (isSecret) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.LocalFireDepartment,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.tertiary,
+                                                    modifier = Modifier.size(13.dp)
+                                                )
+                                            }
+                                            Text(
+                                                text = senderTitle,
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    fontFamily = OutfitFontFamily,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 12.5.sp
+                                                ),
+                                                color = if (isSecret) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Text(
+                                            text = formattedTime,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontFamily = JetBrainsMonoFontFamily,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 11.sp
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
+                                        )
+                                    }
+                                    Text(
+                                        text = if (isSecret) s.secretCardMask else message.body.replace('\n', ' ').trim(),
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            fontFamily = PlusJakartaSansFontFamily,
+                                            fontWeight = FontWeight.Medium,
+                                            fontSize = 13.5.sp,
+                                            lineHeight = 19.sp
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+
+                        // Smart Instant Chips (OTP Code & Detected Phone Numbers)
+                        if (detectedOtp != null) {
+                            Surface(
+                                onClick = { onCopySpecificText(detectedOtp) },
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("pop_copy_otp_button")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(30.dp)
+                                            .clip(RoundedCornerShape(9.dp))
+                                            .background(MaterialTheme.colorScheme.primary),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Key,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onPrimary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = if (isSw) "Nakili Kodi: $detectedOtp" else "Copy OTP: $detectedOtp",
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontFamily = OutfitFontFamily,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 14.sp
+                                        ),
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.weight(1f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Filled.ContentCopy,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        detectedPhones.take(2).forEach { num ->
+                            Surface(
+                                onClick = { onCallPhoneNumber(num) },
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                border = BorderStroke(0.85.dp, popBorderColor),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("pop_call_number_button")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(30.dp)
+                                            .clip(RoundedCornerShape(9.dp))
+                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Call,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = if (isSw) "Piga $num" else "Call $num",
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontFamily = JetBrainsMonoFontFamily,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.5.sp
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.weight(1f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Filled.ChevronRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.72f),
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        // Primary 4-Tile Quick Actions Bar (Reply • Copy • Forward • Share)
+                        if (!isSecret) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                PopQuickActionTile(
+                                    icon = Icons.AutoMirrored.Filled.Reply,
+                                    label = if (isSw) "Jibu" else "Reply",
+                                    accentColor = MaterialTheme.colorScheme.primary,
+                                    cardBg = popCardBg,
+                                    borderColor = popBorderColor,
+                                    testTag = "hold_action_quote_reply",
+                                    onClick = onQuoteReply,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                PopQuickActionTile(
+                                    icon = Icons.Filled.ContentCopy,
+                                    label = if (isSw) "Nakili" else "Copy",
+                                    accentColor = MaterialTheme.colorScheme.primary,
+                                    cardBg = popCardBg,
+                                    borderColor = popBorderColor,
+                                    testTag = "hold_action_copy",
+                                    onClick = onCopy,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                PopQuickActionTile(
+                                    icon = Icons.AutoMirrored.Filled.Forward,
+                                    label = if (isSw) "Tuma" else "Forward",
+                                    accentColor = MaterialTheme.colorScheme.secondary,
+                                    cardBg = popCardBg,
+                                    borderColor = popBorderColor,
+                                    testTag = "hold_action_forward",
+                                    onClick = onForward,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                PopQuickActionTile(
+                                    icon = Icons.Filled.Share,
+                                    label = if (isSw) "Shiriki" else "Share",
+                                    accentColor = MaterialTheme.colorScheme.tertiary,
+                                    cardBg = popCardBg,
+                                    borderColor = popBorderColor,
+                                    testTag = "hold_action_share",
+                                    onClick = onShare,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+
+                        // Grouped Secondary Actions Card
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = popCardBg,
+                            border = popCardBorder,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                if (!isSecret) {
+                                    PopMenuRow(
+                                        icon = Icons.Filled.SelectAll,
+                                        title = if (isSw) "Chagua sehemu ya maneno" else "Select text",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        testTag = "hold_action_select_partial_text",
+                                        onClick = onSelectPartialText
+                                    )
+                                    PopSectionDivider()
+                                }
+
+                                PopMenuRow(
+                                    icon = Icons.Filled.PushPin,
+                                    title = if (isPinned) {
+                                        if (isSw) "Ondoa bandiko" else "Unpin"
+                                    } else {
+                                        if (isSw) "Bandika juu" else "Pin"
+                                    },
+                                    tint = if (isPinned) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
+                                    iconRotation = 45f,
+                                    testTag = "hold_action_pin_sms",
+                                    onClick = onTogglePinMessage
+                                )
+
+                                if (!isSecret) {
+                                    PopSectionDivider()
+                                    PopMenuRow(
+                                        icon = Icons.Filled.Edit,
+                                        title = if (isSw) "Hariri kwenye ujumbe" else "Edit in composer",
+                                        tint = MaterialTheme.colorScheme.secondary,
+                                        testTag = "hold_action_edit_composer",
+                                        onClick = onEditInComposer
+                                    )
+                                    PopSectionDivider()
+                                    PopMenuRow(
+                                        icon = Icons.Filled.ScheduleSend,
+                                        title = if (isSw) "Panga muda wa kutuma" else "Schedule",
+                                        tint = MaterialTheme.colorScheme.tertiary,
+                                        testTag = "hold_action_schedule",
+                                        onClick = onScheduleMessage
+                                    )
+                                }
+
+                                PopSectionDivider()
+                                PopMenuRow(
+                                    icon = Icons.Filled.CheckCircleOutline,
+                                    title = if (isSw) "Chagua jumbe nyingi" else "Select multiple",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    testTag = "hold_action_select_multiple",
+                                    onClick = onSelectMultiple
+                                )
+                            }
+                        }
+
+                        // Separated Destructive Delete Pill
+                        Surface(
+                            onClick = onMoveToTrash,
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = if (isLightSurface) 0.65f else 0.45f),
+                            border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(popHeaderBg)
-                                .padding(horizontal = 16.dp, vertical = 11.dp)
+                                .heightIn(min = 48.dp)
+                                .testTag("hold_action_trash")
                         ) {
-                            Text(
-                                text = message.body.replace('\n', ' ').trim(),
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    fontFamily = FontFamily.SansSerif,
-                                    fontSize = 13.sp,
-                                    lineHeight = 18.sp,
-                                    fontWeight = FontWeight.Normal
-                                ),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.DeleteOutline,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                                Box(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = s.btnDelete,
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontFamily = OutfitFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.5.sp
+                                    ),
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
                         }
-                        HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-                        )
-                    } else {
-                        Box(modifier = Modifier.padding(top = 6.dp))
                     }
-
-                    if (detectedOtp != null) {
-                        PopMenuRow(
-                            icon = Icons.Filled.Key,
-                            title = if (isSw) "Nakili Kodi: $detectedOtp" else "Copy OTP: $detectedOtp",
-                            tint = MaterialTheme.colorScheme.primary,
-                            testTag = "pop_copy_otp_button",
-                            onClick = { onCopySpecificText(detectedOtp) }
-                        )
-                    }
-
-                    detectedPhones.take(2).forEach { num ->
-                        PopMenuRow(
-                            icon = Icons.Filled.Call,
-                            title = if (isSw) "Piga $num" else "Call $num",
-                            tint = MaterialTheme.colorScheme.primary,
-                            testTag = "pop_call_number_button",
-                            onClick = { onCallPhoneNumber(num) }
-                        )
-                    }
-
-                    if (!isSecret) {
-                        PopMenuRow(
-                            icon = Icons.AutoMirrored.Filled.Reply,
-                            title = if (isSw) "Jibu" else "Reply",
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            testTag = "hold_action_quote_reply",
-                            onClick = onQuoteReply
-                        )
-                        PopMenuRow(
-                            icon = Icons.Filled.ContentCopy,
-                            title = s.convActionCopy,
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            testTag = "hold_action_copy",
-                            onClick = onCopy
-                        )
-                        PopMenuRow(
-                            icon = Icons.Filled.SelectAll,
-                            title = if (isSw) "Chagua sehemu ya maneno" else "Select text",
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            testTag = "hold_action_select_partial_text",
-                            onClick = onSelectPartialText
-                        )
-                        PopMenuRow(
-                            icon = Icons.AutoMirrored.Filled.Forward,
-                            title = s.convActionForward,
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            testTag = "hold_action_forward",
-                            onClick = onForward
-                        )
-                        PopMenuRow(
-                            icon = Icons.Filled.Share,
-                            title = s.convActionShare,
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            testTag = "hold_action_share",
-                            onClick = onShare
-                        )
-                    }
-
-                    PopMenuRow(
-                        icon = Icons.Filled.PushPin,
-                        title = if (isPinned) {
-                            if (isSw) "Ondoa bandiko" else "Unpin"
-                        } else {
-                            if (isSw) "Bandika juu" else "Pin"
-                        },
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        testTag = "hold_action_pin_sms",
-                        onClick = onTogglePinMessage
-                    )
-
-                    if (!isSecret) {
-                        PopMenuRow(
-                            icon = Icons.Filled.Edit,
-                            title = if (isSw) "Hariri kwenye ujumbe" else "Edit in composer",
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            testTag = "hold_action_edit_composer",
-                            onClick = onEditInComposer
-                        )
-                        PopMenuRow(
-                            icon = Icons.Filled.ScheduleSend,
-                            title = if (isSw) "Panga muda wa kutuma" else "Schedule",
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            testTag = "hold_action_schedule",
-                            onClick = onScheduleMessage
-                        )
-                    }
-
-                    PopMenuRow(
-                        icon = Icons.Filled.CheckCircleOutline,
-                        title = if (isSw) "Chagua jumbe nyingi" else "Select multiple",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        testTag = "hold_action_select_multiple",
-                        onClick = onSelectMultiple
-                    )
-
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-                    )
-
-                    PopMenuRow(
-                        icon = Icons.Filled.DeleteOutline,
-                        title = s.btnDelete,
-                        tint = MaterialTheme.colorScheme.error,
-                        isDestructive = true,
-                        testTag = "hold_action_trash",
-                        onClick = onMoveToTrash
-                    )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PopSectionDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(start = 56.dp, end = 14.dp),
+        thickness = 0.75.dp,
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+    )
+}
+
+@Composable
+private fun PopQuickActionTile(
+    icon: ImageVector,
+    label: String,
+    accentColor: Color,
+    cardBg: Color,
+    borderColor: Color,
+    testTag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = cardBg,
+        border = BorderStroke(0.9.dp, borderColor),
+        modifier = modifier
+            .heightIn(min = 66.dp)
+            .testTag(testTag)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(accentColor.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = accentColor,
+                    modifier = Modifier.size(17.dp)
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontFamily = OutfitFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp
+                ),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -507,6 +796,7 @@ private fun PopMenuRow(
     icon: ImageVector,
     title: String,
     tint: Color,
+    iconRotation: Float = 0f,
     isDestructive: Boolean = false,
     testTag: String,
     onClick: () -> Unit
@@ -514,31 +804,48 @@ private fun PopMenuRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
+            .heightIn(min = 50.dp)
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .padding(horizontal = 12.dp, vertical = 9.dp)
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(20.dp)
-        )
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(tint.copy(alpha = 0.13f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier
+                    .size(18.dp)
+                    .then(if (iconRotation != 0f) Modifier.rotate(iconRotation) else Modifier)
+            )
+        }
         Text(
             text = title,
             style = MaterialTheme.typography.bodyLarge.copy(
-                fontFamily = FontFamily.SansSerif,
-                fontSize = 15.sp,
+                fontFamily = PlusJakartaSansFontFamily,
+                fontSize = 14.5.sp,
                 lineHeight = 20.sp,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight.SemiBold,
                 letterSpacing = 0.1.sp
             ),
             color = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Icon(
+            imageVector = Icons.Filled.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
+            modifier = Modifier.size(16.dp)
         )
     }
 }

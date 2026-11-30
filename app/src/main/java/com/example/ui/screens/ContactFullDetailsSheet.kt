@@ -87,6 +87,9 @@ import com.example.security.VaultCryptoManager
 import com.example.service.ContactsLoader
 import com.example.service.FullContactDetails
 import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.OutfitFontFamily
+import com.example.ui.theme.PlusJakartaSansFontFamily
 import com.example.ui.theme.android17AvatarColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -95,7 +98,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Full Contact Details & Profile Bottom Sheet accessible both from:
+ * Full Contact Details & Profile Pop View accessible both from:
  * 1. Contacts Tab (view ALL Android + MengiTex details for any contact)
  * 2. Messages Conversation List (view any sender's profile from OUTSIDE the chat text)
  */
@@ -113,7 +116,6 @@ fun ContactFullDetailsSheet(
 ) {
     val s = LocalAppStrings.current
     val context = LocalContext.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     val normPhone = remember(phoneNumber) {
         ContactsLoader.normalizePhone(phoneNumber).ifEmpty { phoneNumber.trim() }
@@ -189,40 +191,34 @@ fun ContactFullDetailsSheet(
         else -> s.contactDetailsSourceUnsaved
     }
 
-    val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
-    val popBg = if (isLightSurface) {
-        MaterialTheme.colorScheme.surface
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerHigh
-    }
-    val popBorder = BorderStroke(
-        0.75.dp,
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isLightSurface) 0.9f else 0.7f)
-    )
+    val cardBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainerLowest
+    val innerWellBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow
+    val cardBorder = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outlineVariant)
 
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(22.dp),
-            color = popBg,
-            border = popBorder,
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.background,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             tonalElevation = 0.dp,
-            shadowElevation = 10.dp,
+            shadowElevation = 0.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 20.dp)
+                .padding(horizontal = 14.dp, vertical = 20.dp)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 16.dp)
+                    .padding(horizontal = 16.dp, vertical = 16.dp)
                     .testTag("contact_full_details_sheet"),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(13.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                // Top Header Bar
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -230,481 +226,684 @@ fun ContactFullDetailsSheet(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.EnhancedEncryption,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = if (isSw) "Taarifa za Contact" else "Contact Info",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.size(28.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = s.btnClose,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-            // 1. Hero Avatar (Real Contact Photo or Solid Monogram) + Starred Badge
-            Box(contentAlignment = Alignment.BottomEnd) {
-                Box(
-                    modifier = Modifier
-                        .size(88.dp)
-                        .clip(CircleShape)
-                        .background(avatarBg),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (photoBitmap != null) {
-                        Image(
-                            bitmap = photoBitmap!!,
-                            contentDescription = effectiveName,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        Text(
-                            text = extractInitials(effectiveName),
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = avatarFg
-                        )
-                    }
-                }
-                if (details?.isStarred == true) {
-                    Box(
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.tertiaryContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Star,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                            modifier = Modifier.size(15.dp)
-                        )
-                    }
-                }
-            }
-
-            // 2. Name, Primary Phone & Source Badge
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Text(
-                    text = effectiveName,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center
-                )
-                if (effectivePhone.isNotBlank() && effectivePhone != effectiveName) {
-                    Text(
-                        text = effectivePhone,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.primaryContainer
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.VerifiedUser,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Text(
-                            text = sourceBadgeText,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    }
-                }
-            }
-
-            // 3. 4-Column Quick Action Row (Message • Call • Copy • Share)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                ContactDetailActionBtn(
-                    icon = Icons.Filled.Sms,
-                    label = s.tabMessages,
-                    accent = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("contact_details_action_chat"),
-                    onClick = {
-                        onDismiss()
-                        onOpenConversation(effectiveName, effectivePhone)
-                    }
-                )
-                if (!isAlphanumeric) {
-                    ContactDetailActionBtn(
-                        icon = Icons.Filled.Call,
-                        label = s.convProfileCall,
-                        accent = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("contact_details_action_call"),
-                        onClick = {
-                            runCatching {
-                                context.startActivity(
-                                    Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(effectivePhone)}"))
-                                )
-                            }
-                        }
-                    )
-                }
-                ContactDetailActionBtn(
-                    icon = Icons.Filled.ContentCopy,
-                    label = s.convActionCopy,
-                    accent = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("contact_details_action_copy"),
-                    onClick = {
-                        copyTextToClipboard(context, effectiveName, effectivePhone)
-                        onShowMessage(s.convProfileNumberCopied)
-                    }
-                )
-                ContactDetailActionBtn(
-                    icon = Icons.Filled.Share,
-                    label = s.contactDetailsShareContact,
-                    accent = MaterialTheme.colorScheme.tertiary,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("contact_details_action_share"),
-                    onClick = {
-                        val shareSummary = buildString {
-                            append(effectiveName)
-                            details?.phones?.forEach { append("\n${it.number}${if (it.typeLabel.isNotBlank()) " (${it.typeLabel})" else ""}") }
-                                ?: append("\n$effectivePhone")
-                            details?.emails?.forEach { append("\n${it.email}") }
-                            if (!details?.organization.isNullOrBlank()) append("\n${details?.organization}")
-                        }
-                        runCatching {
-                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_SUBJECT, effectiveName)
-                                putExtra(Intent.EXTRA_TEXT, shareSummary)
-                            }
-                            context.startActivity(Intent.createChooser(shareIntent, s.contactDetailsShareContact))
-                        }
-                    }
-                )
-            }
-
-            // 4. Complete Contact Details Card (Phones, Emails, Work, Address, Notes)
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = s.contactDetailsTitle,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-
-                    // All Phone Numbers
-                    val phoneList = details?.phones?.takeIf { it.isNotEmpty() }
-                        ?: listOf(com.example.service.ContactPhoneEntry(effectivePhone, ""))
-                    phoneList.forEachIndexed { idx, entry ->
-                        if (idx > 0) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Phone,
+                                imageVector = Icons.Filled.EnhancedEncryption,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(18.dp)
                             )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = entry.number,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = entry.typeLabel.ifBlank { s.contactDetailsPhones },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            IconButton(
-                                onClick = {
-                                    copyTextToClipboard(context, effectiveName, entry.number)
-                                    onShowMessage(s.convProfileNumberCopied)
-                                },
-                                modifier = Modifier.size(34.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.ContentCopy,
-                                    contentDescription = s.convActionCopy,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                            IconButton(
-                                onClick = {
-                                    onDismiss()
-                                    onOpenConversation(effectiveName, entry.number)
-                                },
-                                modifier = Modifier.size(34.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Sms,
-                                    contentDescription = s.contactDetailsOpenChat,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(17.dp)
-                                )
-                            }
                         }
-                    }
-
-                    // All Email Addresses
-                    details?.emails?.forEach { emailEntry ->
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    runCatching {
-                                        context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${emailEntry.email}")))
-                                    }
-                                },
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Email,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = emailEntry.email,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = emailEntry.typeLabel.ifBlank { s.contactDetailsEmails },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            IconButton(
-                                onClick = {
-                                    copyTextToClipboard(context, effectiveName, emailEntry.email)
-                                    onShowMessage(s.convProfileNumberCopied)
-                                },
-                                modifier = Modifier.size(34.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.ContentCopy,
-                                    contentDescription = s.convActionCopy,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    // Company / Job Title
-                    val orgText = listOfNotNull(
-                        details?.jobTitle?.takeIf { it.isNotBlank() },
-                        details?.organization?.takeIf { it.isNotBlank() }
-                    ).joinToString(" • ")
-                    if (orgText.isNotBlank()) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        DetailInfoRow(
-                            icon = Icons.Filled.Business,
-                            label = s.contactDetailsWork,
-                            value = orgText
-                        )
-                    }
-
-                    // Postal Address
-                    val addr = details?.address
-                    if (!addr.isNullOrBlank()) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        DetailInfoRow(
-                            icon = Icons.Filled.LocationOn,
-                            label = s.contactDetailsAddress,
-                            value = addr
-                        )
-                    }
-
-                    // Notes
-                    val noteText = details?.notes
-                    if (!noteText.isNullOrBlank()) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        DetailInfoRow(
-                            icon = Icons.Filled.Notes,
-                            label = s.contactDetailsNotes,
-                            value = noteText
-                        )
-                    }
-                }
-            }
-
-            // 5. MengiTex Conversation Stats Card (Visible even from outside the chat!)
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = s.contactDetailsActivityTitle,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    if (threadMessages.isEmpty()) {
-                        Text(
-                            text = s.contactDetailsNoMessagesYet,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            MiniStatPill(label = s.dashboardTotalAll, value = threadMessages.size.toString(), modifier = Modifier.weight(1f))
-                            MiniStatPill(label = s.dashboardKpiSent, value = sentCount.toString(), modifier = Modifier.weight(1f))
-                            MiniStatPill(label = s.dashboardKpiReceived, value = recvCount.toString(), modifier = Modifier.weight(1f))
-                            if (secretCount > 0) {
-                                MiniStatPill(label = s.filterSecret, value = secretCount.toString(), modifier = Modifier.weight(1f))
-                            }
-                        }
-                        if (latestMsg != null) {
-                            val fmt = remember { SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault()) }
+                        Column {
                             Text(
-                                text = "${s.contactDetailsLastActivity}: ${fmt.format(Date(latestMsg.timestamp))}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = if (latestMsg.isSecretBurnAfterRead) s.secretCardMask else latestMsg.body,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2,
+                                text = if (isSw) "Taarifa za Contact" else "Contact Info",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontFamily = OutfitFontFamily,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            Text(
+                                text = "AES-256 · ${contactKeystoreFingerprint.take(10)}",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = JetBrainsMonoFontFamily
+                                ),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    Surface(
+                        onClick = onDismiss,
+                        shape = CircleShape,
+                        color = cardBg,
+                        border = cardBorder,
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = s.btnClose,
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
                 }
-            }
 
-            // 6. Bottom Action Buttons: Open Conversation + Save/Rename or Open in Phone Contacts
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedButton(
-                    onClick = {
-                        val lookupUri = details?.contactLookupUri
-                        if (lookupUri != null) {
-                            runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, lookupUri))
+                // 1. Hero Identity Card (Avatar + Name + Phone Pill + Source Badge)
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = cardBg,
+                    border = cardBorder,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.BottomEnd) {
+                            Box(
+                                modifier = Modifier
+                                    .size(86.dp)
+                                    .clip(CircleShape)
+                                    .background(avatarBg),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (photoBitmap != null) {
+                                    Image(
+                                        bitmap = photoBitmap!!,
+                                        contentDescription = effectiveName,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    Text(
+                                        text = extractInitials(effectiveName),
+                                        style = MaterialTheme.typography.headlineMedium.copy(
+                                            fontFamily = OutfitFontFamily,
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = avatarFg
+                                    )
+                                }
                             }
-                        } else {
-                            showRenameDialog = true
+                            if (details?.isStarred == true) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                                    border = BorderStroke(1.5.dp, cardBg),
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Star,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
-                    },
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("contact_details_secondary_button")
+
+                        Text(
+                            text = effectiveName,
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontFamily = OutfitFontFamily,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+
+                        if (effectivePhone.isNotBlank() && effectivePhone != effectiveName) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = innerWellBg,
+                                border = BorderStroke(0.7.dp, MaterialTheme.colorScheme.outlineVariant)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Phone,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = effectivePhone,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontFamily = JetBrainsMonoFontFamily,
+                                            fontWeight = FontWeight.SemiBold
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.VerifiedUser,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = sourceBadgeText,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontFamily = OutfitFontFamily,
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 2. Quick Action Tiles (Message • Call • Copy • Share)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        imageVector = if (details?.contactLookupUri != null) Icons.Filled.OpenInNew else Icons.Filled.PersonAdd,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
+                    ContactDetailActionBtn(
+                        icon = Icons.Filled.Sms,
+                        label = s.tabMessages,
+                        accent = MaterialTheme.colorScheme.primary,
+                        cardBg = cardBg,
+                        cardBorder = cardBorder,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("contact_details_action_chat"),
+                        onClick = {
+                            onDismiss()
+                            onOpenConversation(effectiveName, effectivePhone)
+                        }
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (details?.contactLookupUri != null) s.contactDetailsOpenSystemContact else s.convProfileSaveContact,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                    if (!isAlphanumeric) {
+                        ContactDetailActionBtn(
+                            icon = Icons.Filled.Call,
+                            label = s.convProfileCall,
+                            accent = MaterialTheme.colorScheme.primary,
+                            cardBg = cardBg,
+                            cardBorder = cardBorder,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("contact_details_action_call"),
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(effectivePhone)}"))
+                                    )
+                                }
+                            }
+                        )
+                    }
+                    ContactDetailActionBtn(
+                        icon = Icons.Filled.ContentCopy,
+                        label = s.convActionCopy,
+                        accent = MaterialTheme.colorScheme.secondary,
+                        cardBg = cardBg,
+                        cardBorder = cardBorder,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("contact_details_action_copy"),
+                        onClick = {
+                            copyTextToClipboard(context, effectiveName, effectivePhone)
+                            onShowMessage(s.convProfileNumberCopied)
+                        }
+                    )
+                    ContactDetailActionBtn(
+                        icon = Icons.Filled.Share,
+                        label = s.contactDetailsShareContact,
+                        accent = MaterialTheme.colorScheme.tertiary,
+                        cardBg = cardBg,
+                        cardBorder = cardBorder,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("contact_details_action_share"),
+                        onClick = {
+                            val shareSummary = buildString {
+                                append(effectiveName)
+                                details?.phones?.forEach { append("\n${it.number}${if (it.typeLabel.isNotBlank()) " (${it.typeLabel})" else ""}") }
+                                    ?: append("\n$effectivePhone")
+                                details?.emails?.forEach { append("\n${it.email}") }
+                                if (!details?.organization.isNullOrBlank()) append("\n${details?.organization}")
+                            }
+                            runCatching {
+                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, effectiveName)
+                                    putExtra(Intent.EXTRA_TEXT, shareSummary)
+                                }
+                                context.startActivity(Intent.createChooser(shareIntent, s.contactDetailsShareContact))
+                            }
+                        }
                     )
                 }
 
-                Button(
-                    onClick = {
-                        onDismiss()
-                        onOpenConversation(effectiveName, effectivePhone)
-                    },
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("contact_details_open_chat_button")
+                // 3. Complete Contact Details Card (Phones, Emails, Work, Address, Notes)
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = cardBg,
+                    border = cardBorder,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(Icons.Filled.Sms, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = s.contactDetailsOpenChat,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(3.5.dp)
+                                    .height(16.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(MaterialTheme.colorScheme.primary)
+                            )
+                            Text(
+                                text = s.contactDetailsTitle,
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontFamily = OutfitFontFamily,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
 
-            if (details?.contactLookupUri != null) {
-                TextButton(
-                    onClick = { showRenameDialog = true },
-                    modifier = Modifier.testTag("contact_details_rename_local_button")
+                        // All Phone Numbers
+                        val phoneList = details?.phones?.takeIf { it.isNotEmpty() }
+                            ?: listOf(com.example.service.ContactPhoneEntry(effectivePhone, ""))
+                        phoneList.forEachIndexed { idx, entry ->
+                            if (idx > 0) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(MaterialTheme.colorScheme.primaryContainer),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Phone,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                }
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = entry.number,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontFamily = JetBrainsMonoFontFamily,
+                                            fontWeight = FontWeight.SemiBold
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = entry.typeLabel.ifBlank { s.contactDetailsPhones },
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = PlusJakartaSansFontFamily
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Surface(
+                                    onClick = {
+                                        copyTextToClipboard(context, effectiveName, entry.number)
+                                        onShowMessage(s.convProfileNumberCopied)
+                                    },
+                                    shape = CircleShape,
+                                    color = innerWellBg,
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Filled.ContentCopy,
+                                            contentDescription = s.convActionCopy,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    onClick = {
+                                        onDismiss()
+                                        onOpenConversation(effectiveName, entry.number)
+                                    },
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Sms,
+                                            contentDescription = s.contactDetailsOpenChat,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // All Email Addresses
+                        details?.emails?.forEach { emailEntry ->
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${emailEntry.email}")))
+                                        }
+                                    },
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(MaterialTheme.colorScheme.secondaryContainer),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Email,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.secondary,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                }
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = emailEntry.email,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontFamily = PlusJakartaSansFontFamily,
+                                            fontWeight = FontWeight.SemiBold
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = emailEntry.typeLabel.ifBlank { s.contactDetailsEmails },
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = PlusJakartaSansFontFamily
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Surface(
+                                    onClick = {
+                                        copyTextToClipboard(context, effectiveName, emailEntry.email)
+                                        onShowMessage(s.convProfileNumberCopied)
+                                    },
+                                    shape = CircleShape,
+                                    color = innerWellBg,
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Filled.ContentCopy,
+                                            contentDescription = s.convActionCopy,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Company / Job Title
+                        val orgText = listOfNotNull(
+                            details?.jobTitle?.takeIf { it.isNotBlank() },
+                            details?.organization?.takeIf { it.isNotBlank() }
+                        ).joinToString(" • ")
+                        if (orgText.isNotBlank()) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            DetailInfoRow(
+                                icon = Icons.Filled.Business,
+                                label = s.contactDetailsWork,
+                                value = orgText
+                            )
+                        }
+
+                        // Postal Address
+                        val addr = details?.address
+                        if (!addr.isNullOrBlank()) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            DetailInfoRow(
+                                icon = Icons.Filled.LocationOn,
+                                label = s.contactDetailsAddress,
+                                value = addr
+                            )
+                        }
+
+                        // Notes
+                        val noteText = details?.notes
+                        if (!noteText.isNullOrBlank()) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            DetailInfoRow(
+                                icon = Icons.Filled.Notes,
+                                label = s.contactDetailsNotes,
+                                value = noteText
+                            )
+                        }
+                    }
+                }
+
+                // 4. MengiTex Conversation Stats Card
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = cardBg,
+                    border = cardBorder,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(15.dp))
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(s.convProfileSaveContact)
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(3.5.dp)
+                                    .height(16.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(MaterialTheme.colorScheme.secondary)
+                            )
+                            Text(
+                                text = s.contactDetailsActivityTitle,
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontFamily = OutfitFontFamily,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        if (threadMessages.isEmpty()) {
+                            Text(
+                                text = s.contactDetailsNoMessagesYet,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontFamily = PlusJakartaSansFontFamily
+                                ),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                MiniStatPill(
+                                    label = s.dashboardTotalAll,
+                                    value = threadMessages.size.toString(),
+                                    wellBg = innerWellBg,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                MiniStatPill(
+                                    label = s.dashboardKpiSent,
+                                    value = sentCount.toString(),
+                                    wellBg = innerWellBg,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                MiniStatPill(
+                                    label = s.dashboardKpiReceived,
+                                    value = recvCount.toString(),
+                                    wellBg = innerWellBg,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (secretCount > 0) {
+                                    MiniStatPill(
+                                        label = s.filterSecret,
+                                        value = secretCount.toString(),
+                                        wellBg = innerWellBg,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                            if (latestMsg != null) {
+                                val fmt = remember { SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault()) }
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = innerWellBg,
+                                    border = BorderStroke(0.7.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = "${s.contactDetailsLastActivity}: ${fmt.format(Date(latestMsg.timestamp))}",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontFamily = OutfitFontFamily,
+                                                fontWeight = FontWeight.SemiBold
+                                            ),
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text(
+                                            text = if (latestMsg.isSecretBurnAfterRead) s.secretCardMask else latestMsg.body,
+                                            style = MaterialTheme.typography.bodySmall.copy(
+                                                fontFamily = PlusJakartaSansFontFamily
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(4.dp))
+                // 5. Bottom Action Buttons: Save/Open System Contact + Open Conversation
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            val lookupUri = details?.contactLookupUri
+                            if (lookupUri != null) {
+                                runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, lookupUri))
+                                }
+                            } else {
+                                showRenameDialog = true
+                            }
+                        },
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("contact_details_secondary_button")
+                    ) {
+                        Icon(
+                            imageVector = if (details?.contactLookupUri != null) Icons.Filled.OpenInNew else Icons.Filled.PersonAdd,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (details?.contactLookupUri != null) s.contactDetailsOpenSystemContact else s.convProfileSaveContact,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontFamily = OutfitFontFamily,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Button(
+                        onClick = {
+                            onDismiss()
+                            onOpenConversation(effectiveName, effectivePhone)
+                        },
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("contact_details_open_chat_button")
+                    ) {
+                        Icon(Icons.Filled.Sms, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = s.contactDetailsOpenChat,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontFamily = OutfitFontFamily,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                if (details?.contactLookupUri != null) {
+                    TextButton(
+                        onClick = { showRenameDialog = true },
+                        modifier = Modifier.testTag("contact_details_rename_local_button")
+                    ) {
+                        Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = s.convProfileSaveContact,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontFamily = OutfitFontFamily,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        )
+                    }
+                }
             }
         }
     }
@@ -713,13 +912,22 @@ fun ContactFullDetailsSheet(
         var newName by remember { mutableStateOf(if (effectiveName == effectivePhone) "" else effectiveName) }
         AlertDialog(
             onDismissRequest = { showRenameDialog = false },
-            title = { Text(s.convProfileSaveContact) },
+            title = {
+                Text(
+                    text = s.convProfileSaveContact,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = OutfitFontFamily,
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+            },
             text = {
                 OutlinedTextField(
                     value = newName,
                     onValueChange = { newName = it },
                     label = { Text(s.friendNameLabel) },
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
             },
@@ -749,31 +957,43 @@ private fun ContactDetailActionBtn(
     icon: ImageVector,
     label: String,
     accent: Color,
+    cardBg: Color,
+    cardBorder: BorderStroke,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     Surface(
+        onClick = onClick,
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = cardBg,
+        border = cardBorder,
         modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick)
     ) {
         Column(
-            modifier = Modifier.padding(vertical = 11.dp, horizontal = 6.dp),
+            modifier = Modifier.padding(vertical = 12.dp, horizontal = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = accent,
-                modifier = Modifier.size(20.dp)
-            )
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(accent.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = accent,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontFamily = OutfitFontFamily,
+                    fontWeight = FontWeight.SemiBold
+                ),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -793,23 +1013,37 @@ private fun DetailInfoRow(
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
+        Box(
             modifier = Modifier
-                .padding(top = 2.dp)
-                .size(18.dp)
-        )
-        Column(modifier = Modifier.weight(1f)) {
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(17.dp)
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
             Text(
                 text = value,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontFamily = PlusJakartaSansFontFamily,
+                    fontWeight = FontWeight.Medium
+                ),
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = PlusJakartaSansFontFamily
+                ),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -820,27 +1054,35 @@ private fun DetailInfoRow(
 private fun MiniStatPill(
     label: String,
     value: String,
+    wellBg: Color,
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(14.dp),
+        color = wellBg,
+        border = BorderStroke(0.7.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier
     ) {
         Column(
-            modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontFamily = OutfitFontFamily,
+                    fontWeight = FontWeight.Bold
+                ),
                 color = MaterialTheme.colorScheme.primary
             )
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = PlusJakartaSansFontFamily,
+                    fontWeight = FontWeight.Medium
+                ),
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
