@@ -6,6 +6,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,10 +34,10 @@ import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.BrightnessHigh
 import androidx.compose.material.icons.filled.BrightnessLow
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.Language
@@ -46,7 +48,6 @@ import androidx.compose.material.icons.filled.SimCard
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
@@ -55,7 +56,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -64,7 +64,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -90,29 +89,22 @@ import com.example.service.BackgroundEngineStatus
 import com.example.service.DetectedSimCard
 import com.example.service.GithubReleaseInfo
 import com.example.service.GithubUpdateChannel
-import com.example.service.GithubUpdateChecker
 import com.example.system.DevicePerformanceEngine
 import com.example.system.DevicePerformanceProfile
+import com.example.ui.components.MengiStandardEasing
+import com.example.ui.components.OneUi85SubScreenHeader
 import com.example.ui.components.StaggeredEntrance
 import com.example.ui.components.SystemUpgradeAllState
-import androidx.compose.ui.graphics.luminance
-import com.example.ui.components.atelierHardShadow
-import com.example.ui.components.auraGlassBevelBrush
 import com.example.ui.components.mengiExpandEnter
 import com.example.ui.components.mengiExpandExit
-import com.example.ui.theme.AtelierInk
-import com.example.ui.theme.AtelierPaperCard
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.LocalAppStrings
-import com.example.ui.theme.ChatDarkCanvasBg
-import com.example.ui.theme.ChatDarkIncomingBubble
-import com.example.ui.theme.ChatDarkOutgoingBubble
-import com.example.ui.theme.LightTextPrimary
+import com.example.ui.theme.OutfitFontFamily
+import com.example.ui.theme.PlusJakartaSansFontFamily
 import kotlin.math.roundToInt
 
 /**
- * Clean Settings Hub:
- * Permissions & Notification management are handled automatically by the Android system.
+ * Organized Matte Android Vision Settings Hub with crisp typography and clean category grouping.
  */
 @Composable
 fun SettingsScreen(
@@ -147,15 +139,15 @@ fun SettingsScreen(
 ) {
     BackHandler(onBack = onBack)
     val s = LocalAppStrings.current
-    val successGreen = MaterialTheme.colorScheme.primary
+    val successAccent = MaterialTheme.colorScheme.primary
 
-    var adBlockerExpanded by remember { mutableStateOf(!settings.autoBlockAdsEnabled) }
     var appearanceExpanded by remember { mutableStateOf(true) }
-    var engineDbExpanded by remember { mutableStateOf(true) }
     var languageExpanded by remember { mutableStateOf(false) }
+    var adBlockerExpanded by remember { mutableStateOf(!settings.autoBlockAdsEnabled) }
     var stealthIconExpanded by remember { mutableStateOf(false) }
-    var backupExpanded by remember { mutableStateOf(false) }
     var simSecurityExpanded by remember { mutableStateOf(false) }
+    var backupExpanded by remember { mutableStateOf(false) }
+    var engineDbExpanded by remember { mutableStateOf(false) }
 
     val isSwLang = settings.language == AppLanguage.SW
     val dimPercent = (settings.dimLightLevel * 100f).roundToInt()
@@ -168,7 +160,7 @@ fun SettingsScreen(
             }
         )
         if (settings.dimLightEnabled) {
-            append(if (isSwLang) " • Hafifu $dimPercent%" else " • Dim $dimPercent%")
+            append(if (isSwLang) " • $dimPercent%" else " • $dimPercent%")
         }
     }
     val stealthModeBadge = when (settings.launcherIconMode) {
@@ -182,11 +174,8 @@ fun SettingsScreen(
         detectedSims.first().displayName
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-    ) {
-        com.example.ui.components.OneUi85SubScreenHeader(
+    Column(modifier = Modifier.fillMaxSize()) {
+        OneUi85SubScreenHeader(
             title = s.settingsTitle,
             subtitle = null,
             backIcon = Icons.AutoMirrored.Filled.ArrowBack,
@@ -197,67 +186,22 @@ fun SettingsScreen(
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 28.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item(key = "settings_top_spacer") {
-                Spacer(modifier = Modifier.height(2.dp))
+            // ── CATEGORY 1: DISPLAY & LANGUAGE ──────────────────────────────────────────────
+            item(key = "settings_cat_display") {
+                SettingsCategoryHeader(
+                    text = if (isSwLang) "Mwonekano & Lugha" else "Display & Language"
+                )
             }
 
-            // 1. Auto SMS Ad Blocker
-            item {
-                StaggeredEntrance(index = 1) {
-                    SettingsSectionCard(
-                        icon = Icons.Filled.Block,
-                        title = s.adBlockerCardTitle,
-                        subtitle = null,
-                        accent = if (settings.autoBlockAdsEnabled) successGreen else MaterialTheme.colorScheme.error,
-                        expanded = adBlockerExpanded,
-                        onToggleExpand = { adBlockerExpanded = !adBlockerExpanded },
-                        statusBadge = if (settings.autoBlockAdsEnabled) s.settingsActiveShort else s.settingsOffShort,
-                        statusBadgeColor = if (settings.autoBlockAdsEnabled) successGreen else MaterialTheme.colorScheme.error,
-                        headerTestTag = "settings_ad_blocker_header"
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = s.adBlockerToggleTitle,
-                                style = MaterialTheme.typography.titleSmall,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Switch(
-                                checked = settings.autoBlockAdsEnabled,
-                                onCheckedChange = onAutoBlockAdsChange,
-                                modifier = Modifier.testTag("settings_auto_block_ads_switch")
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        OutlinedButton(
-                            onClick = onAutoSweepAdsNow,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("settings_sweep_ads_button")
-                        ) {
-                            Icon(Icons.Filled.CleaningServices, contentDescription = null, modifier = Modifier.size(17.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(s.adBlockerSweepBtn)
-                        }
-                    }
-                }
-            }
-
-            // 2. Appearance, Dark Mode & Dim Light (Open by default, minimizable)
-            item {
-                StaggeredEntrance(index = 2) {
+            // 1. Appearance, Theme, Dim Light & Text Size
+            item(key = "settings_appearance_card") {
+                StaggeredEntrance(index = 0) {
                     SettingsSectionCard(
                         icon = Icons.Filled.BrightnessLow,
                         title = s.settingsAppearanceCard,
-                        subtitle = null,
                         accent = MaterialTheme.colorScheme.primary,
                         expanded = appearanceExpanded,
                         onToggleExpand = { appearanceExpanded = !appearanceExpanded },
@@ -265,10 +209,10 @@ fun SettingsScreen(
                         statusBadgeColor = MaterialTheme.colorScheme.primary,
                         headerTestTag = "settings_appearance_header"
                     ) {
-                        // Color Theme Selector
+                        // Color Theme Selector (Sleek Matte Segmented Bar)
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -281,69 +225,93 @@ fun SettingsScreen(
                                         AppThemeMode.DARK -> Icons.Filled.DarkMode
                                     },
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
                                 )
                                 Text(
                                     text = if (isSwLang) "Mandhari" else "Theme",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontFamily = OutfitFontFamily,
+                                    fontSize = 15.sp,
+                                    lineHeight = 20.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                val themeOptions = listOf(
-                                    Triple(
-                                        AppThemeMode.SYSTEM,
-                                        if (isSwLang) "Mfumo" else "System",
-                                        "settings_theme_system"
-                                    ),
-                                    Triple(
-                                        AppThemeMode.LIGHT,
-                                        if (isSwLang) "Mwanga" else "Light",
-                                        "settings_theme_light"
-                                    ),
-                                    Triple(
-                                        AppThemeMode.DARK,
-                                        if (isSwLang) "Giza" else "Dark",
-                                        "settings_theme_dark"
-                                    )
+                            val themeOptions = listOf(
+                                Triple(
+                                    AppThemeMode.SYSTEM,
+                                    if (isSwLang) "Mfumo" else "System",
+                                    "settings_theme_system"
+                                ),
+                                Triple(
+                                    AppThemeMode.LIGHT,
+                                    if (isSwLang) "Mwanga" else "Light",
+                                    "settings_theme_light"
+                                ),
+                                Triple(
+                                    AppThemeMode.DARK,
+                                    if (isSwLang) "Giza" else "Dark",
+                                    "settings_theme_dark"
                                 )
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                    .border(
+                                        width = 0.85.dp,
+                                        color = MaterialTheme.colorScheme.outlineVariant,
+                                        shape = RoundedCornerShape(16.dp)
+                                    )
+                                    .padding(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
                                 themeOptions.forEach { (mode, label, tag) ->
                                     val selected = settings.themeMode == mode
-                                    FilterChip(
-                                        selected = selected,
-                                        onClick = { onThemeModeChange(mode) },
-                                        label = {
-                                            Text(
-                                                text = label,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                textAlign = TextAlign.Center,
-                                                modifier = Modifier.fillMaxWidth()
-                                            )
-                                        },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                        ),
+                                    val pillBg by animateColorAsState(
+                                        targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                        animationSpec = tween(180, easing = MengiStandardEasing),
+                                        label = "theme_pill_bg_${mode.name}"
+                                    )
+                                    val pillFg by animateColorAsState(
+                                        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        animationSpec = tween(180, easing = MengiStandardEasing),
+                                        label = "theme_pill_fg_${mode.name}"
+                                    )
+                                    Box(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .testTag(tag)
-                                    )
+                                            .height(40.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(pillBg)
+                                            .clickable { onThemeModeChange(mode) }
+                                            .testTag(tag),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            fontFamily = OutfitFontFamily,
+                                            fontSize = 13.5.sp,
+                                            lineHeight = 17.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            color = pillFg,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
                                 }
                             }
                         }
 
                         HorizontalDivider(
-                            modifier = Modifier.padding(vertical = 8.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh
+                            modifier = Modifier.padding(vertical = 14.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
                         )
 
+                        // Dim Light Row
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -354,8 +322,20 @@ fun SettingsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Icon(Icons.Filled.BrightnessLow, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
-                                Text(s.settingsDimLightTitle, style = MaterialTheme.typography.titleSmall)
+                                Icon(
+                                    imageVector = Icons.Filled.BrightnessLow,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.tertiary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = s.settingsDimLightTitle,
+                                    fontFamily = OutfitFontFamily,
+                                    fontSize = 15.sp,
+                                    lineHeight = 20.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
                             }
                             Switch(
                                 checked = settings.dimLightEnabled,
@@ -373,10 +353,11 @@ fun SettingsScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(top = 12.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceContainer)
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                    .border(0.8.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp))
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -385,23 +366,61 @@ fun SettingsScreen(
                                 ) {
                                     Text(
                                         text = s.settingsDimLightLevel(dimPercent),
-                                        style = MaterialTheme.typography.labelLarge,
+                                        fontFamily = PlusJakartaSansFontFamily,
+                                        fontSize = 13.5.sp,
+                                        lineHeight = 18.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.weight(1f)
                                     )
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        listOf(0.20f to "20%", 0.35f to "35%", 0.55f to "55%").forEach { (preset, label) ->
-                                            val selected = kotlin.math.abs(settings.dimLightLevel - preset) < 0.04f
-                                            FilterChip(
-                                                selected = selected,
-                                                onClick = { onDimLightLevelChange(preset) },
-                                                label = { Text(label, style = MaterialTheme.typography.labelSmall) },
-                                                colors = FilterChipDefaults.filterChipColors(
-                                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                                ),
-                                                modifier = Modifier.testTag("settings_dim_preset_${label.dropLast(1)}")
-                                            )
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = MaterialTheme.colorScheme.primaryContainer
+                                    ) {
+                                        Text(
+                                            text = "$dimPercent%",
+                                            fontFamily = OutfitFontFamily,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    listOf(0.20f to "20%", 0.35f to "35%", 0.55f to "55%").forEach { (preset, label) ->
+                                        val selected = kotlin.math.abs(settings.dimLightLevel - preset) < 0.04f
+                                        Surface(
+                                            onClick = { onDimLightLevelChange(preset) },
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = if (selected) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.surfaceContainerLowest
+                                            },
+                                            border = if (selected) null else BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(36.dp)
+                                                .testTag("settings_dim_preset_${label.dropLast(1)}")
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text(
+                                                    text = label,
+                                                    fontFamily = OutfitFontFamily,
+                                                    fontSize = 13.sp,
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                    color = if (selected) {
+                                                        MaterialTheme.colorScheme.onPrimary
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurface
+                                                    }
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -440,12 +459,11 @@ fun SettingsScreen(
                         }
 
                         HorizontalDivider(
-                            modifier = Modifier.padding(vertical = 12.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh
+                            modifier = Modifier.padding(vertical = 14.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
                         )
 
-                        // Adjust Chat Size ("Ukubwa wa Chat") moved from Conversation Top Bar
-                        val isSw = settings.language == AppLanguage.SW
+                        // Text Size ("Ukubwa wa Maandishi")
                         val chatScale = settings.chatSizeScale.coerceIn(0.75f, 1.45f)
                         val chatSizePercent = (chatScale * 100f).roundToInt()
 
@@ -453,7 +471,7 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("settings_chat_size_section"),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -468,7 +486,7 @@ fun SettingsScreen(
                                     Box(
                                         modifier = Modifier
                                             .size(36.dp)
-                                            .clip(RoundedCornerShape(12.dp))
+                                            .clip(RoundedCornerShape(11.dp))
                                             .background(MaterialTheme.colorScheme.primaryContainer),
                                         contentAlignment = Alignment.Center
                                     ) {
@@ -476,12 +494,14 @@ fun SettingsScreen(
                                             imageVector = Icons.Filled.FormatSize,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            modifier = Modifier.size(18.dp)
+                                            modifier = Modifier.size(19.dp)
                                         )
                                     }
                                     Text(
-                                        text = if (isSw) "Ukubwa wa Maandishi ($chatSizePercent%)" else "Text Size ($chatSizePercent%)",
-                                        style = MaterialTheme.typography.titleSmall,
+                                        text = if (isSwLang) "Ukubwa wa Maandishi ($chatSizePercent%)" else "Text Size ($chatSizePercent%)",
+                                        fontFamily = OutfitFontFamily,
+                                        fontSize = 15.sp,
+                                        lineHeight = 20.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
@@ -494,10 +514,11 @@ fun SettingsScreen(
                                 ) {
                                     Text(
                                         text = "100%",
-                                        style = MaterialTheme.typography.labelMedium,
+                                        fontFamily = OutfitFontFamily,
+                                        fontSize = 12.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
                                     )
                                 }
                             }
@@ -518,9 +539,9 @@ fun SettingsScreen(
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(20.dp))
                                     .background(previewCanvasBg)
-                                    .border(0.8.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp))
-                                    .padding(horizontal = 12.dp, vertical = 12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    .border(0.85.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp))
+                                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 // Incoming sample bubble
                                 Surface(
@@ -535,7 +556,8 @@ fun SettingsScreen(
                                     tonalElevation = 0.dp
                                 ) {
                                     Text(
-                                        text = if (isSw) "Habari! Ukubwa wa ujumbe utaonekana hivi." else "Hi! Your chat bubbles will look like this.",
+                                        text = if (isSwLang) "Habari! Ukubwa wa ujumbe utaonekana hivi." else "Hi! Your chat bubbles will look like this.",
+                                        fontFamily = PlusJakartaSansFontFamily,
                                         fontSize = (14.5f * chatScale).sp,
                                         lineHeight = (20.5f * chatScale).sp,
                                         color = previewIncomingFg,
@@ -561,7 +583,8 @@ fun SettingsScreen(
                                         color = previewOutgoingBg
                                     ) {
                                         Text(
-                                            text = if (isSw) "Sawa, inaonekana vizuri!" else "Looks great!",
+                                            text = if (isSwLang) "Sawa, inaonekana vizuri!" else "Looks great!",
+                                            fontFamily = PlusJakartaSansFontFamily,
                                             fontSize = (14.5f * chatScale).sp,
                                             lineHeight = (20.5f * chatScale).sp,
                                             color = previewOutgoingFg,
@@ -586,15 +609,16 @@ fun SettingsScreen(
                                             onChatSizeScaleChange((chatScale - 0.05f).coerceIn(0.75f, 1.45f))
                                         },
                                         shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.surface,
+                                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
                                         modifier = Modifier
-                                            .size(36.dp)
+                                            .size(38.dp)
                                             .testTag("settings_chat_size_decrease_button")
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Icon(
                                                 imageVector = Icons.Filled.Remove,
-                                                contentDescription = if (isSw) "Punguza ukubwa wa chat" else "Decrease chat size",
+                                                contentDescription = if (isSwLang) "Punguza ukubwa wa chat" else "Decrease chat size",
                                                 tint = MaterialTheme.colorScheme.onSurface,
                                                 modifier = Modifier.size(18.dp)
                                             )
@@ -621,13 +645,13 @@ fun SettingsScreen(
                                         shape = CircleShape,
                                         color = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier
-                                            .size(36.dp)
+                                            .size(38.dp)
                                             .testTag("settings_chat_size_increase_button")
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Icon(
                                                 imageVector = Icons.Filled.Add,
-                                                contentDescription = if (isSw) "Ongeza ukubwa wa chat" else "Increase chat size",
+                                                contentDescription = if (isSwLang) "Ongeza ukubwa wa chat" else "Increase chat size",
                                                 tint = MaterialTheme.colorScheme.onPrimary,
                                                 modifier = Modifier.size(18.dp)
                                             )
@@ -640,9 +664,305 @@ fun SettingsScreen(
                 }
             }
 
-            // 2b. Adaptive Hardware Performance & Internal Database Engine
-            item {
+            // 2. Language Switcher
+            item(key = "settings_language_card") {
+                StaggeredEntrance(index = 1) {
+                    SettingsSectionCard(
+                        icon = Icons.Filled.Language,
+                        title = s.settingsLanguageCard,
+                        accent = MaterialTheme.colorScheme.primary,
+                        expanded = languageExpanded,
+                        onToggleExpand = { languageExpanded = !languageExpanded },
+                        statusBadge = settings.language.displayName,
+                        statusBadgeColor = MaterialTheme.colorScheme.primary,
+                        headerTestTag = "settings_language_header"
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            AppLanguage.entries.forEach { lang ->
+                                val selected = settings.language == lang
+                                Surface(
+                                    onClick = { onLanguageChange(lang) },
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerLow
+                                    },
+                                    border = if (selected) {
+                                        null
+                                    } else {
+                                        BorderStroke(0.85.dp, MaterialTheme.colorScheme.outlineVariant)
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(46.dp)
+                                        .testTag("settings_lang_${lang.code}")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxSize(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center
+                                    ) {
+                                        if (selected) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Check,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onPrimary,
+                                                modifier = Modifier.size(17.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                        }
+                                        Text(
+                                            text = if (lang == AppLanguage.SW) "Kiswahili" else "English",
+                                            fontFamily = OutfitFontFamily,
+                                            fontSize = 14.5.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                            color = if (selected) {
+                                                MaterialTheme.colorScheme.onPrimary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ── CATEGORY 2: PRIVACY & SECURITY ──────────────────────────────────────────────
+            item(key = "settings_cat_security") {
+                SettingsCategoryHeader(
+                    text = if (isSwLang) "Usalama & Faragha" else "Privacy & Security",
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+            }
+
+            // 3. Auto SMS Ad Blocker
+            item(key = "settings_ad_blocker_card") {
+                StaggeredEntrance(index = 2) {
+                    SettingsSectionCard(
+                        icon = Icons.Filled.Block,
+                        title = s.adBlockerCardTitle,
+                        accent = if (settings.autoBlockAdsEnabled) successAccent else MaterialTheme.colorScheme.error,
+                        expanded = adBlockerExpanded,
+                        onToggleExpand = { adBlockerExpanded = !adBlockerExpanded },
+                        statusBadge = if (settings.autoBlockAdsEnabled) s.settingsActiveShort else s.settingsOffShort,
+                        statusBadgeColor = if (settings.autoBlockAdsEnabled) successAccent else MaterialTheme.colorScheme.error,
+                        headerTestTag = "settings_ad_blocker_header"
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = s.adBlockerToggleTitle,
+                                fontFamily = OutfitFontFamily,
+                                fontSize = 15.sp,
+                                lineHeight = 20.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Switch(
+                                checked = settings.autoBlockAdsEnabled,
+                                onCheckedChange = onAutoBlockAdsChange,
+                                modifier = Modifier.testTag("settings_auto_block_ads_switch")
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        OutlinedButton(
+                            onClick = onAutoSweepAdsNow,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("settings_sweep_ads_button")
+                        ) {
+                            Icon(Icons.Filled.CleaningServices, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = s.adBlockerSweepBtn,
+                                fontFamily = OutfitFontFamily,
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 4. Stealth App Icon
+            item(key = "settings_stealth_card") {
                 StaggeredEntrance(index = 3) {
+                    SettingsSectionCard(
+                        icon = Icons.Filled.VisibilityOff,
+                        title = s.settingsStealthIconCard,
+                        accent = MaterialTheme.colorScheme.primary,
+                        expanded = stealthIconExpanded,
+                        onToggleExpand = { stealthIconExpanded = !stealthIconExpanded },
+                        statusBadge = stealthModeBadge.take(14),
+                        statusBadgeColor = MaterialTheme.colorScheme.primary,
+                        headerTestTag = "settings_stealth_header"
+                    ) {
+                        OutlinedButton(
+                            onClick = onOpenIconStealthDialog,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("settings_icon_stealth_button")
+                        ) {
+                            Icon(Icons.Filled.VisibilityOff, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stealthModeBadge,
+                                fontFamily = OutfitFontFamily,
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 5. SIM & Security Shield Link
+            item(key = "settings_sim_card") {
+                StaggeredEntrance(index = 4) {
+                    SettingsSectionCard(
+                        icon = Icons.Filled.SimCard,
+                        title = s.settingsSimPermsCard,
+                        accent = MaterialTheme.colorScheme.secondary,
+                        expanded = simSecurityExpanded,
+                        onToggleExpand = { simSecurityExpanded = !simSecurityExpanded },
+                        statusBadge = if (detectedSims.isNotEmpty()) simBadge.take(14) else null,
+                        statusBadgeColor = MaterialTheme.colorScheme.secondary,
+                        headerTestTag = "settings_sim_header"
+                    ) {
+                        if (detectedSims.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                detectedSims.forEach { sim ->
+                                    val selected = sim.subscriptionId == settings.selectedSimSubId ||
+                                        (settings.selectedSimSubId == -1 && sim == detectedSims.first())
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = { onSelectSim(sim.subscriptionId) },
+                                        label = {
+                                            Text(
+                                                text = sim.displayName,
+                                                fontFamily = PlusJakartaSansFontFamily,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = onRefreshSims,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                            ) {
+                                Text(
+                                    text = s.settingsRefreshSim,
+                                    fontFamily = OutfitFontFamily,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Button(
+                                onClick = onOpenSecurityCenter,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1.3f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("settings_open_security_shield_button")
+                            ) {
+                                Icon(Icons.Filled.Shield, contentDescription = null, modifier = Modifier.size(17.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = s.securityTitle,
+                                    fontFamily = OutfitFontFamily,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ── CATEGORY 3: SYSTEM & DATA ───────────────────────────────────────────────────
+            item(key = "settings_cat_system") {
+                SettingsCategoryHeader(
+                    text = if (isSwLang) "Mfumo & Hifadhi" else "System & Data",
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+            }
+
+            // 6. Backup & Restore Center
+            item(key = "settings_backup_card") {
+                StaggeredEntrance(index = 5) {
+                    SettingsSectionCard(
+                        icon = Icons.Filled.CloudSync,
+                        title = s.settingsBackupCardTitle,
+                        accent = MaterialTheme.colorScheme.secondary,
+                        expanded = backupExpanded,
+                        onToggleExpand = { backupExpanded = !backupExpanded },
+                        statusBadge = null,
+                        statusBadgeColor = MaterialTheme.colorScheme.secondary,
+                        headerTestTag = "settings_backup_header"
+                    ) {
+                        Button(
+                            onClick = onOpenBackupRestore,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("settings_open_backup_restore_button")
+                        ) {
+                            Icon(Icons.Filled.CloudSync, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = s.settingsBackupOpenBtn,
+                                fontFamily = OutfitFontFamily,
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 7. Adaptive Hardware Performance & Internal Database Engine
+            item(key = "settings_engine_db_card") {
+                StaggeredEntrance(index = 6) {
                     val tierBadge = if (isSwLang) deviceProfile.tier.labelSw else deviceProfile.tier.labelEn
                     val dbSizeLabel = remember(dbEngineStats.dbSizeBytes) {
                         val bytes = dbEngineStats.dbSizeBytes
@@ -652,13 +972,11 @@ fun SettingsScreen(
                             else -> "$bytes B"
                         }
                     }
-                    val sqliteCacheMb = (kotlin.math.abs(deviceProfile.sqliteCacheSizeKb) / 1024).coerceAtLeast(1)
                     val systemSyncActive = dbEngineStats.isSmsBridgeActive || dbEngineStats.isContactsBridgeActive
 
                     SettingsSectionCard(
                         icon = Icons.Filled.Storage,
                         title = if (isSwLang) "Mfumo wa Simu & Database" else "Device Engine & Database",
-                        subtitle = null,
                         accent = MaterialTheme.colorScheme.primary,
                         expanded = engineDbExpanded,
                         onToggleExpand = { engineDbExpanded = !engineDbExpanded },
@@ -673,13 +991,14 @@ fun SettingsScreen(
                             // Hardware Capability Banner
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Row(
@@ -700,8 +1019,10 @@ fun SettingsScreen(
                                             )
                                             Text(
                                                 text = deviceProfile.deviceModel,
-                                                style = MaterialTheme.typography.titleSmall,
+                                                fontFamily = OutfitFontFamily,
+                                                fontSize = 15.sp,
                                                 fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -712,7 +1033,8 @@ fun SettingsScreen(
                                         ) {
                                             Text(
                                                 text = tierBadge,
-                                                style = MaterialTheme.typography.labelSmall,
+                                                fontFamily = OutfitFontFamily,
+                                                fontSize = 11.5.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -722,7 +1044,9 @@ fun SettingsScreen(
 
                                     Text(
                                         text = "RAM ${deviceProfile.availRamGbDisplay} / ${deviceProfile.totalRamGbDisplay} • ${deviceProfile.cpuCores} Cores • ${deviceProfile.androidVersionLabel}",
-                                        style = MaterialTheme.typography.labelMedium,
+                                        fontFamily = PlusJakartaSansFontFamily,
+                                        fontSize = 12.5.sp,
+                                        lineHeight = 17.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -733,164 +1057,49 @@ fun SettingsScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Surface(
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                SettingsMetricTile(
+                                    value = "${dbEngineStats.totalMessages}",
+                                    label = if (isSwLang) "Jumbe DB" else "DB Messages",
                                     modifier = Modifier.weight(1f)
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                                    ) {
-                                        Text(
-                                            text = "${dbEngineStats.totalMessages}",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                        Text(
-                                            text = if (isSwLang) "Jumbe DB" else "DB Messages",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-
-                                Surface(
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                )
+                                SettingsMetricTile(
+                                    value = "${dbEngineStats.systemContactsCount + dbEngineStats.localContacts}",
+                                    label = if (isSwLang) "Mawasiliano" else "Contacts",
                                     modifier = Modifier.weight(1f)
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                                    ) {
-                                        Text(
-                                            text = "${dbEngineStats.systemContactsCount + dbEngineStats.localContacts}",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                        Text(
-                                            text = if (isSwLang) "Mawasiliano" else "Contacts",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-
-                                Surface(
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                )
+                                SettingsMetricTile(
+                                    value = dbSizeLabel,
+                                    label = if (dbEngineStats.integrityOk) {
+                                        if (isSwLang) "Afya: Imara" else "Health: OK"
+                                    } else {
+                                        if (isSwLang) "Kagua DB" else "Check DB"
+                                    },
                                     modifier = Modifier.weight(1f)
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                                    ) {
-                                        Text(
-                                            text = dbSizeLabel,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = if (dbEngineStats.integrityOk) {
-                                                if (isSwLang) "Afya: Imara" else "Health: OK"
-                                            } else {
-                                                if (isSwLang) "Kagua DB" else "Check DB"
-                                            },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
+                                )
                             }
 
                             // Android System Live Sync Indicator
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceContainer)
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Memory,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Text(
-                                        text = if (isSwLang) {
-                                            "Usawazishaji (SMS & Contacts)"
-                                        } else {
-                                            "Live Sync (SMS & Contacts)"
-                                        },
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                            SettingsStatusRow(
+                                icon = Icons.Filled.Memory,
+                                title = if (isSwLang) "Usawazishaji (SMS & Contacts)" else "Live Sync (SMS & Contacts)",
+                                statusText = if (systemSyncActive) {
+                                    if (isSwLang) "IMEUNGANISHWA" else "LIVE"
+                                } else {
+                                    if (isSwLang) "TAYARI" else "READY"
                                 }
-                                Text(
-                                    text = if (systemSyncActive) {
-                                        if (isSwLang) "IMEUNGANISHWA" else "LIVE"
-                                    } else {
-                                        if (isSwLang) "TAYARI" else "READY"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
+                            )
 
-                            // Background Engine Status (runs even when app is closed/off)
+                            // Background Engine Status
                             val bgReady = backgroundStatus.isPeriodicJobScheduled || backgroundStatus.isContentTriggerArmed
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceContainer)
-                                    .padding(horizontal = 12.dp, vertical = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = if (isSwLang) "Background" else "Background Engine",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = if (bgReady) {
-                                        if (isSwLang) "IMEWASHWA" else "ACTIVE"
-                                    } else {
-                                        if (isSwLang) "TAYARI" else "READY"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
+                            SettingsStatusRow(
+                                icon = Icons.Filled.VerifiedUser,
+                                title = if (isSwLang) "Background" else "Background Engine",
+                                statusText = if (bgReady) {
+                                    if (isSwLang) "IMEWASHWA" else "ACTIVE"
+                                } else {
+                                    if (isSwLang) "TAYARI" else "READY"
+                                }
+                            )
 
                             if (!backgroundStatus.isBatteryUnrestricted) {
                                 OutlinedButton(
@@ -898,12 +1107,13 @@ fun SettingsScreen(
                                     shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
                                         .testTag("settings_unrestricted_battery_button")
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.VerifiedUser,
                                         contentDescription = null,
-                                        modifier = Modifier.size(17.dp)
+                                        modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
@@ -911,7 +1121,12 @@ fun SettingsScreen(
                                             "Ruhusu Background Kamili (Betri)"
                                         } else {
                                             "Allow Unrestricted Background (Battery)"
-                                        }
+                                        },
+                                        fontFamily = OutfitFontFamily,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -922,6 +1137,7 @@ fun SettingsScreen(
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
                                     .testTag("settings_optimize_database_button")
                             ) {
                                 if (isOptimizingDatabase) {
@@ -943,168 +1159,13 @@ fun SettingsScreen(
                                         if (isSwLang) "Inaboresha Database..." else "Optimizing Database..."
                                     } else {
                                         if (isSwLang) "Boresha Database & Sawazisha" else "Optimize DB & System Sync"
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 3. Language Switcher (Minimized by default with current language badge)
-            item {
-                StaggeredEntrance(index = 4) {
-                    SettingsSectionCard(
-                        icon = Icons.Filled.Language,
-                        title = s.settingsLanguageCard,
-                        subtitle = null,
-                        accent = MaterialTheme.colorScheme.primary,
-                        expanded = languageExpanded,
-                        onToggleExpand = { languageExpanded = !languageExpanded },
-                        statusBadge = settings.language.displayName,
-                        statusBadgeColor = MaterialTheme.colorScheme.primary,
-                        headerTestTag = "settings_language_header"
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            AppLanguage.entries.forEach { lang ->
-                                val selected = settings.language == lang
-                                FilterChip(
-                                    selected = selected,
-                                    onClick = { onLanguageChange(lang) },
-                                    label = {
-                                        Text(
-                                            text = if (lang == AppLanguage.SW) "Kiswahili" else "English",
-                                            style = MaterialTheme.typography.labelLarge
-                                        )
                                     },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                    ),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("settings_lang_${lang.code}")
+                                    fontFamily = OutfitFontFamily,
+                                    fontSize = 14.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 5. Stealth App Icon (Minimized by default)
-            item {
-                StaggeredEntrance(index = 5) {
-                    SettingsSectionCard(
-                        icon = Icons.Filled.VisibilityOff,
-                        title = s.settingsStealthIconCard,
-                        subtitle = null,
-                        accent = MaterialTheme.colorScheme.primary,
-                        expanded = stealthIconExpanded,
-                        onToggleExpand = { stealthIconExpanded = !stealthIconExpanded },
-                        statusBadge = stealthModeBadge.take(14),
-                        statusBadgeColor = MaterialTheme.colorScheme.primary,
-                        headerTestTag = "settings_stealth_header"
-                    ) {
-                        OutlinedButton(
-                            onClick = onOpenIconStealthDialog,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("settings_icon_stealth_button")
-                        ) {
-                            Icon(Icons.Filled.VisibilityOff, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(stealthModeBadge)
-                        }
-                    }
-                }
-            }
-
-            // 6. Backup & Restore Center (Minimized by default)
-            item {
-                StaggeredEntrance(index = 6) {
-                    SettingsSectionCard(
-                        icon = Icons.Filled.CloudSync,
-                        title = s.settingsBackupCardTitle,
-                        subtitle = null,
-                        accent = MaterialTheme.colorScheme.secondary,
-                        expanded = backupExpanded,
-                        onToggleExpand = { backupExpanded = !backupExpanded },
-                        statusBadge = null,
-                        statusBadgeColor = MaterialTheme.colorScheme.secondary,
-                        headerTestTag = "settings_backup_header"
-                    ) {
-                        Button(
-                            onClick = onOpenBackupRestore,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("settings_open_backup_restore_button")
-                        ) {
-                            Icon(Icons.Filled.CloudSync, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(s.settingsBackupOpenBtn)
-                        }
-                    }
-                }
-            }
-
-            // 7. SIM & Security Shield Link (Minimized by default)
-            item {
-                StaggeredEntrance(index = 7) {
-                    SettingsSectionCard(
-                        icon = Icons.Filled.SimCard,
-                        title = s.settingsSimPermsCard,
-                        subtitle = null,
-                        accent = MaterialTheme.colorScheme.secondary,
-                        expanded = simSecurityExpanded,
-                        onToggleExpand = { simSecurityExpanded = !simSecurityExpanded },
-                        statusBadge = if (detectedSims.isNotEmpty()) simBadge.take(14) else null,
-                        statusBadgeColor = MaterialTheme.colorScheme.secondary,
-                        headerTestTag = "settings_sim_header"
-                    ) {
-                        if (detectedSims.isNotEmpty()) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                detectedSims.forEach { sim ->
-                                    val selected = sim.subscriptionId == settings.selectedSimSubId ||
-                                        (settings.selectedSimSubId == -1 && sim == detectedSims.first())
-                                    FilterChip(
-                                        selected = selected,
-                                        onClick = { onSelectSim(sim.subscriptionId) },
-                                        label = { Text(sim.displayName) }
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(8.dp))
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedButton(
-                                onClick = onRefreshSims,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(s.settingsRefreshSim)
-                            }
-                            Button(
-                                onClick = onOpenSecurityCenter,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .weight(1.3f)
-                                    .testTag("settings_open_security_shield_button")
-                            ) {
-                                Icon(Icons.Filled.Shield, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(s.securityTitle)
                             }
                         }
                     }
@@ -1115,10 +1176,121 @@ fun SettingsScreen(
 }
 
 @Composable
+private fun SettingsCategoryHeader(
+    text: String,
+    modifier: Modifier = Modifier
+) {
+    Text(
+        text = text.uppercase(),
+        fontFamily = OutfitFontFamily,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        letterSpacing = 0.85.sp,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+    )
+}
+
+@Composable
+private fun SettingsMetricTile(
+    value: String,
+    label: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(15.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Text(
+                text = value,
+                fontFamily = OutfitFontFamily,
+                fontSize = 16.5.sp,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = label,
+                fontFamily = PlusJakartaSansFontFamily,
+                fontSize = 11.5.sp,
+                lineHeight = 15.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsStatusRow(
+    icon: ImageVector,
+    title: String,
+    statusText: String
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .border(0.8.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = title,
+                fontFamily = PlusJakartaSansFontFamily,
+                fontSize = 13.5.sp,
+                lineHeight = 18.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.primaryContainer
+        ) {
+            Text(
+                text = statusText,
+                fontFamily = OutfitFontFamily,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+            )
+        }
+    }
+}
+
+@Composable
 private fun SettingsSectionCard(
     icon: ImageVector,
     title: String,
-    subtitle: String?,
     accent: Color,
     expanded: Boolean,
     onToggleExpand: () -> Unit,
@@ -1150,51 +1322,46 @@ private fun SettingsSectionCard(
                     .fillMaxWidth()
                     .clip(cardShape)
                     .clickable(onClick = onToggleExpand)
-                    .padding(horizontal = 16.dp, vertical = if (expanded) 15.dp else 14.dp)
+                    .padding(horizontal = 16.dp, vertical = 15.dp)
                     .then(if (headerTestTag != null) Modifier.testTag(headerTestTag) else Modifier),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(42.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(accent.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(21.dp))
                 }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (expanded && !subtitle.isNullOrBlank()) {
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
+                Text(
+                    text = title,
+                    fontFamily = OutfitFontFamily,
+                    fontSize = 16.sp,
+                    lineHeight = 21.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
                 if (!expanded && !statusBadge.isNullOrBlank()) {
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow
+                        color = statusBadgeColor.copy(alpha = 0.12f)
                     ) {
                         Text(
                             text = statusBadge,
-                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = PlusJakartaSansFontFamily,
+                            fontSize = 11.5.sp,
+                            lineHeight = 14.sp,
                             fontWeight = FontWeight.Bold,
                             color = statusBadgeColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
                     }
                 }
@@ -1203,7 +1370,7 @@ private fun SettingsSectionCard(
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
-                        .size(20.dp)
+                        .size(21.dp)
                         .rotate(chevronRotation)
                 )
             }
@@ -1219,7 +1386,7 @@ private fun SettingsSectionCard(
                         .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
                 ) {
                     HorizontalDivider(
-                        modifier = Modifier.padding(bottom = 12.dp),
+                        modifier = Modifier.padding(bottom = 14.dp),
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
                     )
                     content()

@@ -76,8 +76,8 @@ val SiriSmsTypography = Typography(
     ),
     titleLarge = TextStyle(
         fontFamily = OutfitFontFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 18.5.sp,
+        fontWeight = FontWeight.Bold,
+        fontSize = 19.sp,
         lineHeight = 24.sp,
         letterSpacing = (-0.15).sp
     ),
@@ -86,13 +86,13 @@ val SiriSmsTypography = Typography(
         fontWeight = FontWeight.SemiBold,
         fontSize = 16.sp,
         lineHeight = 21.5.sp,
-        letterSpacing = (-0.1).sp
+        letterSpacing = (-0.05).sp
     ),
     titleSmall = TextStyle(
-        fontFamily = PlusJakartaSansFontFamily,
+        fontFamily = OutfitFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
-        lineHeight = 19.sp,
+        fontSize = 15.sp,
+        lineHeight = 20.sp,
         letterSpacing = 0.sp
     ),
     bodyLarge = TextStyle(
@@ -105,36 +105,36 @@ val SiriSmsTypography = Typography(
     bodyMedium = TextStyle(
         fontFamily = PlusJakartaSansFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 20.5.sp,
+        fontSize = 14.5.sp,
+        lineHeight = 21.sp,
         letterSpacing = 0.05.sp
     ),
     bodySmall = TextStyle(
         fontFamily = PlusJakartaSansFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 12.8.sp,
-        lineHeight = 18.sp,
+        fontSize = 13.sp,
+        lineHeight = 18.5.sp,
         letterSpacing = 0.1.sp
     ),
     labelLarge = TextStyle(
-        fontFamily = PlusJakartaSansFontFamily,
+        fontFamily = OutfitFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 13.8.sp,
+        fontSize = 14.sp,
         lineHeight = 18.sp,
         letterSpacing = 0.05.sp
     ),
     labelMedium = TextStyle(
-        fontFamily = PlusJakartaSansFontFamily,
+        fontFamily = OutfitFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
+        fontSize = 12.5.sp,
+        lineHeight = 16.5.sp,
         letterSpacing = 0.1.sp
     ),
     labelSmall = TextStyle(
         fontFamily = PlusJakartaSansFontFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = 11.2.sp,
-        lineHeight = 15.sp,
+        fontSize = 11.5.sp,
+        lineHeight = 15.5.sp,
         letterSpacing = 0.15.sp
     )
 )

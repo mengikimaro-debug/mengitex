@@ -321,6 +321,13 @@ fun ReferenceOutlinedCircleButton(
             .size(size)
             .clip(CircleShape)
             .background(bgColor)
+            .then(
+                if (!active) {
+                    Modifier.border(0.85.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                } else {
+                    Modifier
+                }
+            )
             .premiumBounceClickable(pressedScale = 0.93f, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -467,7 +474,7 @@ fun OneUi85SubScreenHeader(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis

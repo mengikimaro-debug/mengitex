@@ -10,17 +10,17 @@ import kotlin.math.abs
 // & soft matte charcoal dark mode. Zero neon, zero gloss, zero shiny gradients.
 // ============================================================================
 
-val SilkPearlBg = Color(0xFFF3F3F0)           // Warm matte alabaster-stone canvas (luminance ~0.90)
-val SilkPorcelainCard = Color(0xFFFCFBF9)     // Pure matte paper tonal card (distinct from canvas)
-val SilkCloudWell = Color(0xFFEAEAE5)         // Matte pebble recessed tray
-val SilkCloudBorder = Color(0xFFDFDFD9)       // Subtle matte hairline divider
-val SilkEmerald = Color(0xFF3B5978)           // Matte Pixel Nordic Slate-Blue primary (zero glare)
-val SilkEmeraldDeep = Color(0xFF2F4863)       // Deeper matte slate-blue
-val SilkEmeraldSoft = Color(0xFFDDE6F0)       // Soft dusty mist blue container
-val SilkEmeraldUnread = Color(0xFFEDF2F7)     // Subtle matte unread tint
-val SilkChampagne = Color(0xFF7C5D43)         // Matte warm clay / terracotta tertiary
-val SilkInk = Color(0xFF1B1C1E)               // Matte graphite primary ink
-val SilkSlateMuted = Color(0xFF5E6268)        // Matte ash secondary text
+val SilkPearlBg = Color(0xFFF1F2F4)           // Clean matte alabaster-mist canvas (luminance ~0.89)
+val SilkPorcelainCard = Color(0xFFFAFBFD)     // Crisp matte paper tonal card (clear lift over canvas)
+val SilkCloudWell = Color(0xFFE6E8EC)         // Matte slate-pebble recessed tray
+val SilkCloudBorder = Color(0xFFD5D9E0)       // Crisp matte hairline divider
+val SilkEmerald = Color(0xFF2F5275)           // Deep matte Pixel Nordic Slate-Blue primary (zero glare)
+val SilkEmeraldDeep = Color(0xFF24415E)       // Deeper matte slate-blue
+val SilkEmeraldSoft = Color(0xFFDCE6F2)       // Soft matte mist-blue container
+val SilkEmeraldUnread = Color(0xFFEAF0F7)     // Distinct matte unread tint
+val SilkChampagne = Color(0xFF7A593E)         // Matte warm clay / terracotta tertiary
+val SilkInk = Color(0xFF14171C)               // Deep crisp matte graphite primary ink
+val SilkSlateMuted = Color(0xFF4F5662)        // High-contrast matte ash secondary text
 val SilkAmbientShadow = Color(0x00000000)     // Zero shadow glow (flat matte M3 tonal depth)
 val SilkEmeraldGlow = Color(0x00000000)       // Zero colored glow
 
@@ -100,16 +100,16 @@ val LightBg = SilkPearlBg
 val LightSurface = SilkPorcelainCard
 val LightSurfaceLowest = SilkPorcelainCard
 val LightSurfaceLow = SilkCloudWell
-val LightSurfaceVariant = Color(0xFFE2E2DC)
-val LightSurfaceElevated = Color(0xFFD9D9D2)
-val LightSurfaceHighest = Color(0xFFCFCFC7)
-val LightOutline = Color(0xFFB8B9B2)
+val LightSurfaceVariant = Color(0xFFDFE2E8)
+val LightSurfaceElevated = Color(0xFFD6DAE1)
+val LightSurfaceHighest = Color(0xFFCBCFD8)
+val LightOutline = Color(0xFF9EA5B0)
 val LightOutlineVariant = SilkCloudBorder
 
 val LightPrimary = SilkEmerald
 val LightOnPrimary = Color(0xFFFFFFFF)
 val LightPrimaryContainer = SilkEmeraldSoft
-val LightOnPrimaryContainer = Color(0xFF16293D)
+val LightOnPrimaryContainer = Color(0xFF13263A)
 
 val LightSecondary = Color(0xFF56616B)
 val LightOnSecondary = Color(0xFFFFFFFF)

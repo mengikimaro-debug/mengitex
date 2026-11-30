@@ -789,7 +789,7 @@ fun InboxAndReportsScreen(
                                     text = s.searchMatchesCount(totalMatches),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = Color.White
+                                    color = MaterialTheme.colorScheme.onPrimary
                                 )
                             }
                         }

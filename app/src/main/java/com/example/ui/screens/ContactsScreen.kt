@@ -397,8 +397,8 @@ fun ContactsScreen(
                                         .clip(avatarShape)
                                         .background(if (isSelected) MaterialTheme.colorScheme.primary else avatarBg)
                                         .border(
-                                            width = if (isSelected) 1.4.dp else 0.75.dp,
-                                            color = if (isSelected) MaterialTheme.colorScheme.primary else if (isDark) Color.White.copy(alpha = 0.12f) else Color.White,
+                                            width = if (isSelected) 1.4.dp else 0.8.dp,
+                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
                                             shape = avatarShape
                                         ),
                                     contentAlignment = Alignment.Center
@@ -407,7 +407,7 @@ fun ContactsScreen(
                                         text = initials,
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = if (isSelected) Color.White else avatarFg
+                                        color = if (isSelected) MaterialTheme.colorScheme.onPrimary else avatarFg
                                     )
                                 }
                                 if (isSelected) {
@@ -422,7 +422,7 @@ fun ContactsScreen(
                                         Icon(
                                             imageVector = Icons.Filled.Check,
                                             contentDescription = null,
-                                            tint = Color.White,
+                                            tint = MaterialTheme.colorScheme.onPrimary,
                                             modifier = Modifier.size(11.dp)
                                         )
                                     }
