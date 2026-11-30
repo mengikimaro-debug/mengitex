@@ -63,7 +63,7 @@ fun ScheduleScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         OneUi85SubScreenHeader(
             title = s.scheduleTitle,
-            subtitle = s.schedulePendingHeader(scheduledMessages.size),
+            subtitle = if (scheduledMessages.isNotEmpty()) s.schedulePendingHeader(scheduledMessages.size) else null,
             backIcon = Icons.AutoMirrored.Filled.ArrowBack,
             backContentDescription = s.cdBack,
             backTestTag = "schedule_back_button",
@@ -96,12 +96,6 @@ fun ScheduleScreen(
                         )
                     }
                     Text(text = s.scheduleEmptyTitle, style = MaterialTheme.typography.titleLarge)
-                    Text(
-                        text = s.scheduleEmptyHint,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
                     Button(
                         onClick = onCreateNewSchedule,
                         shape = RoundedCornerShape(14.dp),

@@ -8,9 +8,24 @@ import android.content.Intent
 import android.net.Uri
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -19,13 +34,16 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,6 +52,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
@@ -81,6 +100,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -100,14 +120,29 @@ import com.example.security.SmsAdBlockerEngine
 import com.example.security.isEmulatorOrVirtualStream
 import com.example.service.ContactsLoader
 import com.example.ui.InboxFilter
+import com.example.ui.components.MengiEmphasizedAccelerate
+import com.example.ui.components.MengiEmphasizedDecelerate
+import com.example.ui.components.MengiStandardEasing
 import com.example.ui.components.MengiTexLogoMark
 import com.example.ui.components.NextGenFilterPill
 import com.example.ui.components.NextGenGlassSurface
 import com.example.ui.components.NextGenGradientFab
 import com.example.ui.components.OneUiListDivider
 import com.example.ui.components.OneUiViewingHeader
+import com.example.ui.components.atelierHardShadow
+import com.example.ui.components.auraGlassBevelBrush
+import com.example.ui.components.mengiPopScaleEnter
+import com.example.ui.components.mengiPopScaleExit
 import com.example.ui.components.oneUiGroupedItemShape
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.sp
+import com.example.ui.theme.AtelierAcidLime
+import com.example.ui.theme.AtelierInk
+import com.example.ui.theme.AtelierPaperCard
+import com.example.ui.theme.AtelierPaperSand
+import com.example.ui.theme.AtelierVermilionTint
+import com.example.ui.theme.AuraAquaDeep
+import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.android17AvatarColors
 import com.example.ui.theme.conversationRowBorderColor
 import com.example.ui.theme.conversationRowContainerColor
@@ -481,81 +516,243 @@ fun InboxAndReportsScreen(
         }
     }
 
-    // Auto-detect what the user is searching for while typing
-    val detectedIntentLabel = remember(trimmedQuery, queryDigits, conversations, matchedNewContacts, s) {
-        if (trimmedQuery.isEmpty()) ""
-        else when {
-            queryDigits.length >= 3 && queryDigits.length >= trimmedQuery.count { it.isLetterOrDigit() } - 1 ->
-                s.searchDetectedNumber
-            conversations.any { it.matchedMessage != null } &&
-                conversations.none { it.displayName.contains(trimmedQuery, ignoreCase = true) } ->
-                s.searchDetectedMessage
-            else -> s.searchDetectedContact
-        }
-    }
-
     val totalMatches = conversations.size + matchedNewContacts.size
     val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val unreadThreadsTotal = remember(conversations) { conversations.count { it.unreadCount > 0 } }
-    val oneUiHeaderSubtitle = remember(conversations.size, unreadThreadsTotal, isSw, activeFilter) {
-        when {
-            unreadThreadsTotal > 0 -> if (isSw) {
-                "Mazungumzo $unreadThreadsTotal hayajasomwa • Jumla ${conversations.size}"
-            } else {
-                "$unreadThreadsTotal unread • ${conversations.size} conversations"
-            }
-            else -> if (isSw) {
-                "Mazungumzo ${conversations.size}"
-            } else {
-                "${conversations.size} conversations"
-            }
-        }
-    }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+    ) {
         LazyColumn(
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 92.dp),
-            verticalArrangement = Arrangement.spacedBy(0.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 112.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.fillMaxSize()
         ) {
-            // 1. Authentic Samsung One UI Viewing-Area Large Header at the top
-            if (trimmedQuery.isEmpty()) {
-                item(key = "oneui_inbox_viewing_header", contentType = "oneui_header") {
-                    OneUiViewingHeader(
-                        title = when (activeFilter) {
-                            InboxFilter.BLOCKED_ADS -> s.filterBlockedAds
-                            InboxFilter.UNKNOWN_SILENT -> s.filterUnknownSilent
-                            InboxFilter.SECRET -> s.filterSecret
-                            else -> s.tabMessages
-                        },
-                        subtitle = oneUiHeaderSubtitle
-                    )
+            // 0. Curated Circular "Recent Orbit" Contact Strip (Bespoke Designer Story-Style Quick Access)
+            if (trimmedQuery.isEmpty() && activeFilter == InboxFilter.ALL && conversations.isNotEmpty()) {
+                item(key = "inbox_active_deck_rail", contentType = "active_deck") {
+                    val quickThreads = remember(conversations) { conversations.take(8) }
+                    val unreadRingColor = MaterialTheme.colorScheme.primary
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+                    ) {
+                        items(quickThreads, key = { "deck_${it.normalizedPhone}" }) { quick ->
+                            val (qBg, qFg) = remember(quick.normalizedPhone, isDarkTheme) {
+                                android17AvatarColors(quick.normalizedPhone, isDarkTheme)
+                            }
+                            val shortLabel = remember(quick.displayName) {
+                                quick.displayName.trim().substringBefore(" ").take(10)
+                            }
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier
+                                    .width(62.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .clickable { onOpenConversation(quick.displayName, quick.phoneNumber) }
+                                    .padding(vertical = 2.dp)
+                            ) {
+                                Box(modifier = Modifier.size(58.dp)) {
+                                    // Crisp matte ring for unread contacts
+                                    Box(
+                                        modifier = Modifier
+                                            .size(56.dp)
+                                            .align(Alignment.Center)
+                                            .clip(CircleShape)
+                                            .border(
+                                                width = if (quick.unreadCount > 0) 1.8.dp else 1.dp,
+                                                color = if (quick.unreadCount > 0) {
+                                                    unreadRingColor
+                                                } else {
+                                                    MaterialTheme.colorScheme.outlineVariant
+                                                },
+                                                shape = CircleShape
+                                            )
+                                            .padding(3.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .clip(CircleShape)
+                                                .background(qBg),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = extractInitials(quick.displayName),
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = qFg
+                                            )
+                                        }
+                                    }
+                                    if (quick.unreadCount > 0) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.BottomEnd)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.primary)
+                                                .border(
+                                                    1.8.dp,
+                                                    MaterialTheme.colorScheme.background,
+                                                    CircleShape
+                                                )
+                                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                                        ) {
+                                            Text(
+                                                text = if (quick.unreadCount > 9) "9+" else "${quick.unreadCount}",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onPrimary
+                                            )
+                                        }
+                                    } else if (quick.isPinned) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.BottomEnd)
+                                                .size(18.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.tertiaryContainer)
+                                                .border(1.5.dp, MaterialTheme.colorScheme.background, CircleShape),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.PushPin,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.tertiary,
+                                                modifier = Modifier.size(10.dp).rotate(45f)
+                                            )
+                                        }
+                                    }
+                                }
+                                Text(
+                                    text = shortLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (quick.unreadCount > 0) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (quick.unreadCount > 0) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
-            // 2. Samsung One UI Borderless Soft Search Pill
+            // 1. Matte Android Vision Segmented Filter Control
+            if (trimmedQuery.isEmpty()) {
+                item(key = "inbox_filter_or_scope_pills", contentType = "filter_pills") {
+                    val activeFilterIdx = visibleFilters.indexOf(activeFilter).coerceAtLeast(0)
+                    val ribbonShape = RoundedCornerShape(50)
+                    val pillShape = RoundedCornerShape(50)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp)
+                            .clip(ribbonShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                            .border(0.85.dp, MaterialTheme.colorScheme.outlineVariant, ribbonShape)
+                    ) {
+                        BoxWithConstraints(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(4.dp)
+                        ) {
+                            val segW = maxWidth / visibleFilters.size.toFloat()
+                            val glideOffset by animateDpAsState(
+                                targetValue = segW * activeFilterIdx,
+                                animationSpec = spring(
+                                    dampingRatio = 0.80f,
+                                    stiffness = Spring.StiffnessMediumLow
+                                ),
+                                label = "inbox_filter_glide"
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .offset(x = glideOffset)
+                                    .width(segW)
+                                    .fillMaxHeight()
+                                    .clip(pillShape)
+                                    .background(MaterialTheme.colorScheme.primary)
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                visibleFilters.forEach { entry ->
+                                    val isSel = activeFilter == entry
+                                    val label = when (entry) {
+                                        InboxFilter.ALL, InboxFilter.REPORTS -> s.filterAll
+                                        InboxFilter.BLOCKED_ADS -> if (blockedAdsMessageCount > 0) {
+                                            "${s.filterBlockedAds} ($blockedAdsMessageCount)"
+                                        } else {
+                                            s.filterBlockedAds
+                                        }
+                                        InboxFilter.UNKNOWN_SILENT -> s.filterUnknownSilent
+                                        InboxFilter.SECRET -> s.filterSecret
+                                    }
+                                    val tabTextColor by animateColorAsState(
+                                        targetValue = if (isSel) {
+                                            MaterialTheme.colorScheme.onPrimary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        animationSpec = tween(180, easing = MengiStandardEasing),
+                                        label = "inbox_seg_text_${entry.name}"
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                            .clip(pillShape)
+                                            .clickable { onSelectFilter(entry) }
+                                            .padding(horizontal = 4.dp)
+                                            .testTag("inbox_filter_${entry.name.lowercase()}"),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                            color = tabTextColor,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. Matte Android M3 Search Bar Capsule
             item(key = "inbox_search_pill", contentType = "search_pill") {
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                    tonalElevation = 0.dp,
-                    shadowElevation = 0.dp,
+                val searchShape = RoundedCornerShape(50)
+                val isSearching = searchQuery.isNotEmpty()
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 2.dp, vertical = 6.dp)
+                        .clip(searchShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .border(
+                            width = if (isSearching) 1.3.dp else 0.85.dp,
+                            color = if (isSearching) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                            shape = searchShape
+                        )
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 13.dp),
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Search,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
+                            tint = if (isSearching) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(19.dp)
                         )
                         Box(modifier = Modifier.weight(1f)) {
                             if (searchQuery.isEmpty()) {
@@ -582,23 +779,24 @@ fun InboxAndReportsScreen(
                             )
                         }
                         if (trimmedQuery.isNotEmpty()) {
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(MaterialTheme.colorScheme.primary)
+                                    .padding(horizontal = 9.dp, vertical = 3.dp)
                             ) {
                                 Text(
                                     text = s.searchMatchesCount(totalMatches),
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White
                                 )
                             }
                         }
                         AnimatedVisibility(
                             visible = searchQuery.isNotEmpty(),
-                            enter = EnterTransition.None,
-                            exit = ExitTransition.None
+                            enter = mengiPopScaleEnter(),
+                            exit = mengiPopScaleExit()
                         ) {
                             IconButton(
                                 onClick = {
@@ -619,37 +817,15 @@ fun InboxAndReportsScreen(
                 }
             }
 
-            // 3. Live Smart Search Scope Pills OR One UI Filter Pills
-            item(key = "inbox_filter_or_scope_pills", contentType = "filter_pills") {
-                if (trimmedQuery.isNotEmpty()) {
+            // 3. Live Smart Search Scope Pills when searching
+            if (trimmedQuery.isNotEmpty()) {
+                item(key = "inbox_search_scope_pills", contentType = "filter_pills") {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 4.dp, bottom = 10.dp),
+                            .padding(bottom = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.AutoAwesome,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = "$detectedIntentLabel • \"$trimmedQuery\"",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = 2.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -668,31 +844,6 @@ fun InboxAndReportsScreen(
                                     modifier = Modifier.testTag("search_scope_${scope.name.lowercase()}")
                                 )
                             }
-                        }
-                    }
-                } else {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    ) {
-                        items(visibleFilters) { entry ->
-                            val label = when (entry) {
-                                InboxFilter.ALL, InboxFilter.REPORTS -> s.filterAll
-                                InboxFilter.BLOCKED_ADS -> if (blockedAdsMessageCount > 0) {
-                                    "${s.filterBlockedAds} ($blockedAdsMessageCount)"
-                                } else {
-                                    s.filterBlockedAds
-                                }
-                                InboxFilter.UNKNOWN_SILENT -> s.filterUnknownSilent
-                                InboxFilter.SECRET -> s.filterSecret
-                            }
-                            NextGenFilterPill(
-                                selected = activeFilter == entry,
-                                label = label,
-                                onClick = { onSelectFilter(entry) },
-                                modifier = Modifier.testTag("inbox_filter_${entry.name.lowercase()}")
-                            )
                         }
                     }
                 }
@@ -852,60 +1003,51 @@ fun InboxAndReportsScreen(
                 }
             }
 
-            // 6. Conversation List / Skeleton / Empty State
+            // 6. Conversation List / Animated Shimmer Skeleton / Empty State
             if (isMessagesLoading && conversations.isEmpty() && matchedNewContacts.isEmpty()) {
-                items(count = 5, key = { idx -> "inbox_skeleton_$idx" }) { idx ->
-                    val skeletonRowBg = conversationRowContainerColor(
-                        isDark = isDarkTheme,
-                        isSelected = false,
-                        hasUnread = false
+                items(count = 6, key = { idx -> "inbox_skeleton_$idx" }) { idx ->
+                    val shimmerTransition = rememberInfiniteTransition(label = "inbox_sk_$idx")
+                    val pulseAlpha by shimmerTransition.animateFloat(
+                        initialValue = 0.42f,
+                        targetValue = 0.92f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(850, easing = MengiStandardEasing),
+                            repeatMode = RepeatMode.Reverse
+                        ),
+                        label = "inbox_sk_alpha_$idx"
                     )
-                    val skShape = oneUiGroupedItemShape(idx, 5)
-                    Surface(
-                        shape = skShape,
-                        color = skeletonRowBg,
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(74.dp)
+                            .padding(horizontal = 4.dp, vertical = 12.dp)
+                            .graphicsLayer { alpha = pulseAlpha },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            Row(
+                        Box(
+                            modifier = Modifier
+                                .size(52.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                                )
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth(0.45f)
-                                            .height(12.dp)
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth(0.78f)
-                                            .height(10.dp)
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                                    )
-                                }
-                            }
-                            if (idx < 4) {
-                                OneUiListDivider()
-                            }
+                                    .fillMaxWidth(0.42f)
+                                    .height(13.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.74f)
+                                    .height(11.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                            )
                         }
                     }
                 }
@@ -990,15 +1132,15 @@ fun InboxAndReportsScreen(
                     contentType = { _, _ -> "conversation_row" }
                 ) { index, thread ->
                     val isThreadSelected = thread.normalizedPhone in selectedThreadKeys
-                    val groupedShape = oneUiGroupedItemShape(index, conversations.size)
                     PremiumConversationRow(
                         thread = thread,
-                        rowShape = groupedShape,
-                        showBottomDivider = index < conversations.lastIndex,
+                        rowShape = RoundedCornerShape(20.dp),
+                        showBottomDivider = false,
                         highlightQuery = trimmedQuery,
                         isSelected = isThreadSelected,
                         isSelectionMode = isSelectionMode,
                         isDark = isDarkTheme,
+                        modifier = Modifier.animateItem(),
                         onViewProfile = {
                             if (isSelectionMode) {
                                 selectedThreadKeys = if (isThreadSelected) {
@@ -1134,7 +1276,18 @@ fun InboxAndReportsScreen(
             }
         }
 
-        if (isSelectionMode && popViewAnchorThread == null) {
+        AnimatedVisibility(
+            visible = isSelectionMode && popViewAnchorThread == null,
+            enter = slideInVertically(
+                animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
+                initialOffsetY = { it }
+            ) + fadeIn(tween(180)),
+            exit = slideOutVertically(
+                animationSpec = tween(180, easing = MengiEmphasizedAccelerate),
+                targetOffsetY = { it }
+            ) + fadeOut(tween(130)),
+            modifier = Modifier.align(Alignment.BottomCenter)
+        ) {
             val allVisibleKeys = conversations.mapTo(HashSet(conversations.size)) { it.normalizedPhone }
             val isAllSelected = allVisibleKeys.isNotEmpty() && selectedThreadKeys.containsAll(allVisibleKeys)
             val allSelectedPinned = selectedThreadKeys.isNotEmpty() && selectedThreadKeys.all { it in pinnedChats }
@@ -1168,18 +1321,23 @@ fun InboxAndReportsScreen(
                 },
                 onExitSelection = {
                     selectedThreadKeys = emptySet()
-                },
-                modifier = Modifier.align(Alignment.BottomCenter)
+                }
             )
-        } else {
+        }
+
+        AnimatedVisibility(
+            visible = !(isSelectionMode && popViewAnchorThread == null),
+            enter = mengiPopScaleEnter(),
+            exit = mengiPopScaleExit(),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 18.dp, bottom = 12.dp)
+        ) {
             NextGenGradientFab(
-                text = s.btnNewMessage,
+                text = "",
                 icon = Icons.Filled.Edit,
                 onClick = onQuickCompose,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 18.dp, bottom = 10.dp)
-                    .testTag("inbox_compose_fab")
+                modifier = Modifier.testTag("inbox_compose_fab")
             )
         }
     }
@@ -1327,12 +1485,13 @@ fun InboxAndReportsScreen(
 @Composable
 private fun PremiumConversationRow(
     thread: ConversationThread,
-    rowShape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(26.dp),
+    rowShape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(20.dp),
     showBottomDivider: Boolean = false,
     highlightQuery: String = "",
     isSelected: Boolean = false,
     isSelectionMode: Boolean = false,
     isDark: Boolean = false,
+    modifier: Modifier = Modifier,
     onViewProfile: () -> Unit = {},
     onAllowBlockedAd: (() -> Unit)? = null,
     onClick: () -> Unit,
@@ -1350,71 +1509,111 @@ private fun PremiumConversationRow(
     val highlightColor = MaterialTheme.colorScheme.primary
     val highlightBg = MaterialTheme.colorScheme.primaryContainer
 
-    val rowBg = conversationRowContainerColor(
-        isDark = isDark,
-        isSelected = isSelected,
-        hasUnread = hasUnread,
-        isBlockedAd = thread.isBlockedAdThread
+    val cardShape = RoundedCornerShape(24.dp)
+    val avatarShape = CircleShape
+    val targetRowBg = when {
+        isSelected -> MaterialTheme.colorScheme.primaryContainer
+        thread.isBlockedAdThread -> MaterialTheme.colorScheme.errorContainer
+        hasUnread -> conversationRowContainerColor(
+            isSelected = false,
+            isBlockedAd = false,
+            hasUnread = true,
+            isDark = isDark
+        )
+        else -> MaterialTheme.colorScheme.surfaceContainerLowest
+    }
+    val rowBg by animateColorAsState(
+        targetValue = targetRowBg,
+        animationSpec = tween(200, easing = MengiStandardEasing),
+        label = "conv_row_bg"
     )
+    val rowBorderColor = when {
+        isSelected -> MaterialTheme.colorScheme.primary
+        thread.isBlockedAdThread -> MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
+        hasUnread -> MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+        else -> MaterialTheme.colorScheme.outlineVariant
+    }
 
-    Surface(
-        shape = rowShape,
-        color = rowBg,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-        modifier = Modifier
+    Box(
+        modifier = modifier
             .fillMaxWidth()
-            .clip(rowShape)
+            .clip(cardShape)
+            .background(rowBg)
+            .border(
+                width = if (isSelected) 1.3.dp else 0.85.dp,
+                color = rowBorderColor,
+                shape = cardShape
+            )
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
             )
             .testTag("conversation_row_${thread.normalizedPhone}")
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = 14.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
+            horizontalArrangement = Arrangement.spacedBy(13.dp)
         ) {
-            // Android 17 Solid Tonal Monogram Circle Avatar (no gradient, no extra badge clutter)
+            // Smooth Circular Matte Avatar with Animated Selection Checkmark
             Box(
                 contentAlignment = Alignment.BottomEnd,
                 modifier = Modifier
-                    .clip(CircleShape)
+                    .clip(avatarShape)
                     .clickable(onClick = onViewProfile)
                     .testTag("inbox_avatar_profile_${thread.normalizedPhone}")
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(if (isSelected) MaterialTheme.colorScheme.primary else avatarBg),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (isSelected) {
-                        Icon(
-                            imageVector = Icons.Filled.Check,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    } else if (thread.isSilentUnknownThread && thread.displayName == thread.phoneNumber) {
-                        Icon(
-                            imageVector = Icons.Filled.NotificationsOff,
-                            contentDescription = s.contactDetailsViewProfileCd,
-                            tint = avatarFg,
-                            modifier = Modifier.size(21.dp)
-                        )
-                    } else {
-                        Text(
-                            text = extractInitials(thread.displayName),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = avatarFg
-                        )
+                AnimatedContent(
+                    targetState = isSelected,
+                    transitionSpec = {
+                        (scaleIn(
+                            initialScale = 0.72f,
+                            animationSpec = spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMedium)
+                        ) + fadeIn(tween(150))) togetherWith
+                            (scaleOut(targetScale = 0.72f, animationSpec = tween(110)) + fadeOut(tween(110)))
+                    },
+                    label = "avatar_select_swap"
+                ) { selected ->
+                    Box(
+                        modifier = Modifier
+                            .size(52.dp)
+                            .clip(avatarShape)
+                            .background(if (selected) MaterialTheme.colorScheme.primary else avatarBg)
+                            .border(
+                                width = if (hasUnread || selected) 1.5.dp else 0.75.dp,
+                                color = if (hasUnread || selected) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant
+                                },
+                                shape = avatarShape
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (selected) {
+                            Icon(
+                                imageVector = Icons.Filled.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        } else if (thread.isSilentUnknownThread && thread.displayName == thread.phoneNumber) {
+                            Icon(
+                                imageVector = Icons.Filled.NotificationsOff,
+                                contentDescription = s.contactDetailsViewProfileCd,
+                                tint = avatarFg,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        } else {
+                            Text(
+                                text = extractInitials(thread.displayName),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = avatarFg
+                            )
+                        }
                     }
                 }
                 if (thread.hasSecretMessage && !isSelected) {
@@ -1429,121 +1628,92 @@ private fun PremiumConversationRow(
                         Icon(
                             imageVector = Icons.Filled.LocalFireDepartment,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                            tint = MaterialTheme.colorScheme.tertiary,
                             modifier = Modifier.size(11.dp)
                         )
                     }
                 }
             }
 
-            // Name, Time, Preview & Clean Unread Count Pill
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = buildSearchHighlightedText(
-                                    text = thread.displayName,
-                                    query = highlightQuery,
-                                    highlightColor = highlightColor,
-                                    highlightBg = highlightBg
-                                ),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = if (hasUnread) FontWeight.Bold else FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = buildSearchHighlightedText(
+                                text = thread.displayName,
+                                query = highlightQuery,
+                                highlightColor = highlightColor,
+                                highlightBg = highlightBg
+                            ),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = if (hasUnread) FontWeight.Bold else FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (thread.isPinned) {
+                            Icon(
+                                imageVector = Icons.Filled.PushPin,
+                                contentDescription = if (s.btnCancel == "Ghairi") "Imebandikwa Juu" else "Pinned",
+                                tint = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier
+                                    .size(14.dp)
+                                    .rotate(45f)
+                                    .testTag("pinned_chat_badge_${thread.normalizedPhone}")
                             )
-                            if (thread.isBlockedAdThread) {
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = MaterialTheme.colorScheme.errorContainer
-                                ) {
-                                    Text(
-                                        text = "ADS",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onErrorContainer,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
-                                    )
-                                }
+                        }
+                        if (thread.isBlockedAdThread) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(MaterialTheme.colorScheme.errorContainer)
+                                    .padding(horizontal = 7.dp, vertical = 1.dp)
+                            ) {
+                                Text(
+                                    text = "Ads",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.error
+                                )
                             }
                         }
-                        if (thread.phoneNumber.isNotBlank() && !thread.phoneNumber.equals(thread.displayName, ignoreCase = true)) {
-                            Text(
-                                text = buildSearchHighlightedText(
-                                    text = thread.phoneNumber,
-                                    query = highlightQuery,
-                                    highlightColor = highlightColor,
-                                    highlightBg = highlightBg
-                                ),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
                     }
+
                     Spacer(modifier = Modifier.width(8.dp))
+
                     if (onAllowBlockedAd != null) {
                         Surface(
                             onClick = onAllowBlockedAd,
                             shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.secondaryContainer
+                            color = MaterialTheme.colorScheme.primaryContainer
                         ) {
                             Text(
                                 text = s.adBlockerAllowSenderBtn,
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
                     } else {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            if (thread.isPinned) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                    modifier = Modifier.testTag("pinned_chat_badge_${thread.normalizedPhone}")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.PushPin,
-                                        contentDescription = if (s.btnCancel == "Ghairi") "Imebandikwa Juu" else "Pinned",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier
-                                            .padding(4.dp)
-                                            .size(12.dp)
-                                            .rotate(45f)
-                                    )
-                                }
-                            }
-                            Text(
-                                text = formattedTime,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (hasUnread) FontWeight.Bold else FontWeight.Normal,
-                                color = if (hasUnread) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                }
-                            )
-                        }
+                        Text(
+                            text = formattedTime,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (hasUnread) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (hasUnread) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
 
@@ -1564,7 +1734,7 @@ private fun PremiumConversationRow(
                             imageVector = tickIcon,
                             contentDescription = null,
                             tint = tickColor,
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(14.dp)
                         )
                     }
 
@@ -1584,17 +1754,13 @@ private fun PremiumConversationRow(
                                 text = s.secretCardMask,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.tertiary,
-                                fontWeight = FontWeight.Medium,
+                                fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
                     } else {
-                        val preview = if (previewMsg.direction == MessageDirection.OUTGOING) {
-                            "${s.convYouPrefix}: ${previewMsg.body}"
-                        } else {
-                            previewMsg.body
-                        }
+                        val preview = previewMsg.body
                         Text(
                             text = buildSearchHighlightedText(
                                 text = preview,
@@ -1603,7 +1769,7 @@ private fun PremiumConversationRow(
                                 highlightBg = highlightBg
                             ),
                             style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = if (hasUnread) FontWeight.SemiBold else FontWeight.Normal,
+                            fontWeight = if (hasUnread) FontWeight.Medium else FontWeight.Normal,
                             color = if (hasUnread) {
                                 MaterialTheme.colorScheme.onSurface
                             } else {
@@ -1620,11 +1786,11 @@ private fun PremiumConversationRow(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
                                 .background(MaterialTheme.colorScheme.primary)
-                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                                .padding(horizontal = 8.dp, vertical = 2.5.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = thread.unreadCount.toString(),
+                                text = if (thread.unreadCount > 99) "99+" else thread.unreadCount.toString(),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimary
@@ -1640,10 +1806,6 @@ private fun PremiumConversationRow(
                     }
                 }
             }
-        }
-        if (showBottomDivider) {
-            OneUiListDivider()
-        }
         }
     }
 }

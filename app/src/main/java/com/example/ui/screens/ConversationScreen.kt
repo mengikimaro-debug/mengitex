@@ -11,15 +11,14 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,6 +42,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
@@ -91,6 +92,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -112,8 +114,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -142,9 +146,31 @@ import com.example.service.ContactsLoader
 import com.example.service.DetectedSimCard
 import com.example.service.SmsDispatchManager
 import com.example.service.VoiceDictationHelper
+import com.example.ui.components.MengiStandardEasing
+import com.example.ui.components.PulsingStatusDot
+import com.example.ui.components.ReferenceOutlinedCircleButton
 import com.example.ui.components.VoiceWaveformVisualizer
+import com.example.ui.components.atelierHardShadow
+import com.example.ui.components.auraGlassBevelBrush
+import com.example.ui.components.mengiExpandEnter
+import com.example.ui.components.mengiExpandExit
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.theme.AtelierAcidLime
+import com.example.ui.theme.AtelierInk
+import com.example.ui.theme.AtelierPaperCard
+import com.example.ui.theme.AtelierPaperSand
+import com.example.ui.theme.AuraAquaDeep
+import com.example.ui.theme.AuraMintOnline
+import com.example.ui.theme.ChatDarkCanvasBg
+import com.example.ui.theme.ChatDarkIncomingBubble
+import com.example.ui.theme.ChatDarkOutgoingBubble
+import com.example.ui.theme.ChatOutgoingGradEnd
+import com.example.ui.theme.ChatOutgoingGradStart
+import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.LightSurfaceLow
+import com.example.ui.theme.LightTextPrimary
+import com.example.ui.theme.LightTextSecondary
 import com.example.ui.theme.android17AvatarColors
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -482,6 +508,7 @@ fun ConversationScreen(
     }
 
     val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val chatCanvasBg = MaterialTheme.colorScheme.background
     val (convAvatarBg, convAvatarFg) = remember(normPhone, isDarkTheme) {
         android17AvatarColors(normPhone, isDarkTheme)
     }
@@ -489,15 +516,14 @@ fun ConversationScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
             .imePadding()
     ) {
-        // 1. Authentic Full-Width Android 17 Google Messages Top Bar
+        // 1. Signature Sculpted Top Bar over Oceanic Teal Aurora Canvas
         Surface(
             color = if (isSelectionMode) {
                 MaterialTheme.colorScheme.primaryContainer
             } else {
-                MaterialTheme.colorScheme.background
+                Color.Transparent
             },
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
@@ -598,160 +624,173 @@ fun ConversationScreen(
                         }
                     }
                 } else {
-                    Row(
+                    val headerCapsuleShape = RoundedCornerShape(26.dp)
+                    val headerAvatarShape = CircleShape
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 6.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                            .clip(headerCapsuleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                            .border(0.85.dp, MaterialTheme.colorScheme.outlineVariant, headerCapsuleShape)
                     ) {
-                        IconButton(
-                            onClick = onBack,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("conversation_back_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = s.cdBack,
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-
-                        // Tappable Contact Header Target
                         Row(
                             modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(18.dp))
-                                .clickable { showContactProfile = true }
-                                .padding(horizontal = 4.dp, vertical = 3.dp)
-                                .testTag("conversation_open_profile_button"),
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(42.dp)
-                                    .clip(CircleShape)
-                                    .background(convAvatarBg),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = extractInitials(contactName),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = convAvatarFg
-                                )
-                            }
+                            ReferenceOutlinedCircleButton(
+                                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = s.cdBack,
+                                onClick = onBack,
+                                size = 40.dp,
+                                iconSize = 19.dp,
+                                modifier = Modifier.testTag("conversation_back_button")
+                            )
 
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(1.dp)
+                            // Tappable Contact Header Target with Circular Avatar + Pulsing Live Dot
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .clickable { showContactProfile = true }
+                                    .padding(horizontal = 2.dp, vertical = 2.dp)
+                                    .testTag("conversation_open_profile_button"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Text(
-                                        text = contactName.ifBlank { phoneNumber },
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    )
-                                    Icon(
-                                        imageVector = Icons.Filled.ChevronRight,
-                                        contentDescription = s.convProfileTitle,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp)
+                                Box(modifier = Modifier.size(44.dp)) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(42.dp)
+                                            .align(Alignment.Center)
+                                            .clip(headerAvatarShape)
+                                            .background(convAvatarBg)
+                                            .border(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), headerAvatarShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = extractInitials(contactName),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = convAvatarFg
+                                        )
+                                    }
+                                    PulsingStatusDot(
+                                        color = AuraMintOnline,
+                                        size = 8.dp,
+                                        modifier = Modifier.align(Alignment.BottomEnd)
                                     )
                                 }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
-                                    if (contactName.isNotBlank() && contactName != phoneNumber) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
                                         Text(
-                                            text = phoneNumber,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            fontWeight = FontWeight.Medium,
+                                            text = contactName.ifBlank { phoneNumber },
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f, fill = false)
                                         )
+                                        Icon(
+                                            imageVector = Icons.Filled.ChevronRight,
+                                            contentDescription = s.convProfileTitle,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
                                     }
-                                    if (activeSim != null) {
-                                        Surface(
-                                            shape = RoundedCornerShape(50),
-                                            color = MaterialTheme.colorScheme.secondaryContainer,
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(50))
-                                                .clickable(enabled = detectedSims.size > 1) {
-                                                    val idx = detectedSims.indexOfFirst { it.subscriptionId == activeSim.subscriptionId }
-                                                    val nextSim = detectedSims[(idx + 1) % detectedSims.size]
-                                                    onSelectSim(nextSim.subscriptionId)
-                                                }
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        if (contactName.isNotBlank() && contactName != phoneNumber) {
+                                            Text(
+                                                text = phoneNumber,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                fontWeight = FontWeight.Normal,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false)
+                                            )
+                                        }
+                                        if (activeSim != null) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(50))
+                                                    .background(MaterialTheme.colorScheme.primaryContainer)
+                                                    .clickable(enabled = detectedSims.size > 1) {
+                                                        val idx = detectedSims.indexOfFirst { it.subscriptionId == activeSim.subscriptionId }
+                                                        val nextSim = detectedSims[(idx + 1) % detectedSims.size]
+                                                        onSelectSim(nextSim.subscriptionId)
+                                                    }
                                             ) {
-                                                Icon(
-                                                    Icons.Filled.SimCard,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                                    modifier = Modifier.size(11.dp)
-                                                )
-                                                Text(
-                                                    text = activeSim.displayName,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    maxLines = 1
-                                                )
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                                ) {
+                                                    Icon(
+                                                        Icons.Filled.SimCard,
+                                                        contentDescription = null,
+                                                        tint = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.size(10.dp)
+                                                    )
+                                                    Text(
+                                                        text = activeSim.displayName,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        maxLines = 1
+                                                    )
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
-                        }
 
-                        // Quick Pin/Unpin Conversation Chat Action
-                        IconButton(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onTogglePinChat()
-                            },
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("conversation_pin_chat_button")
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (isChatPinned) MaterialTheme.colorScheme.primaryContainer
-                                        else Color.Transparent
-                                    ),
-                                contentAlignment = Alignment.Center
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Icon(
-                                    imageVector = if (isChatPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                                ReferenceOutlinedCircleButton(
+                                    icon = if (isChatPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
                                     contentDescription = if (settings.language == AppLanguage.SW) {
                                         if (isChatPinned) "Ondoa Bandiko la Chat" else "Bandika Chat Juu"
                                     } else {
                                         if (isChatPinned) "Unpin Chat" else "Pin Chat to Top"
                                     },
-                                    tint = if (isChatPinned) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier
-                                        .size(20.dp)
-                                        .rotate(45f)
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        onTogglePinChat()
+                                    },
+                                    size = 38.dp,
+                                    iconSize = 17.dp,
+                                    active = isChatPinned,
+                                    iconRotation = 45f,
+                                    modifier = Modifier.testTag("conversation_pin_chat_button")
+                                )
+                                ReferenceOutlinedCircleButton(
+                                    icon = Icons.Filled.Call,
+                                    contentDescription = if (settings.language == AppLanguage.SW) "Piga Simu" else "Call",
+                                    onClick = {
+                                        val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phoneNumber"))
+                                        runCatching { context.startActivity(dialIntent) }
+                                    },
+                                    size = 40.dp,
+                                    iconSize = 18.dp,
+                                    modifier = Modifier.testTag("conversation_call_button")
                                 )
                             }
                         }
@@ -763,8 +802,8 @@ fun ConversationScreen(
         // 1a. Pinned SMS Banner (tap to jump smoothly to pinned SMS, cycles if multiple)
         AnimatedVisibility(
             visible = pinnedThreadMessages.isNotEmpty(),
-            enter = expandVertically(animationSpec = tween(180, easing = FastOutSlowInEasing)) + fadeIn(tween(140)),
-            exit = shrinkVertically(animationSpec = tween(150, easing = FastOutSlowInEasing)) + fadeOut(tween(110))
+            enter = mengiExpandEnter(),
+            exit = mengiExpandExit()
         ) {
             val safeIdx = if (pinnedThreadMessages.isEmpty()) 0 else activePinnedBannerIndex % pinnedThreadMessages.size
             val currentPinnedMsg = pinnedThreadMessages.getOrNull(safeIdx)
@@ -874,8 +913,8 @@ fun ConversationScreen(
         // 1b. Optional Live In-Chat Search Pill
         AnimatedVisibility(
             visible = showInChatSearch,
-            enter = expandVertically(animationSpec = tween(180, easing = FastOutSlowInEasing)) + fadeIn(tween(140)),
-            exit = shrinkVertically(animationSpec = tween(150, easing = FastOutSlowInEasing)) + fadeOut(tween(110))
+            enter = mengiExpandEnter(),
+            exit = mengiExpandExit()
         ) {
             Surface(
                 shape = RoundedCornerShape(50),
@@ -982,15 +1021,16 @@ fun ConversationScreen(
                     Text(
                         text = s.convNoMessagesYet,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground
                     )
                 }
             } else {
                 LazyColumn(
                     state = listState,
                     reverseLayout = true,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom),
                     modifier = Modifier.fillMaxSize()
                 ) {
                     items(
@@ -1013,18 +1053,20 @@ fun ConversationScreen(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .animateItem()
                                         .padding(vertical = 6.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Surface(
                                         shape = RoundedCornerShape(50),
-                                        color = MaterialTheme.colorScheme.surfaceContainerHigh
+                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant)
                                     ) {
                                         Text(
                                             text = item.label,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            fontWeight = FontWeight.Medium,
+                                            fontWeight = FontWeight.SemiBold,
                                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                                         )
                                     }
@@ -1036,16 +1078,22 @@ fun ConversationScreen(
                                 val isRowSelected = isSelectionMode && msgId in selectedMessageIds
                                 val isMsgPinned = msgId in pinnedMessages
                                 val isJumpHighlighted = highlightedPinnedMessageId == msgId
-                                PremiumChatBubble(
-                                    message = item.message,
-                                    reaction = messageReactions[msgId],
-                                    isPinned = isMsgPinned,
-                                    isJumpHighlighted = isJumpHighlighted,
-                                    isSelectionMode = isSelectionMode,
-                                    isSelected = isRowSelected,
-                                    chatSizeScale = chatSizeScale,
-                                    latestIncomingReplyTimestamp = latestIncomingReplyTimestamp,
-                                    highlightQuery = inChatSearchQuery,
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .animateItem()
+                                ) {
+                                    PremiumChatBubble(
+                                        message = item.message,
+                                        isDarkTheme = isDarkTheme,
+                                        reaction = messageReactions[msgId],
+                                        isPinned = isMsgPinned,
+                                        isJumpHighlighted = isJumpHighlighted,
+                                        isSelectionMode = isSelectionMode,
+                                        isSelected = isRowSelected,
+                                        chatSizeScale = chatSizeScale,
+                                        latestIncomingReplyTimestamp = latestIncomingReplyTimestamp,
+                                        highlightQuery = inChatSearchQuery,
                                     onTapSecret = {
                                         if (isSelectionMode) {
                                             selectedMessageIds = if (isRowSelected) {
@@ -1089,10 +1137,11 @@ fun ConversationScreen(
                                     onCopyPhoneNumber = { num ->
                                         copyMessageBody(num)
                                     },
-                                    onOpenPhoneNumberOptions = { num ->
-                                        activePhoneSheetTarget = num
-                                    }
-                                )
+                                        onOpenPhoneNumberOptions = { num ->
+                                            activePhoneSheetTarget = num
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -1103,8 +1152,8 @@ fun ConversationScreen(
         // 3. Optional Secret Burn Armed Strip
         AnimatedVisibility(
             visible = isSecretBurnArmed,
-            enter = expandVertically(animationSpec = tween(170, easing = FastOutSlowInEasing)) + fadeIn(tween(130)),
-            exit = shrinkVertically(animationSpec = tween(140, easing = FastOutSlowInEasing)) + fadeOut(tween(100))
+            enter = mengiExpandEnter(),
+            exit = mengiExpandExit()
         ) {
             Surface(
                 color = MaterialTheme.colorScheme.tertiaryContainer,
@@ -1134,11 +1183,11 @@ fun ConversationScreen(
         // 4. Optional Live Voice Waveform Bar
         AnimatedVisibility(
             visible = isListeningVoice,
-            enter = expandVertically(animationSpec = tween(170, easing = FastOutSlowInEasing)) + fadeIn(tween(130)),
-            exit = shrinkVertically(animationSpec = tween(140, easing = FastOutSlowInEasing)) + fadeOut(tween(100))
+            enter = mengiExpandEnter(),
+            exit = mengiExpandExit()
         ) {
             Surface(
-                color = MaterialTheme.colorScheme.primaryContainer,
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -1154,7 +1203,7 @@ fun ConversationScreen(
                     Text(
                         text = s.voiceListeningHint,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
@@ -1163,8 +1212,8 @@ fun ConversationScreen(
         // 5. Optional Quick Templates Strip
         AnimatedVisibility(
             visible = showTemplatesTray && templates.isNotEmpty(),
-            enter = expandVertically(animationSpec = tween(180, easing = FastOutSlowInEasing)) + fadeIn(tween(140)),
-            exit = shrinkVertically(animationSpec = tween(150, easing = FastOutSlowInEasing)) + fadeOut(tween(110))
+            enter = mengiExpandEnter(),
+            exit = mengiExpandExit()
         ) {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
@@ -1281,68 +1330,68 @@ fun ConversationScreen(
             color = if (isSecretBurnArmed) {
                 MaterialTheme.colorScheme.tertiaryContainer
             } else {
-                MaterialTheme.colorScheme.background
+                chatCanvasBg
             },
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
+            val dockChipInactiveBg = MaterialTheme.colorScheme.surfaceContainerHigh
+            val dockChipInactiveFg = MaterialTheme.colorScheme.onSurfaceVariant
+            val composerPillBg = MaterialTheme.colorScheme.surfaceContainerLow
+            val composerPillFg = MaterialTheme.colorScheme.onSurface
+            val composerPillHint = MaterialTheme.colorScheme.onSurfaceVariant
+
             Column(modifier = Modifier.fillMaxWidth()) {
+                HorizontalDivider(
+                    thickness = 0.8.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant
+                )
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Compact Top Action Ribbon inside Composer Dock
+                    // Sleek Icon-Only Action Ribbon inside Composer Dock
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         val secretBg by animateColorAsState(
                             targetValue = if (isSecretBurnArmed) {
                                 MaterialTheme.colorScheme.tertiary
                             } else {
-                                MaterialTheme.colorScheme.surfaceContainerHigh
+                                dockChipInactiveBg
                             },
-                            animationSpec = tween(20),
+                            animationSpec = tween(180, easing = MengiStandardEasing),
                             label = "dock_secret_bg"
                         )
                         val secretFg by animateColorAsState(
                             targetValue = if (isSecretBurnArmed) {
                                 MaterialTheme.colorScheme.onTertiary
                             } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
+                                dockChipInactiveFg
                             },
-                            animationSpec = tween(20),
+                            animationSpec = tween(180, easing = MengiStandardEasing),
                             label = "dock_secret_fg"
                         )
                         Surface(
-                            shape = RoundedCornerShape(50),
+                            shape = CircleShape,
                             color = secretBg,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(50))
+                                .size(30.dp)
+                                .clip(CircleShape)
                                 .clickable { isSecretBurnArmed = !isSecretBurnArmed }
                                 .testTag("conversation_secret_toggle")
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
+                            Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Filled.LocalFireDepartment,
                                     contentDescription = s.secretBurnToggleTitle,
                                     tint = secretFg,
-                                    modifier = Modifier.size(12.dp)
-                                )
-                                Text(
-                                    text = s.convToolSecret,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontSize = 10.sp,
-                                    fontWeight = if (isSecretBurnArmed) FontWeight.Bold else FontWeight.Medium,
-                                    color = secretFg
+                                    modifier = Modifier.size(15.dp)
                                 )
                             }
                         }
@@ -1351,41 +1400,35 @@ fun ConversationScreen(
                             targetValue = if (showTemplatesTray) {
                                 MaterialTheme.colorScheme.primaryContainer
                             } else {
-                                MaterialTheme.colorScheme.surfaceContainerHigh
+                                dockChipInactiveBg
                             },
-                            animationSpec = tween(20),
+                            animationSpec = tween(180, easing = MengiStandardEasing),
                             label = "dock_tmpl_bg"
                         )
-                        val tmplFg = if (showTemplatesTray) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
+                        val tmplFg by animateColorAsState(
+                            targetValue = if (showTemplatesTray) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                dockChipInactiveFg
+                            },
+                            animationSpec = tween(180, easing = MengiStandardEasing),
+                            label = "dock_tmpl_fg"
+                        )
                         Surface(
-                            shape = RoundedCornerShape(50),
+                            shape = CircleShape,
                             color = tmplBg,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(50))
+                                .size(30.dp)
+                                .clip(CircleShape)
                                 .clickable { showTemplatesTray = !showTemplatesTray }
                                 .testTag("conversation_templates_toggle")
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
+                            Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Filled.Description,
                                     contentDescription = s.drawerTemplates,
                                     tint = tmplFg,
-                                    modifier = Modifier.size(12.dp)
-                                )
-                                Text(
-                                    text = s.convToolTemplates,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontSize = 10.sp,
-                                    fontWeight = if (showTemplatesTray) FontWeight.Bold else FontWeight.Medium,
-                                    color = tmplFg
+                                    modifier = Modifier.size(15.dp)
                                 )
                             }
                         }
@@ -1394,21 +1437,26 @@ fun ConversationScreen(
                             targetValue = if (isListeningVoice) {
                                 MaterialTheme.colorScheme.errorContainer
                             } else {
-                                MaterialTheme.colorScheme.surfaceContainerHigh
+                                dockChipInactiveBg
                             },
-                            animationSpec = tween(20),
+                            animationSpec = tween(180, easing = MengiStandardEasing),
                             label = "dock_mic_bg"
                         )
-                        val micFg = if (isListeningVoice) {
-                            MaterialTheme.colorScheme.onErrorContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
+                        val micFg by animateColorAsState(
+                            targetValue = if (isListeningVoice) {
+                                MaterialTheme.colorScheme.onErrorContainer
+                            } else {
+                                dockChipInactiveFg
+                            },
+                            animationSpec = tween(180, easing = MengiStandardEasing),
+                            label = "dock_mic_fg"
+                        )
                         Surface(
-                            shape = RoundedCornerShape(50),
+                            shape = CircleShape,
                             color = micBg,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(50))
+                                .size(30.dp)
+                                .clip(CircleShape)
                                 .clickable {
                                     if (!hasMicPermission) {
                                         onRequestMicPermission()
@@ -1422,67 +1470,49 @@ fun ConversationScreen(
                                 }
                                 .testTag("conversation_mic_button")
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
+                            Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = if (isListeningVoice) Icons.Filled.Stop else Icons.Filled.Mic,
                                     contentDescription = s.voiceDictateBtn,
                                     tint = micFg,
-                                    modifier = Modifier.size(12.dp)
-                                )
-                                Text(
-                                    text = s.convToolVoice,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontSize = 10.sp,
-                                    fontWeight = if (isListeningVoice) FontWeight.Bold else FontWeight.Medium,
-                                    color = micFg
+                                    modifier = Modifier.size(15.dp)
                                 )
                             }
                         }
 
                         val reportBg by animateColorAsState(
                             targetValue = if (settings.deliveryReportsEnabled) {
-                                MaterialTheme.colorScheme.secondaryContainer
+                                MaterialTheme.colorScheme.primaryContainer
                             } else {
-                                MaterialTheme.colorScheme.surfaceContainerHigh
+                                dockChipInactiveBg
                             },
-                            animationSpec = tween(20),
+                            animationSpec = tween(180, easing = MengiStandardEasing),
                             label = "dock_report_bg"
                         )
-                        val reportFg = if (settings.deliveryReportsEnabled) {
-                            MaterialTheme.colorScheme.onSecondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
+                        val reportFg by animateColorAsState(
+                            targetValue = if (settings.deliveryReportsEnabled) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                dockChipInactiveFg
+                            },
+                            animationSpec = tween(180, easing = MengiStandardEasing),
+                            label = "dock_report_fg"
+                        )
                         Surface(
-                            shape = RoundedCornerShape(50),
+                            shape = CircleShape,
                             color = reportBg,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(50))
+                                .size(30.dp)
+                                .clip(CircleShape)
                                 .clickable { onToggleDeliveryReport(!settings.deliveryReportsEnabled) }
                                 .testTag("conversation_delivery_report_toggle")
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
+                            Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Filled.DoneAll,
                                     contentDescription = s.settingsDeliveryReportTitle,
                                     tint = reportFg,
-                                    modifier = Modifier.size(12.dp)
-                                )
-                                Text(
-                                    text = s.convToolDeliveryReport,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontSize = 10.sp,
-                                    fontWeight = if (settings.deliveryReportsEnabled) FontWeight.Bold else FontWeight.Medium,
-                                    color = reportFg,
-                                    maxLines = 1
+                                    modifier = Modifier.size(15.dp)
                                 )
                             }
                         }
@@ -1491,29 +1521,29 @@ fun ConversationScreen(
 
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.primaryContainer,
+                            color = dockChipInactiveBg,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
                                 .clickable { showKeystoreSecurityDialog = true }
                                 .testTag("conversation_keystore_dock_chip")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.EnhancedEncryption,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.size(11.dp)
+                                    tint = dockChipInactiveFg,
+                                    modifier = Modifier.size(13.dp)
                                 )
                                 if (draftText.isNotEmpty()) {
                                     Text(
-                                        text = s.charPartsCounter(draftText.length, partCount),
+                                        text = "${draftText.length}",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontSize = 10.sp,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        color = dockChipInactiveFg,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1
                                     )
@@ -1526,13 +1556,13 @@ fun ConversationScreen(
                     val attached = pendingAttachment
                     AnimatedVisibility(
                         visible = attached != null,
-                        enter = expandVertically(animationSpec = tween(170, easing = FastOutSlowInEasing)) + fadeIn(tween(130)),
-                        exit = shrinkVertically(animationSpec = tween(140, easing = FastOutSlowInEasing)) + fadeOut(tween(100))
+                        enter = mengiExpandEnter(),
+                        exit = mengiExpandExit()
                     ) {
                         if (attached != null) {
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                color = composerPillBg,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -1561,19 +1591,17 @@ fun ConversationScreen(
                                             text = attached.fileName,
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            color = composerPillFg,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
-                                        Text(
-                                            text = if (attached.sizeLabel.isNotEmpty()) {
-                                                "${s.attachReadyLabel} • ${attached.sizeLabel}"
-                                            } else {
-                                                s.attachReadyLabel
-                                            },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
+                                        if (attached.sizeLabel.isNotEmpty()) {
+                                            Text(
+                                                text = attached.sizeLabel,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
                                     }
                                     IconButton(
                                         onClick = { pendingAttachment = null },
@@ -1582,6 +1610,7 @@ fun ConversationScreen(
                                         Icon(
                                             imageVector = Icons.Filled.Close,
                                             contentDescription = s.btnClose,
+                                            tint = composerPillHint,
                                             modifier = Modifier.size(14.dp)
                                         )
                                     }
@@ -1590,31 +1619,46 @@ fun ConversationScreen(
                         }
                     }
 
-                    // Native Android System SMS Composer Bar
+                    // Reference White Pill Composer + Crisp Circular Attach & Send Buttons
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.Bottom,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Box {
+                            val attachBg by animateColorAsState(
+                                targetValue = if (showAttachmentSheet) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                },
+                                animationSpec = tween(180, easing = MengiStandardEasing),
+                                label = "composer_attach_bg"
+                            )
+                            val attachRotation by animateFloatAsState(
+                                targetValue = if (showAttachmentSheet) 45f else 0f,
+                                animationSpec = spring(
+                                    dampingRatio = 0.68f,
+                                    stiffness = Spring.StiffnessMediumLow
+                                ),
+                                label = "composer_attach_rot"
+                            )
                             Box(
                                 modifier = Modifier
-                                    .size(48.dp)
+                                    .size(46.dp)
                                     .clip(CircleShape)
-                                    .background(
-                                        if (showAttachmentSheet) MaterialTheme.colorScheme.primaryContainer
-                                        else MaterialTheme.colorScheme.surfaceContainerHigh
-                                    )
+                                    .background(attachBg)
                                     .clickable { showAttachmentSheet = !showAttachmentSheet }
                                     .testTag("conversation_attach_button"),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = if (showAttachmentSheet) Icons.Filled.Close else Icons.Filled.Add,
+                                    imageVector = Icons.Filled.Add,
                                     contentDescription = s.attachSheetTitle,
-                                    tint = if (showAttachmentSheet) MaterialTheme.colorScheme.onPrimaryContainer
-                                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(22.dp)
+                                    tint = if (showAttachmentSheet) Color.White else MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .graphicsLayer { rotationZ = attachRotation }
                                 )
                             }
 
@@ -1645,13 +1689,19 @@ fun ConversationScreen(
                             }
                         }
 
-                        Surface(
-                            shape = RoundedCornerShape(24.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            tonalElevation = 0.dp,
+                        val composerShape = RoundedCornerShape(26.dp)
+                        val isTypingDraft = draftText.isNotEmpty()
+                        Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 48.dp)
+                                .heightIn(min = 46.dp)
+                                .clip(composerShape)
+                                .background(composerPillBg)
+                                .border(
+                                    width = if (isTypingDraft) 1.1.dp else 0.75.dp,
+                                    brush = auraGlassBevelBrush(highlighted = isTypingDraft),
+                                    shape = composerShape
+                                )
                         ) {
                             Row(
                                 modifier = Modifier
@@ -1671,10 +1721,10 @@ fun ConversationScreen(
                                         Text(
                                             text = s.convInputPlaceholder,
                                             style = MaterialTheme.typography.bodyLarge.copy(
-                                                fontSize = 16.sp,
+                                                fontSize = 15.5.sp,
                                                 lineHeight = 22.sp
                                             ),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = composerPillHint,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -1685,8 +1735,8 @@ fun ConversationScreen(
                                         minLines = 1,
                                         maxLines = 6,
                                         textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            fontSize = 16.sp,
+                                            color = composerPillFg,
+                                            fontSize = 15.5.sp,
                                             lineHeight = 22.sp
                                         ),
                                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
@@ -1703,7 +1753,7 @@ fun ConversationScreen(
                                 ) {
                                     Surface(
                                         shape = RoundedCornerShape(16.dp),
-                                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                        color = if (isDarkTheme) MaterialTheme.colorScheme.surfaceContainerHighest else Color.White,
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(16.dp))
                                             .clickable {
@@ -1729,7 +1779,7 @@ fun ConversationScreen(
                                                 text = activeSim?.let { "${it.slotIndex + 1}" } ?: "SMS",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                color = composerPillFg,
                                                 fontSize = 10.5.sp
                                             )
                                         }
@@ -1760,7 +1810,7 @@ fun ConversationScreen(
                                             imageVector = if (isListeningVoice) Icons.Filled.Stop else Icons.Filled.Mic,
                                             contentDescription = s.voiceDictateBtn,
                                             tint = if (isListeningVoice) MaterialTheme.colorScheme.onErrorContainer
-                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            else composerPillHint,
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
@@ -1769,17 +1819,41 @@ fun ConversationScreen(
                         }
 
                         val canSend = draftText.isNotBlank() || pendingAttachment != null
+                        val sendScale by animateFloatAsState(
+                            targetValue = if (canSend) 1.04f else 0.94f,
+                            animationSpec = spring(
+                                dampingRatio = 0.65f,
+                                stiffness = Spring.StiffnessMedium
+                            ),
+                            label = "send_btn_scale"
+                        )
+                        val sendFg by animateColorAsState(
+                            targetValue = if (canSend) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.50f)
+                            },
+                            animationSpec = tween(160, easing = MengiStandardEasing),
+                            label = "send_btn_fg"
+                        )
+                        val sendBg by animateColorAsState(
+                            targetValue = if (canSend) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                composerPillBg
+                            },
+                            animationSpec = tween(160, easing = MengiStandardEasing),
+                            label = "send_btn_bg"
+                        )
                         Box(
                             modifier = Modifier
-                                .size(48.dp)
+                                .size(46.dp)
+                                .graphicsLayer {
+                                    scaleX = sendScale
+                                    scaleY = sendScale
+                                }
                                 .clip(CircleShape)
-                                .background(
-                                    if (canSend) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceContainerHigh
-                                    }
-                                )
+                                .background(sendBg)
                                 .combinedClickable(
                                     enabled = canSend,
                                     onClick = {
@@ -1816,11 +1890,7 @@ fun ConversationScreen(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.Send,
                                 contentDescription = s.btnSendCount(1),
-                                tint = if (canSend) {
-                                    MaterialTheme.colorScheme.onPrimary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
+                                tint = sendFg,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -2137,6 +2207,7 @@ private fun SelectionBottomActionButton(
 @Composable
 private fun PremiumChatBubble(
     message: DecryptedSmsMessage,
+    isDarkTheme: Boolean = false,
     reaction: MessageReactionEntry? = null,
     isPinned: Boolean = false,
     isJumpHighlighted: Boolean = false,
@@ -2171,20 +2242,20 @@ private fun PremiumChatBubble(
     }
 
     val scaledMaxWidth = (312f * chatSizeScale).coerceIn(248f, 360f).dp
-    val scaledHorizontalPad = (14f * chatSizeScale).coerceIn(10f, 19f).dp
-    val scaledVerticalPad = (10f * chatSizeScale).coerceIn(7f, 15f).dp
+    val scaledHorizontalPad = (15f * chatSizeScale).coerceIn(11f, 20f).dp
+    val scaledVerticalPad = (10.5f * chatSizeScale).coerceIn(7.5f, 15f).dp
     val scaledBodyFontSize = (14.5f * chatSizeScale).sp
-    val scaledBodyLineHeight = (20.2f * chatSizeScale).sp
+    val scaledBodyLineHeight = (20.4f * chatSizeScale).sp
     val scaledMetaFontSize = (10.5f * chatSizeScale).coerceIn(9.2f, 13.5f).sp
 
     val bubbleShape = if (isOutgoing) OutgoingBubbleShape else IncomingBubbleShape
     val rowBgHighlight by animateColorAsState(
         targetValue = when {
-            isSelected -> MaterialTheme.colorScheme.primaryContainer
-            isJumpHighlighted -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+            isSelected -> Color.White.copy(alpha = 0.22f)
+            isJumpHighlighted -> Color.White.copy(alpha = 0.26f)
             else -> Color.Transparent
         },
-        animationSpec = tween(220),
+        animationSpec = tween(220, easing = MengiStandardEasing),
         label = "bubble_row_highlight"
     )
 
@@ -2208,7 +2279,7 @@ private fun PremiumChatBubble(
             Icon(
                 imageVector = if (isSelected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
                 contentDescription = null,
-                tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (isSelected) Color.White else Color.White.copy(alpha = 0.65f),
                 modifier = Modifier
                     .padding(end = 8.dp)
                     .size(22.dp)
@@ -2283,13 +2354,14 @@ private fun PremiumChatBubble(
                 }
             }
         } else if (isOutgoing) {
-            // Authentic Samsung One UI Outgoing Bubble: Galaxy Blue with crisp white text & ticks
+            // Matte Android Vision Outgoing Bubble: Solid Non-Shiny Primary Surface
             val outBubbleBg = MaterialTheme.colorScheme.primary
             val outBubbleFg = MaterialTheme.colorScheme.onPrimary
-            val outPhoneColor = outBubbleFg
-            val outPhoneBg = outBubbleFg.copy(alpha = 0.16f)
-            val outHighlightColor = MaterialTheme.colorScheme.onTertiaryContainer
-            val outHighlightBg = MaterialTheme.colorScheme.tertiaryContainer
+            val outMetaFg = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.78f)
+            val outPhoneColor = MaterialTheme.colorScheme.onPrimary
+            val outPhoneBg = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.16f)
+            val outHighlightColor = MaterialTheme.colorScheme.onPrimaryContainer
+            val outHighlightBg = MaterialTheme.colorScheme.primaryContainer
             val outAnnotatedText = remember(
                 message.body,
                 highlightQuery,
@@ -2322,7 +2394,7 @@ private fun PremiumChatBubble(
                         .padding(horizontal = scaledHorizontalPad, vertical = scaledVerticalPad)
                         .testTag("chat_bubble_${message.id}")
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(
                             text = outAnnotatedText,
                             style = MaterialTheme.typography.bodyMedium.copy(
@@ -2342,7 +2414,7 @@ private fun PremiumChatBubble(
                             )
                         }
 
-                        // Clean One UI Delivery Status Ticks on Galaxy Blue Bubble
+                        // Crisp Matte Delivery Status Ticks
                         val hasRepliedAfter = latestIncomingReplyTimestamp > message.timestamp
                         val (tickIcon, tickTint, deliveryLabel) = when {
                             message.status == MessageStatus.DELIVERED -> Triple(
@@ -2352,12 +2424,12 @@ private fun PremiumChatBubble(
                             )
                             message.status == MessageStatus.SENT && hasRepliedAfter -> Triple(
                                 Icons.Filled.DoneAll,
-                                outBubbleFg.copy(alpha = 0.90f),
+                                outBubbleFg.copy(alpha = 0.88f),
                                 s.deliveryLabelDelivered
                             )
                             message.status == MessageStatus.SENDING -> Triple(
                                 Icons.Filled.Schedule,
-                                outBubbleFg.copy(alpha = 0.80f),
+                                outMetaFg,
                                 s.deliveryLabelSending
                             )
                             message.status == MessageStatus.FAILED -> Triple(
@@ -2367,7 +2439,7 @@ private fun PremiumChatBubble(
                             )
                             else -> Triple(
                                 Icons.Filled.Done,
-                                outBubbleFg.copy(alpha = 0.86f),
+                                outMetaFg,
                                 s.deliveryLabelSent
                             )
                         }
@@ -2387,26 +2459,23 @@ private fun PremiumChatBubble(
                                         .rotate(45f)
                                 )
                             }
-                            if (message.partCount > 1) {
-                                Text(
-                                    text = "${message.partCount}p •",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = scaledMetaFontSize),
-                                    color = outBubbleFg
-                                )
-                            }
                             Text(
                                 text = timeText,
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = scaledMetaFontSize),
-                                color = outBubbleFg
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = scaledMetaFontSize
+                                ),
+                                color = outMetaFg
                             )
-                            Text(
-                                text = "• $deliveryLabel",
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = scaledMetaFontSize),
-                                fontWeight = FontWeight.SemiBold,
-                                color = tickTint,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            if (message.status == MessageStatus.FAILED) {
+                                Text(
+                                    text = deliveryLabel,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = scaledMetaFontSize),
+                                    fontWeight = FontWeight.Medium,
+                                    color = tickTint,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                             Icon(
                                 imageVector = tickIcon,
                                 contentDescription = deliveryLabel,
@@ -2428,17 +2497,27 @@ private fun PremiumChatBubble(
                 }
             }
         } else {
-            val highlightColor = MaterialTheme.colorScheme.primary
+            // Matte Android Vision Incoming Bubble: Flat Tonal Card Surface
+            val inBubbleBg = if (isDarkTheme) {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLowest
+            }
+            val inBubbleFg = MaterialTheme.colorScheme.onSurface
+            val inMetaFg = MaterialTheme.colorScheme.onSurfaceVariant
+            val highlightColor = MaterialTheme.colorScheme.onPrimaryContainer
             val highlightBg = MaterialTheme.colorScheme.primaryContainer
             Box(modifier = Modifier.widthIn(max = scaledMaxWidth)) {
-                Surface(
-                    shape = bubbleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                    tonalElevation = 0.dp,
-                    shadowElevation = 0.dp,
+                Box(
                     modifier = Modifier
                         .padding(bottom = if (reaction != null) 14.dp else 0.dp)
                         .clip(bubbleShape)
+                        .background(inBubbleBg)
+                        .border(
+                            width = 0.8.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant,
+                            shape = bubbleShape
+                        )
                         .combinedClickable(
                             onClick = { onTapNormal(bubbleYFraction) },
                             onLongClick = { onLongPress(bubbleYFraction) }
@@ -2447,69 +2526,24 @@ private fun PremiumChatBubble(
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = scaledHorizontalPad, vertical = scaledVerticalPad),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        val cleanName = ContactsLoader.cleanSenderIdentifier(message.contactName)
-                        val cleanPhone = ContactsLoader.cleanSenderIdentifier(message.phoneNumber)
-                        val senderHeader = when {
-                            cleanName.isNotEmpty() && cleanPhone.isNotEmpty() && !cleanName.equals(cleanPhone, ignoreCase = true) ->
-                                "$cleanName • $cleanPhone"
-                            cleanName.isNotEmpty() -> cleanName
-                            cleanPhone.isNotEmpty() -> cleanPhone
-                            else -> ""
-                        }
-                        if (senderHeader.isNotEmpty() || message.status == MessageStatus.BLOCKED_AD) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        if (message.status == MessageStatus.BLOCKED_AD) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = MaterialTheme.colorScheme.errorContainer
                             ) {
-                                if (senderHeader.isNotEmpty()) {
-                                    Text(
-                                        text = senderHeader,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = scaledMetaFontSize),
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                if (message.status == MessageStatus.BLOCKED_AD) {
-                                    Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = MaterialTheme.colorScheme.errorContainer
-                                    ) {
-                                        Text(
-                                            text = "ADS",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = MaterialTheme.colorScheme.onErrorContainer,
-                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        if (message.isSilentIntercepted && message.status != MessageStatus.BLOCKED_AD) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.NotificationsOff,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.tertiary,
-                                    modifier = Modifier.size(12.dp)
-                                )
                                 Text(
-                                    text = s.statusSilentUnknown,
+                                    text = "ADS",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.tertiary,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                                 )
                             }
                         }
-                        val inPhoneColor = MaterialTheme.colorScheme.primary
-                        val inPhoneBg = MaterialTheme.colorScheme.primaryContainer
+                        val inPhoneColor = if (isDarkTheme) Color.White else MaterialTheme.colorScheme.primary
+                        val inPhoneBg = if (isDarkTheme) Color.White.copy(alpha = 0.22f) else MaterialTheme.colorScheme.primaryContainer
                         val inAnnotatedText = remember(
                             message.body,
                             highlightQuery,
@@ -2535,7 +2569,7 @@ private fun PremiumChatBubble(
                                 fontSize = scaledBodyFontSize,
                                 lineHeight = scaledBodyLineHeight
                             ),
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = inBubbleFg
                         )
                         if (detectedPhoneNumbers.isNotEmpty()) {
                             DetectedPhoneNumbersBubbleBar(
@@ -2556,7 +2590,7 @@ private fun PremiumChatBubble(
                                 Icon(
                                     imageVector = Icons.Filled.PushPin,
                                     contentDescription = if (isSw) "SMS Imebandikwa" else "Pinned SMS",
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    tint = Color.White,
                                     modifier = Modifier
                                         .size(12.dp)
                                         .rotate(45f)
@@ -2565,7 +2599,7 @@ private fun PremiumChatBubble(
                             Text(
                                 text = timeText,
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = scaledMetaFontSize),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = inMetaFg
                             )
                         }
                     }
@@ -2586,7 +2620,7 @@ private fun PremiumChatBubble(
             Icon(
                 imageVector = if (isSelected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
                 contentDescription = null,
-                tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (isSelected) Color.White else Color.White.copy(alpha = 0.65f),
                 modifier = Modifier
                     .padding(start = 8.dp)
                     .size(22.dp)

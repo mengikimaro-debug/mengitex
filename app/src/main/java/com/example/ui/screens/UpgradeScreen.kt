@@ -6,8 +6,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -595,7 +593,7 @@ fun UpgradeScreen(
     }.coerceIn(0f, 1f)
     val animatedProgress by animateFloatAsState(
         targetValue = rawProgressFrac,
-        animationSpec = tween(20),
+        animationSpec = tween(220, easing = com.example.ui.components.MengiStandardEasing),
         label = "upgrade_hub_progress"
     )
 
@@ -623,7 +621,6 @@ fun UpgradeScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
     ) {
         OneUi85SubScreenHeader(
             title = s.upgradeScreenTitle,
@@ -956,7 +953,7 @@ fun UpgradeScreen(
                                             reached -> primaryColor
                                             else -> MaterialTheme.colorScheme.surfaceContainerHighest
                                         },
-                                        animationSpec = tween(20),
+                                        animationSpec = tween(200, easing = com.example.ui.components.MengiStandardEasing),
                                         label = "upgrade_stage_$idx"
                                     )
                                     Column(
@@ -984,8 +981,8 @@ fun UpgradeScreen(
 
                             AnimatedVisibility(
                                 visible = ctaBusy || selfInstallCompletedTag != null,
-                                enter = EnterTransition.None,
-                                exit = ExitTransition.None
+                                enter = com.example.ui.components.mengiExpandEnter(),
+                                exit = com.example.ui.components.mengiExpandExit()
                             ) {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     LinearProgressIndicator(
@@ -1272,12 +1269,12 @@ fun UpgradeScreen(
                                         val selected = settings.githubUpdateChannel == ch
                                         val bg by animateColorAsState(
                                             targetValue = if (selected) primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-                                            animationSpec = tween(20),
+                                            animationSpec = tween(180, easing = com.example.ui.components.MengiStandardEasing),
                                             label = "hub_ch_bg"
                                         )
                                         val fg by animateColorAsState(
                                             targetValue = if (selected) onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            animationSpec = tween(20),
+                                            animationSpec = tween(180, easing = com.example.ui.components.MengiStandardEasing),
                                             label = "hub_ch_fg"
                                         )
                                         Box(

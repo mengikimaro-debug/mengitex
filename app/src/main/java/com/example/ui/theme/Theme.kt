@@ -2,7 +2,7 @@ package com.example.ui.theme
 
 import android.app.Activity
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -24,15 +24,20 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 
-/**
- * Provides the active Security Level (1..5) down the entire Compose tree so any screen or
- * component can stay synchronized with the active security level color code.
- */
 val LocalSecurityLevel = staticCompositionLocalOf { 4 }
+
+/**
+ * True when rendering the matte Alabaster Light Android Vision theme (default),
+ * false when rendering the matte Charcoal Dark Android Vision theme.
+ */
+val LocalAuroraBrighterGlow = staticCompositionLocalOf { true }
+
+private val ThemeEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
 private fun buildTargetColorScheme(darkTheme: Boolean, level: Int): ColorScheme {
     val p = securityLevelPalette(level)
     return if (darkTheme) {
+        // Android Vision Matte Charcoal Dark Scheme (zero glare)
         darkColorScheme(
             primary = p.darkPrimary,
             onPrimary = p.darkOnPrimary,
@@ -52,20 +57,20 @@ private fun buildTargetColorScheme(darkTheme: Boolean, level: Int): ColorScheme 
             onErrorContainer = AlertCrimsonOnContainer,
             background = ObsidianBg,
             onBackground = SoftTextPrimary,
-            surface = p.darkSurfaceLowest,
+            surface = ObsidianSurface,
             onSurface = SoftTextPrimary,
-            surfaceVariant = p.darkSurfaceLow,
+            surfaceVariant = ObsidianSurfaceVariant,
             onSurfaceVariant = SoftTextSecondary,
-            // One UI Dark: elevated security-tinted charcoal cards above pure OLED black canvas
             surfaceContainerLowest = p.darkSurfaceLowest,
             surfaceContainerLow = p.darkSurfaceLow,
-            surfaceContainer = p.darkSurfaceLow,
+            surfaceContainer = ObsidianSurfaceVariant,
             surfaceContainerHigh = p.darkSurfaceElevated,
             surfaceContainerHighest = p.darkSurfaceHighest,
             outline = ObsidianOutline,
             outlineVariant = p.darkOutlineVariant
         )
     } else {
+        // Android Vision Matte Alabaster Light Scheme (zero gloss, calm tonal steps)
         lightColorScheme(
             primary = p.lightPrimary,
             onPrimary = p.lightOnPrimary,
@@ -85,12 +90,11 @@ private fun buildTargetColorScheme(darkTheme: Boolean, level: Int): ColorScheme 
             onErrorContainer = LightOnErrorContainer,
             background = p.lightBackground,
             onBackground = LightTextPrimary,
-            surface = LightSurface,
+            surface = SilkPorcelainCard,
             onSurface = LightTextPrimary,
-            surfaceVariant = p.lightSurfaceVariant,
+            surfaceVariant = p.lightSurfaceLow,
             onSurfaceVariant = LightTextSecondary,
-            // One UI Light: pure white 26dp cards float above subtly security-tinted mist canvas
-            surfaceContainerLowest = LightSurfaceLowest,
+            surfaceContainerLowest = SilkPorcelainCard,
             surfaceContainerLow = p.lightSurfaceLow,
             surfaceContainer = p.lightSurfaceVariant,
             surfaceContainerHigh = p.lightSurfaceElevated,
@@ -103,7 +107,7 @@ private fun buildTargetColorScheme(darkTheme: Boolean, level: Int): ColorScheme 
 
 @Composable
 private fun animateSecurityColorScheme(target: ColorScheme): ColorScheme {
-    val animSpec = tween<Color>(durationMillis = 240)
+    val animSpec = tween<Color>(durationMillis = 260, easing = ThemeEasing)
     val primary by animateColorAsState(target.primary, animSpec, label = "sec_primary")
     val onPrimary by animateColorAsState(target.onPrimary, animSpec, label = "sec_onPrimary")
     val primaryContainer by animateColorAsState(target.primaryContainer, animSpec, label = "sec_primaryContainer")
@@ -112,8 +116,11 @@ private fun animateSecurityColorScheme(target: ColorScheme): ColorScheme {
     val secondaryContainer by animateColorAsState(target.secondaryContainer, animSpec, label = "sec_secondaryContainer")
     val onSecondaryContainer by animateColorAsState(target.onSecondaryContainer, animSpec, label = "sec_onSecondaryContainer")
     val background by animateColorAsState(target.background, animSpec, label = "sec_background")
+    val onBackground by animateColorAsState(target.onBackground, animSpec, label = "sec_onBackground")
     val surface by animateColorAsState(target.surface, animSpec, label = "sec_surface")
+    val onSurface by animateColorAsState(target.onSurface, animSpec, label = "sec_onSurface")
     val surfaceVariant by animateColorAsState(target.surfaceVariant, animSpec, label = "sec_surfaceVariant")
+    val onSurfaceVariant by animateColorAsState(target.onSurfaceVariant, animSpec, label = "sec_onSurfaceVariant")
     val surfaceContainerLowest by animateColorAsState(target.surfaceContainerLowest, animSpec, label = "sec_scLowest")
     val surfaceContainerLow by animateColorAsState(target.surfaceContainerLow, animSpec, label = "sec_scLow")
     val surfaceContainer by animateColorAsState(target.surfaceContainer, animSpec, label = "sec_sc")
@@ -130,8 +137,11 @@ private fun animateSecurityColorScheme(target: ColorScheme): ColorScheme {
         secondaryContainer = secondaryContainer,
         onSecondaryContainer = onSecondaryContainer,
         background = background,
+        onBackground = onBackground,
         surface = surface,
+        onSurface = onSurface,
         surfaceVariant = surfaceVariant,
+        onSurfaceVariant = onSurfaceVariant,
         surfaceContainerLowest = surfaceContainerLowest,
         surfaceContainerLow = surfaceContainerLow,
         surfaceContainer = surfaceContainer,
@@ -141,18 +151,18 @@ private fun animateSecurityColorScheme(target: ColorScheme): ColorScheme {
     )
 }
 
-// Signature Samsung One UI 7 / 8 generous rounded geometry
+// Android Vision Material 3 Expressive Geometry
 val OneUiShapes = Shapes(
     extraSmall = RoundedCornerShape(10.dp),
     small = RoundedCornerShape(14.dp),
     medium = RoundedCornerShape(20.dp),
-    large = RoundedCornerShape(26.dp),
+    large = RoundedCornerShape(24.dp),
     extraLarge = RoundedCornerShape(28.dp)
 )
 
 @Composable
 fun SiriSmsTheme(
-    darkTheme: Boolean = true,
+    darkTheme: Boolean = false,
     securityLevel: Int = 4,
     dimLightEnabled: Boolean = false,
     dimLightLevel: Float = 0.35f,
@@ -160,13 +170,8 @@ fun SiriSmsTheme(
 ) {
     val clampedLevel = securityLevel.coerceIn(1, 5)
     val targetScheme = buildTargetColorScheme(darkTheme = darkTheme, level = clampedLevel)
-    val animatedColorScheme = animateSecurityColorScheme(targetScheme)
+    val animatedScheme = animateSecurityColorScheme(targetScheme)
 
-    val dimOverlayAlpha by animateFloatAsState(
-        targetValue = if (dimLightEnabled) dimLightLevel.coerceIn(0.15f, 0.60f) else 0f,
-        animationSpec = tween(durationMillis = 25),
-        label = "dim_light_alpha"
-    )
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
@@ -179,19 +184,23 @@ fun SiriSmsTheme(
         }
     }
 
-    CompositionLocalProvider(LocalSecurityLevel provides clampedLevel) {
+    CompositionLocalProvider(
+        LocalSecurityLevel provides clampedLevel,
+        LocalAuroraBrighterGlow provides !darkTheme
+    ) {
         MaterialTheme(
-            colorScheme = animatedColorScheme,
+            colorScheme = animatedScheme,
             typography = SiriSmsTypography,
             shapes = OneUiShapes
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 content()
-                if (dimOverlayAlpha > 0.005f) {
+                if (dimLightEnabled) {
+                    val alpha = dimLightLevel.coerceIn(0.10f, 0.72f)
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(DimLightScrimBase.copy(alpha = dimOverlayAlpha))
+                            .background(DimLightScrimBase.copy(alpha = alpha))
                     )
                 }
             }

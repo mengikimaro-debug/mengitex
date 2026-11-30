@@ -28,15 +28,22 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,6 +53,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -58,15 +67,14 @@ import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EnhancedEncryption
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -76,7 +84,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberDrawerState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -93,10 +100,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.DecryptedSmsMessage
@@ -115,13 +124,21 @@ import com.example.ui.DrawerDestination
 import com.example.ui.MainTab
 import com.example.ui.SiriSmsViewModel
 import com.example.ui.components.InAppPopMessageOverlay
+import com.example.ui.components.MengiEmphasizedAccelerate
+import com.example.ui.components.MengiEmphasizedDecelerate
 import com.example.ui.components.MengiTexLaunchAnimationOverlay
 import com.example.ui.components.MengiTexLogoMark
 import com.example.ui.components.NextGenAmbientBackdrop
 import com.example.ui.components.NextGenIconOrb
+import com.example.ui.components.OceanicAuroraBackground
 import com.example.ui.components.PremiumBottomNavBar
 import com.example.ui.components.PrivacyShieldCurtainOverlay
+import com.example.ui.components.PulsingStatusDot
+import com.example.ui.components.ReferenceOutlinedCircleButton
 import com.example.ui.components.SecurityDrawerContent
+import com.example.ui.theme.AtelierAcidLime
+import com.example.ui.theme.AtelierInk
+import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.i18n.stringsFor
@@ -365,7 +382,7 @@ private fun MengiTexAppRoot(
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    var isRightPopMenuOpen by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     var showIconStealthDialog by remember { mutableStateOf(false) }
     var pendingExportPassphrase by remember { mutableStateOf<String?>(null) }
@@ -743,48 +760,14 @@ private fun MengiTexAppRoot(
             dimLightLevel = uiState.settings.dimLightLevel
         ) {
             NextGenAmbientBackdrop {
-                    BackHandler(enabled = drawerState.isOpen) {
-                        scope.launch { drawerState.close() }
+                    BackHandler(enabled = isRightPopMenuOpen) {
+                        isRightPopMenuOpen = false
                     }
 
-                    ModalNavigationDrawer(
-                        drawerState = drawerState,
-                        gesturesEnabled = uiState.activeDestination == DrawerDestination.NONE || drawerState.isOpen,
-                        scrimColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.28f),
-                        drawerContent = {
-                            val shouldRenderDrawer = drawerState.isOpen ||
-                                drawerState.isAnimationRunning ||
-                                drawerState.targetValue != DrawerValue.Closed
-                            if (shouldRenderDrawer) {
-                                val scheduledMessages by viewModel.scheduledMessages.collectAsStateWithLifecycle()
-                                val trashCount by viewModel.trashCount.collectAsStateWithLifecycle()
-                                SecurityDrawerContent(
-                                    settings = uiState.settings,
-                                    detectedSims = uiState.detectedSims,
-                                    scheduledCount = scheduledMessages.size,
-                                    trashCount = trashCount,
-                                    hiddenFilesCount = uiState.vaultStats.totalEncryptedFiles,
-                                    totalMessagesCount = activeMessages.size,
-                                    isDefaultSmsApp = uiState.isDefaultSmsApp,
-                                    hasUpgradeAvailable = uiState.hasUpgradeAvailable,
-                                    latestUpgradeTag = uiState.latestUpgradeTag,
-                                    onSecurityLevelChange = viewModel::setSecurityLevel,
-                                    onNavigateDestination = { dest ->
-                                        scope.launch { drawerState.close() }
-                                        viewModel.openDestination(dest)
-                                    }
-                                )
-                            } else {
-                                androidx.compose.material3.ModalDrawerSheet(
-                                    modifier = Modifier.width(332.dp)
-                                ) {}
-                            }
-                        }
-                    ) {
-                        val s = LocalAppStrings.current
-                        val richMotion = uiState.deviceProfile.enableRichVisualEffects
+                    val s = LocalAppStrings.current
+                    val richMotion = uiState.deviceProfile.enableRichVisualEffects
 
-                        Scaffold(
+                    Scaffold(
                             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
                             containerColor = Color.Transparent,
                             contentWindowInsets = WindowInsets.safeDrawing
@@ -800,42 +783,58 @@ private fun MengiTexAppRoot(
                                     transitionSpec = {
                                         val isOpeningSubScreen = initialState == DrawerDestination.NONE && targetState != DrawerDestination.NONE
                                         val isReturningHome = initialState != DrawerDestination.NONE && targetState == DrawerDestination.NONE
-                                        val slideMs = if (richMotion) 230 else 150
-                                        val fadeInMs = if (richMotion) 170 else 120
-                                        val fadeOutMs = if (richMotion) 140 else 100
-                                        val enterSlideFrac = if (richMotion) 0.18f else 0.08f
-                                        val exitParallaxFrac = if (richMotion) 0.06f else 0.03f
+                                        val enterMs = if (richMotion) 310 else 200
+                                        val exitMs = if (richMotion) 210 else 140
+                                        val enterSlideFrac = if (richMotion) 0.24f else 0.10f
+                                        val exitParallaxFrac = if (richMotion) 0.08f else 0.04f
 
                                         when {
                                             isOpeningSubScreen -> {
                                                 (slideInHorizontally(
-                                                    animationSpec = tween(slideMs, easing = FastOutSlowInEasing),
+                                                    animationSpec = tween(enterMs, easing = MengiEmphasizedDecelerate),
                                                     initialOffsetX = { fullWidth -> (fullWidth * enterSlideFrac).toInt() }
-                                                ) + fadeIn(tween(fadeInMs, easing = FastOutSlowInEasing))) togetherWith
+                                                ) + scaleIn(
+                                                    initialScale = 0.94f,
+                                                    animationSpec = tween(enterMs, easing = MengiEmphasizedDecelerate)
+                                                ) + fadeIn(tween(210, easing = MengiEmphasizedDecelerate))) togetherWith
                                                     (slideOutHorizontally(
-                                                        animationSpec = tween(slideMs, easing = FastOutSlowInEasing),
+                                                        animationSpec = tween(enterMs, easing = MengiEmphasizedDecelerate),
                                                         targetOffsetX = { fullWidth -> -(fullWidth * exitParallaxFrac).toInt() }
-                                                    ) + fadeOut(tween(fadeOutMs, easing = FastOutSlowInEasing)))
+                                                    ) + scaleOut(
+                                                        targetScale = 0.93f,
+                                                        animationSpec = tween(enterMs, easing = MengiEmphasizedDecelerate)
+                                                    ) + fadeOut(tween(exitMs, easing = MengiEmphasizedAccelerate)))
                                             }
                                             isReturningHome -> {
                                                 (slideInHorizontally(
-                                                    animationSpec = tween(slideMs, easing = FastOutSlowInEasing),
+                                                    animationSpec = tween(enterMs, easing = MengiEmphasizedDecelerate),
                                                     initialOffsetX = { fullWidth -> -(fullWidth * exitParallaxFrac).toInt() }
-                                                ) + fadeIn(tween(fadeInMs, easing = FastOutSlowInEasing))) togetherWith
+                                                ) + scaleIn(
+                                                    initialScale = 0.93f,
+                                                    animationSpec = tween(enterMs, easing = MengiEmphasizedDecelerate)
+                                                ) + fadeIn(tween(220, easing = MengiEmphasizedDecelerate))) togetherWith
                                                     (slideOutHorizontally(
-                                                        animationSpec = tween(slideMs, easing = FastOutSlowInEasing),
+                                                        animationSpec = tween(exitMs, easing = MengiEmphasizedAccelerate),
                                                         targetOffsetX = { fullWidth -> (fullWidth * enterSlideFrac).toInt() }
-                                                    ) + fadeOut(tween(fadeOutMs, easing = FastOutSlowInEasing)))
+                                                    ) + scaleOut(
+                                                        targetScale = 0.95f,
+                                                        animationSpec = tween(exitMs, easing = MengiEmphasizedAccelerate)
+                                                    ) + fadeOut(tween(165, easing = MengiEmphasizedAccelerate)))
                                             }
                                             else -> {
-                                                fadeIn(tween(fadeInMs, easing = FastOutSlowInEasing)) togetherWith
-                                                    fadeOut(tween(fadeOutMs, easing = FastOutSlowInEasing))
+                                                (fadeIn(tween(230, easing = MengiEmphasizedDecelerate)) +
+                                                    scaleIn(initialScale = 0.95f, animationSpec = tween(230, easing = MengiEmphasizedDecelerate))) togetherWith
+                                                    fadeOut(tween(150, easing = MengiEmphasizedAccelerate))
                                             }
                                         } using SizeTransform(clip = false)
                                     },
                                     label = "destination_transition"
                                 ) { dest ->
-                                    when (dest) {
+                                    Box(modifier = Modifier.fillMaxSize()) {
+                                        if (dest != DrawerDestination.NONE) {
+                                            OceanicAuroraBackground()
+                                        }
+                                        when (dest) {
                                         DrawerDestination.CONVERSATION -> {
                                             val messagesByThreadKey by viewModel.messagesByThreadKey.collectAsStateWithLifecycle()
                                             val activeTemplates by viewModel.activeTemplates.collectAsStateWithLifecycle()
@@ -1156,77 +1155,50 @@ private fun MengiTexAppRoot(
                                         )
 
                                         DrawerDestination.NONE -> {
-                                            Column(modifier = Modifier.fillMaxSize()) {
-                                                // Stable Home Top Bar (never reflows when pushing/popping Conversation)
-                                                Surface(
-                                                    color = MaterialTheme.colorScheme.background,
-                                                    tonalElevation = 0.dp,
-                                                    shadowElevation = 0.dp,
-                                                    modifier = Modifier.fillMaxWidth()
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                            ) {
+                                                // Solaris Silk Airy Luxury Designer Header
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(start = 22.dp, end = 18.dp, top = 14.dp, bottom = 8.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.SpaceBetween
                                                 ) {
-                                                    Row(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.SpaceBetween
-                                                    ) {
-                                                        Row(
-                                                            verticalAlignment = Alignment.CenterVertically,
-                                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                                            modifier = Modifier.weight(1f)
-                                                        ) {
-                                                            IconButton(
-                                                                onClick = { scope.launch { drawerState.open() } },
-                                                                modifier = Modifier
-                                                                    .size(48.dp)
-                                                                    .testTag("top_bar_open_drawer_button")
-                                                            ) {
-                                                                Icon(
-                                                                    imageVector = Icons.Filled.Menu,
-                                                                    contentDescription = s.cdOpenDrawer,
-                                                                    tint = MaterialTheme.colorScheme.onSurface,
-                                                                    modifier = Modifier.size(24.dp)
-                                                                )
-                                                            }
-
-                                                            AnimatedContent(
-                                                                targetState = uiState.selectedTab,
-                                                                transitionSpec = {
-                                                                    fadeIn(tween(140, easing = FastOutSlowInEasing)) togetherWith
-                                                                        fadeOut(tween(100, easing = FastOutSlowInEasing))
-                                                                },
-                                                                label = "top_bar_title_anim"
-                                                            ) { tab ->
-                                                                if (tab == MainTab.MESSAGES) {
-                                                                    Row(
-                                                                        verticalAlignment = Alignment.CenterVertically,
-                                                                        horizontalArrangement = Arrangement.spacedBy(9.dp),
-                                                                        modifier = Modifier.testTag("top_bar_brand_logo")
-                                                                    ) {
-                                                                        MengiTexLogoMark(
-                                                                            size = 30.dp,
-                                                                            cornerRadius = 10.dp,
-                                                                            showGlow = false
-                                                                        )
-                                                                        Text(
-                                                                            text = "MengiTex",
-                                                                            style = MaterialTheme.typography.titleLarge,
-                                                                            fontWeight = FontWeight.SemiBold,
-                                                                            color = MaterialTheme.colorScheme.onSurface
-                                                                        )
-                                                                    }
-                                                                } else {
-                                                                    Text(
-                                                                        text = s.contactsTitle,
-                                                                        style = MaterialTheme.typography.titleLarge,
-                                                                        fontWeight = FontWeight.SemiBold,
-                                                                        color = MaterialTheme.colorScheme.onSurface
-                                                                    )
-                                                                }
-                                                            }
-                                                        }
+                                                    AnimatedContent(
+                                                        targetState = uiState.selectedTab,
+                                                        transitionSpec = {
+                                                            (slideInVertically(
+                                                                animationSpec = tween(220, easing = MengiEmphasizedDecelerate),
+                                                                initialOffsetY = { it / 4 }
+                                                            ) + fadeIn(tween(180))) togetherWith
+                                                                (slideOutVertically(
+                                                                    animationSpec = tween(150, easing = MengiEmphasizedAccelerate),
+                                                                    targetOffsetY = { -it / 4 }
+                                                                ) + fadeOut(tween(120)))
+                                                        },
+                                                        label = "top_bar_title_anim",
+                                                        modifier = Modifier.weight(1f)
+                                                    ) { tab ->
+                                                        Text(
+                                                            text = if (tab == MainTab.MESSAGES) "MengiTex" else s.contactsTitle,
+                                                            style = MaterialTheme.typography.displayMedium,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = MaterialTheme.colorScheme.onBackground,
+                                                            modifier = if (tab == MainTab.MESSAGES) Modifier.testTag("top_bar_brand_logo") else Modifier
+                                                        )
                                                     }
+
+                                                    ReferenceOutlinedCircleButton(
+                                                        icon = Icons.Filled.MoreVert,
+                                                        contentDescription = s.cdOpenDrawer,
+                                                        onClick = { isRightPopMenuOpen = !isRightPopMenuOpen },
+                                                        size = 44.dp,
+                                                        iconSize = 21.dp,
+                                                        modifier = Modifier.testTag("top_bar_open_drawer_button")
+                                                    )
                                                 }
 
                                                 Box(
@@ -1238,16 +1210,16 @@ private fun MengiTexAppRoot(
                                                         targetState = uiState.selectedTab,
                                                         transitionSpec = {
                                                             val toContacts = targetState == MainTab.CONTACTS
-                                                            val slideMs = if (richMotion) 180 else 120
-                                                            val offsetFrac = if (richMotion) 0.08f else 0.04f
+                                                            val slideMs = if (richMotion) 260 else 170
+                                                            val offsetFrac = if (richMotion) 0.14f else 0.06f
                                                             (slideInHorizontally(
-                                                                animationSpec = tween(slideMs, easing = FastOutSlowInEasing),
+                                                                animationSpec = tween(slideMs, easing = MengiEmphasizedDecelerate),
                                                                 initialOffsetX = { w -> if (toContacts) (w * offsetFrac).toInt() else -(w * offsetFrac).toInt() }
-                                                            ) + fadeIn(tween(140, easing = FastOutSlowInEasing))) togetherWith
+                                                            ) + fadeIn(tween(200, easing = MengiEmphasizedDecelerate))) togetherWith
                                                                 (slideOutHorizontally(
-                                                                    animationSpec = tween(slideMs, easing = FastOutSlowInEasing),
+                                                                    animationSpec = tween(slideMs, easing = MengiEmphasizedDecelerate),
                                                                     targetOffsetX = { w -> if (toContacts) -(w * offsetFrac).toInt() else (w * offsetFrac).toInt() }
-                                                                ) + fadeOut(tween(110, easing = FastOutSlowInEasing))) using SizeTransform(clip = false)
+                                                                ) + fadeOut(tween(150, easing = MengiEmphasizedAccelerate))) using SizeTransform(clip = false)
                                                         },
                                                         label = "main_tab_transition"
                                                     ) { tab ->
@@ -1322,10 +1294,81 @@ private fun MengiTexAppRoot(
                                                 )
                                             }
                                         }
+                                        }
                                     }
                                 }
                             }
                         }
+
+                    // Right-Side Floating Pop View Scrim
+                    AnimatedVisibility(
+                        visible = isRightPopMenuOpen,
+                        enter = fadeIn(tween(180)),
+                        exit = fadeOut(tween(150)),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.30f))
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = { isRightPopMenuOpen = false }
+                                )
+                        )
+                    }
+
+                    // Right-Side Floating Pop View Menu anchored near the top-right 3-dot button
+                    AnimatedVisibility(
+                        visible = isRightPopMenuOpen,
+                        enter = scaleIn(
+                            initialScale = 0.86f,
+                            transformOrigin = TransformOrigin(1f, 0f),
+                            animationSpec = spring(
+                                dampingRatio = 0.78f,
+                                stiffness = Spring.StiffnessMedium
+                            )
+                        ) + slideInHorizontally(
+                            initialOffsetX = { it / 6 },
+                            animationSpec = spring(
+                                dampingRatio = 0.82f,
+                                stiffness = Spring.StiffnessMediumLow
+                            )
+                        ) + fadeIn(tween(170, easing = MengiEmphasizedDecelerate)),
+                        exit = scaleOut(
+                            targetScale = 0.88f,
+                            transformOrigin = TransformOrigin(1f, 0f),
+                            animationSpec = tween(150, easing = MengiEmphasizedAccelerate)
+                        ) + slideOutHorizontally(
+                            targetOffsetX = { it / 6 },
+                            animationSpec = tween(150, easing = MengiEmphasizedAccelerate)
+                        ) + fadeOut(tween(130)),
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .statusBarsPadding()
+                            .navigationBarsPadding()
+                            .padding(top = 62.dp, end = 10.dp, bottom = 14.dp, start = 14.dp)
+                    ) {
+                        val scheduledMessages by viewModel.scheduledMessages.collectAsStateWithLifecycle()
+                        val trashCount by viewModel.trashCount.collectAsStateWithLifecycle()
+                        SecurityDrawerContent(
+                            settings = uiState.settings,
+                            detectedSims = uiState.detectedSims,
+                            scheduledCount = scheduledMessages.size,
+                            trashCount = trashCount,
+                            hiddenFilesCount = uiState.vaultStats.totalEncryptedFiles,
+                            totalMessagesCount = activeMessages.size,
+                            isDefaultSmsApp = uiState.isDefaultSmsApp,
+                            hasUpgradeAvailable = uiState.hasUpgradeAvailable,
+                            latestUpgradeTag = uiState.latestUpgradeTag,
+                            onSecurityLevelChange = viewModel::setSecurityLevel,
+                            onNavigateDestination = { dest ->
+                                isRightPopMenuOpen = false
+                                viewModel.openDestination(dest)
+                            },
+                            onClose = { isRightPopMenuOpen = false }
+                        )
                     }
 
                     if (showIconStealthDialog) {

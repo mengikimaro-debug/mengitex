@@ -7,8 +7,6 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -481,8 +479,8 @@ fun ComposeScreen(
                         // B. Contact Search Bar + Scrollable Contacts List ("namba zitokee kwa contact na bar search")
                         AnimatedVisibility(
                             visible = expandContactsPicker,
-                            enter = EnterTransition.None,
-                            exit = ExitTransition.None
+                            enter = com.example.ui.components.mengiExpandEnter(),
+                            exit = com.example.ui.components.mengiExpandExit()
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedTextField(
@@ -776,8 +774,8 @@ fun ComposeScreen(
 
                     AnimatedVisibility(
                         visible = isVoiceListening,
-                        enter = EnterTransition.None,
-                        exit = ExitTransition.None
+                        enter = com.example.ui.components.mengiExpandEnter(),
+                        exit = com.example.ui.components.mengiExpandExit()
                     ) {
                         Surface(
                             shape = RoundedCornerShape(14.dp),

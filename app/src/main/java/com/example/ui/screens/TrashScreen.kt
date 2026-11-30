@@ -62,7 +62,7 @@ fun TrashScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         com.example.ui.components.OneUi85SubScreenHeader(
             title = s.trashTitle,
-            subtitle = s.trashSub(totalCount),
+            subtitle = if (totalCount > 0) s.trashSub(totalCount) else null,
             backIcon = Icons.AutoMirrored.Filled.ArrowBack,
             backContentDescription = s.cdBack,
             backTestTag = "trash_back_button",
@@ -106,12 +106,6 @@ fun TrashScreen(
                         )
                     }
                     Text(s.trashEmptyTitle, style = MaterialTheme.typography.titleLarge)
-                    Text(
-                        text = s.trashEmptyHint,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
                 }
             }
         } else {

@@ -3,8 +3,12 @@ package com.example.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -194,45 +198,19 @@ fun BackupRestoreScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        // Samsung One UI 8.5 Sub-Screen Header
         com.example.ui.components.OneUi85SubScreenHeader(
             title = s.backupCenterTitle,
             subtitle = null,
             backIcon = Icons.AutoMirrored.Filled.ArrowBack,
             backContentDescription = s.cdBack,
             backTestTag = "backup_back_button",
-            onBack = onBack,
-            trailingContent = {
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.primaryContainer
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Icon(
-                            Icons.Filled.EnhancedEncryption,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = "600k+ Turbo",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    }
-                }
-            }
+            onBack = onBack
         )
 
         AnimatedVisibility(
             visible = isBusy || isAuthLoading || !importProgressText.isNullOrBlank(),
-            enter = EnterTransition.None,
-            exit = ExitTransition.None
+            enter = com.example.ui.components.mengiExpandEnter(),
+            exit = com.example.ui.components.mengiExpandExit()
         ) {
             Column(
                 modifier = Modifier
@@ -298,7 +276,17 @@ fun BackupRestoreScreen(
 
         AnimatedContent(
             targetState = selectedTab,
-            transitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
+            transitionSpec = {
+                val movingToCloud = targetState == 0
+                (slideInHorizontally(
+                    animationSpec = tween(250, easing = com.example.ui.components.MengiEmphasizedDecelerate),
+                    initialOffsetX = { w -> if (movingToCloud) (w * 0.14f).toInt() else -(w * 0.14f).toInt() }
+                ) + fadeIn(tween(190))) togetherWith
+                    (slideOutHorizontally(
+                        animationSpec = tween(220, easing = com.example.ui.components.MengiEmphasizedDecelerate),
+                        targetOffsetX = { w -> if (movingToCloud) -(w * 0.14f).toInt() else (w * 0.14f).toInt() }
+                    ) + fadeOut(tween(140))) using SizeTransform(clip = false)
+            },
             label = "backup_tab_content",
             modifier = Modifier.weight(1f)
         ) { tab ->
@@ -450,12 +438,6 @@ private fun CloudBackupTabContent(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            item {
-                BackupHeroCard(
-                    title = s.backupCenterHeroTitle,
-                    subtitle = s.backupCenterHeroSub
-                )
-            }
             item {
                 Surface(
                     shape = RoundedCornerShape(22.dp),
@@ -715,16 +697,12 @@ private fun DeviceAllWaysBackupContent(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 0. Dedicated XML / XLM 600k+ Hyper-Turbo Stream Import & Export
+        // 0. XML / XLM Import & Export
         item {
             BackupMethodCard(
                 icon = Icons.Filled.Sms,
-                title = if (isSw) "Import & Export XML / XLM (600k+ Turbo)" else "XML / XLM SMS Import & Export (600k+ Turbo)",
-                subtitle = if (isSw) {
-                    "Chambua na kuingiza au kutoa hadi SMS 600,000+ kwa sekunde chache sana (Multi-Core Turbo) kutoka faili la XML / XLM, JSON, au CSV."
-                } else {
-                    "Multi-core Turbo stream up to 600,000+ SMS in just seconds directly from XML / XLM, JSON, or CSV files."
-                },
+                title = "XML / XLM",
+                subtitle = "",
                 accentColor = MaterialTheme.colorScheme.primary
             ) {
                 Row(
@@ -1026,18 +1004,12 @@ private fun BackupMethodCard(
                         modifier = Modifier.size(20.dp)
                     )
                 }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
             }
             content()
         }

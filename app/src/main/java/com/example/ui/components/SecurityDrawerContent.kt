@@ -1,14 +1,15 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,21 +21,23 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.EditNote
-import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.ScheduleSend
 import androidx.compose.material.icons.filled.Settings
@@ -44,8 +47,8 @@ import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.Badge
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -58,24 +61,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.R
+import androidx.compose.ui.unit.sp
 import com.example.security.SecuritySettings
 import com.example.service.DetectedSimCard
 import com.example.ui.DrawerDestination
 import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.theme.OutfitFontFamily
+import com.example.ui.theme.PlusJakartaSansFontFamily
 import com.example.ui.theme.securityLevelColor
 import kotlin.math.roundToInt
 
 /**
- * Clean Matte Slide Bar (Modal Navigation Drawer) with all app tools & vault options.
+ * Clean Matte Right-Side Pop View Menu with smooth spring animations and crisp cards.
  */
 @Composable
 fun SecurityDrawerContent(
@@ -89,176 +95,218 @@ fun SecurityDrawerContent(
     hasUpgradeAvailable: Boolean = false,
     latestUpgradeTag: String = "",
     onSecurityLevelChange: (Int) -> Unit,
-    onNavigateDestination: (DrawerDestination) -> Unit
+    onNavigateDestination: (DrawerDestination) -> Unit,
+    onClose: (() -> Unit)? = null
 ) {
     val s = LocalAppStrings.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val targetLevelColor = securityLevelColor(settings.securityLevel, isDark)
     val levelAccent by animateColorAsState(
         targetValue = targetLevelColor,
-        animationSpec = tween(220),
+        animationSpec = tween(260, easing = MengiStandardEasing),
         label = "drawer_level_accent"
     )
 
-    // Android 17 Solid Tonal Drawer Palette (100% Opaque, Warm Off-White in Light Mode)
     val drawerSolidBg = MaterialTheme.colorScheme.background
     val drawerCardBg = MaterialTheme.colorScheme.surfaceContainerLowest
     val drawerCardBorder = MaterialTheme.colorScheme.outlineVariant
     val drawerTitleColor = MaterialTheme.colorScheme.onSurface
     val drawerSubColor = MaterialTheme.colorScheme.onSurfaceVariant
-    val drawerHeroBg = MaterialTheme.colorScheme.primaryContainer
-    val drawerHeroFg = MaterialTheme.colorScheme.onPrimaryContainer
     var securityLevelExpanded by remember { mutableStateOf(false) }
 
-    ModalDrawerSheet(
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (securityLevelExpanded) 180f else 0f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+        label = "drawer_sec_chevron"
+    )
+
+    val popShape = RoundedCornerShape(28.dp)
+    Surface(
         modifier = Modifier
-            .fillMaxHeight()
-            .width(332.dp),
-        drawerContainerColor = drawerSolidBg,
-        drawerContentColor = drawerTitleColor,
-        drawerTonalElevation = 0.dp,
-        drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)
+            .widthIn(min = 296.dp, max = 336.dp)
+            .fillMaxWidth(0.88f)
+            .testTag("right_pop_view_menu"),
+        shape = popShape,
+        color = drawerSolidBg,
+        contentColor = drawerTitleColor,
+        border = BorderStroke(1.dp, drawerCardBorder),
+        tonalElevation = 0.dp,
+        shadowElevation = 6.dp
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .background(drawerSolidBg)
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 1. Samsung One UI Hero Header Card (Borderless 26dp)
-            Surface(
-                shape = RoundedCornerShape(26.dp),
-                color = drawerHeroBg,
-                shadowElevation = 0.dp,
+            // 1. Matte Android Vision Brand Hero Card (Clean Non-Crowded Typography)
+            val heroShape = RoundedCornerShape(22.dp)
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp)
+                    .clip(heroShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer)
+                    .border(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        shape = heroShape
+                    )
             ) {
-                Box(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(104.dp)
-                        .background(drawerHeroBg)
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    MengiTexLogoMark(
+                        size = 42.dp,
+                        cornerRadius = 13.dp,
+                        showGlow = false,
+                        modifier = Modifier.testTag("drawer_brand_logo")
+                    )
                     Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.Center
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
+                        Text(
+                            text = "MengiTex",
+                            fontFamily = OutfitFontFamily,
+                            fontSize = 20.sp,
+                            lineHeight = 24.sp,
+                            letterSpacing = (-0.2).sp,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            MengiTexLogoMark(
-                                size = 44.dp,
-                                cornerRadius = 15.dp,
-                                showGlow = false,
-                                modifier = Modifier.testTag("drawer_brand_logo")
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = "v${com.example.BuildConfig.VERSION_NAME}",
+                                    fontFamily = PlusJakartaSansFontFamily,
+                                    fontSize = 11.5.sp,
+                                    lineHeight = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                            if (detectedSims.isNotEmpty()) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.weight(1f, fill = false)
                                 ) {
-                                    Text(
-                                        text = "MengiTex",
-                                        style = MaterialTheme.typography.titleLarge,
-                                        color = drawerHeroFg,
-                                        fontWeight = FontWeight.ExtraBold
+                                    Icon(
+                                        imageVector = Icons.Filled.SimCard,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
+                                        modifier = Modifier.size(12.dp)
                                     )
-                                    Surface(
-                                        shape = RoundedCornerShape(50),
-                                        color = MaterialTheme.colorScheme.surfaceContainerLowest
-                                    ) {
-                                        Text(
-                                            text = "v${com.example.BuildConfig.VERSION_NAME}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
-                                if (detectedSims.isNotEmpty()) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.SimCard,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(12.dp)
-                                        )
-                                        Text(
-                                            text = detectedSims.joinToString(" • ") { it.displayName },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = drawerHeroFg,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
+                                    Text(
+                                        text = detectedSims.joinToString(" • ") { it.displayName },
+                                        fontFamily = PlusJakartaSansFontFamily,
+                                        fontSize = 12.sp,
+                                        lineHeight = 15.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
+                        }
+                    }
+                    if (onClose != null) {
+                        IconButton(
+                            onClick = onClose,
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                                .testTag("right_pop_menu_close_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = s.btnClose,
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
                 }
             }
 
-            // 2. Minimizable Security Level Control One UI 26dp Card
+            // 2. Smooth Expandable Security Level Control Card
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp),
-                shape = RoundedCornerShape(26.dp),
+                shape = RoundedCornerShape(22.dp),
                 color = drawerCardBg,
+                border = BorderStroke(0.85.dp, drawerCardBorder),
                 tonalElevation = 0.dp,
                 shadowElevation = 0.dp
             ) {
-                Column(modifier = Modifier.padding(13.dp)) {
+                Column(modifier = Modifier.padding(14.dp)) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
                             .clickable { securityLevelExpanded = !securityLevelExpanded }
+                            .padding(vertical = 2.dp)
                             .testTag("drawer_security_level_toggle"),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(11.dp),
                             modifier = Modifier.weight(1f)
                         ) {
                             Box(
                                 modifier = Modifier
                                     .size(38.dp)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                                    .background(levelAccent.copy(alpha = 0.14f)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Shield,
                                     contentDescription = null,
                                     tint = levelAccent,
-                                    modifier = Modifier.size(19.dp)
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
-                            Column {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
                                     text = s.drawerSecurityLevel,
-                                    style = MaterialTheme.typography.titleSmall,
+                                    fontFamily = OutfitFontFamily,
+                                    fontSize = 15.5.sp,
+                                    lineHeight = 20.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = drawerTitleColor
+                                    color = drawerTitleColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = s.levelTitle(settings.securityLevel),
-                                    style = MaterialTheme.typography.labelSmall,
+                                    fontFamily = PlusJakartaSansFontFamily,
+                                    fontSize = 13.sp,
+                                    lineHeight = 17.sp,
                                     color = levelAccent,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
@@ -272,46 +320,51 @@ fun SecurityDrawerContent(
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(50),
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh
+                                color = levelAccent.copy(alpha = 0.15f)
                             ) {
                                 Text(
                                     text = "${settings.securityLevel}/5",
-                                    style = MaterialTheme.typography.labelMedium,
+                                    fontFamily = OutfitFontFamily,
+                                    fontSize = 13.sp,
+                                    lineHeight = 16.sp,
                                     color = levelAccent,
-                                    fontWeight = FontWeight.ExtraBold,
+                                    fontWeight = FontWeight.Bold,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
                             Icon(
-                                imageVector = if (securityLevelExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                imageVector = Icons.Filled.ExpandMore,
                                 contentDescription = s.settingsMinimizedTapHint,
                                 tint = drawerSubColor,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .rotate(chevronRotation)
                             )
                         }
                     }
 
                     AnimatedVisibility(
                         visible = securityLevelExpanded,
-                        enter = EnterTransition.None,
-                        exit = ExitTransition.None
+                        enter = mengiExpandEnter(),
+                        exit = mengiExpandExit()
                     ) {
                         Column {
-                            Spacer(modifier = Modifier.height(10.dp))
+                            Spacer(modifier = Modifier.height(12.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 for (seg in 1..5) {
                                     val active = seg <= settings.securityLevel
                                     val segColor by animateColorAsState(
                                         targetValue = if (active) securityLevelColor(seg, isDark) else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        animationSpec = tween(180),
+                                        animationSpec = tween(220, easing = MengiStandardEasing),
                                         label = "seg_color_$seg"
                                     )
                                     val segHeight by animateDpAsState(
-                                        targetValue = if (active) 5.dp else 3.5.dp,
-                                        animationSpec = tween(25),
+                                        targetValue = if (active) 5.5.dp else 3.5.dp,
+                                        animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium),
                                         label = "seg_height_$seg"
                                     )
                                     Box(
@@ -337,12 +390,6 @@ fun SecurityDrawerContent(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("drawer_security_level_slider")
-                            )
-
-                            Text(
-                                text = s.levelDesc(settings.securityLevel),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = drawerSubColor
                             )
                         }
                     }
@@ -445,7 +492,7 @@ fun SecurityDrawerContent(
                 )
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
         }
     }
 }
@@ -453,11 +500,14 @@ fun SecurityDrawerContent(
 @Composable
 private fun DrawerSectionHeader(text: String) {
     Text(
-        text = text,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)
+        text = text.uppercase(),
+        fontFamily = OutfitFontFamily,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        letterSpacing = 0.75.sp,
+        color = MaterialTheme.colorScheme.primary,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
     )
 }
 
@@ -472,15 +522,16 @@ private fun DrawerGroupCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         DrawerSectionHeader(title)
-        Surface(
-            shape = RoundedCornerShape(26.dp),
-            color = cardBg,
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
-            modifier = Modifier.fillMaxWidth()
+        val groupShape = RoundedCornerShape(22.dp)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(groupShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                .border(0.85.dp, MaterialTheme.colorScheme.outlineVariant, groupShape)
         ) {
             Column(content = content)
         }
@@ -490,9 +541,9 @@ private fun DrawerGroupCard(
 @Composable
 private fun DrawerSubtleDivider(borderColor: Color) {
     HorizontalDivider(
-        modifier = Modifier.padding(start = 64.dp, end = 16.dp),
-        thickness = 0.6.dp,
-        color = borderColor.copy(alpha = 0.65f)
+        modifier = Modifier.padding(start = 60.dp, end = 14.dp),
+        thickness = 0.7.dp,
+        color = borderColor.copy(alpha = 0.75f)
     )
 }
 
@@ -508,67 +559,86 @@ private fun DrawerActionTile(
     testTag: String,
     onClick: () -> Unit
 ) {
-    Row(
+    Surface(
+        onClick = onClick,
+        color = Color.Transparent,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .premiumBounceClickable(pressedScale = 0.98f, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
-            .testTag(testTag),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+            .testTag(testTag)
     ) {
-        Box(
+        Row(
             modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(accentColor.copy(alpha = 0.14f)),
-            contentAlignment = Alignment.Center
+                .fillMaxWidth()
+                .padding(horizontal = 13.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = accentColor,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = titleColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (!subtitle.isNullOrBlank()) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = subColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(accentColor.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(20.dp)
                 )
             }
-        }
-        if (badgeText != null) {
-            Badge(
-                containerColor = accentColor,
-                contentColor = MaterialTheme.colorScheme.onPrimary
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
-                    text = badgeText,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                    text = title,
+                    fontFamily = OutfitFontFamily,
+                    fontSize = 15.5.sp,
+                    lineHeight = 20.sp,
+                    letterSpacing = 0.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = titleColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        fontFamily = PlusJakartaSansFontFamily,
+                        fontSize = 13.sp,
+                        lineHeight = 17.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = subColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (badgeText != null) {
+                Badge(
+                    containerColor = accentColor,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ) {
+                    Text(
+                        text = badgeText,
+                        fontFamily = OutfitFontFamily,
+                        fontSize = 12.sp,
+                        lineHeight = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            } else {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = subColor.copy(alpha = 0.80f),
+                    modifier = Modifier.size(19.dp)
                 )
             }
-        } else {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = subColor,
-                modifier = Modifier.size(18.dp)
-            )
         }
     }
 }

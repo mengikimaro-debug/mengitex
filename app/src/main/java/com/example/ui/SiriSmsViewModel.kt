@@ -923,22 +923,25 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
 
     fun refreshDatabaseEngineStatsAsync() {
         viewModelScope.launch(Dispatchers.IO) {
-            val refreshedProfile = DevicePerformanceEngine.profile(appContext)
-            repository.updatePerformanceProfile(refreshedProfile)
-            BackgroundEngineScheduler.ensureScheduled(appContext)
-            val bgStatus = BackgroundEngineScheduler.getStatus(appContext)
-            val stats = repository.getDatabaseEngineStats(
-                context = appContext,
-                systemContactsCount = _uiState.value.deviceContacts.size,
-                isSmsBridgeActive = systemDbBridge?.isSmsBridgeActive ?: false,
-                isContactsBridgeActive = systemDbBridge?.isContactsBridgeActive ?: false
-            )
-            _uiState.update {
-                it.copy(
-                    deviceProfile = refreshedProfile,
-                    dbEngineStats = stats,
-                    backgroundStatus = bgStatus
+            runCatching {
+                val refreshedProfile = DevicePerformanceEngine.profile(appContext)
+                repository.updatePerformanceProfile(refreshedProfile)
+                runCatching { BackgroundEngineScheduler.ensureScheduled(appContext) }
+                val bgStatus = runCatching { BackgroundEngineScheduler.getStatus(appContext) }
+                    .getOrDefault(_uiState.value.backgroundStatus)
+                val stats = repository.getDatabaseEngineStats(
+                    context = appContext,
+                    systemContactsCount = _uiState.value.deviceContacts.size,
+                    isSmsBridgeActive = systemDbBridge?.isSmsBridgeActive ?: false,
+                    isContactsBridgeActive = systemDbBridge?.isContactsBridgeActive ?: false
                 )
+                _uiState.update {
+                    it.copy(
+                        deviceProfile = refreshedProfile,
+                        dbEngineStats = stats,
+                        backgroundStatus = bgStatus
+                    )
+                }
             }
         }
     }

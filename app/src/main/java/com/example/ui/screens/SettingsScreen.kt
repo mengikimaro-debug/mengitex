@@ -3,12 +3,9 @@ package com.example.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -75,7 +72,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -96,8 +95,19 @@ import com.example.system.DevicePerformanceEngine
 import com.example.system.DevicePerformanceProfile
 import com.example.ui.components.StaggeredEntrance
 import com.example.ui.components.SystemUpgradeAllState
+import androidx.compose.ui.graphics.luminance
+import com.example.ui.components.atelierHardShadow
+import com.example.ui.components.auraGlassBevelBrush
+import com.example.ui.components.mengiExpandEnter
+import com.example.ui.components.mengiExpandExit
+import com.example.ui.theme.AtelierInk
+import com.example.ui.theme.AtelierPaperCard
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.theme.ChatDarkCanvasBg
+import com.example.ui.theme.ChatDarkIncomingBubble
+import com.example.ui.theme.ChatDarkOutgoingBubble
+import com.example.ui.theme.LightTextPrimary
 import kotlin.math.roundToInt
 
 /**
@@ -172,9 +182,12 @@ fun SettingsScreen(
         detectedSims.first().displayName
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+    ) {
         com.example.ui.components.OneUi85SubScreenHeader(
-            title = "",
+            title = s.settingsTitle,
             subtitle = null,
             backIcon = Icons.AutoMirrored.Filled.ArrowBack,
             backContentDescription = s.cdBack,
@@ -187,11 +200,8 @@ fun SettingsScreen(
             contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item(key = "settings_viewing_header") {
-                com.example.ui.components.OneUiViewingHeader(
-                    title = s.settingsTitle,
-                    subtitle = "MengiTex v${com.example.BuildConfig.VERSION_NAME}"
-                )
+            item(key = "settings_top_spacer") {
+                Spacer(modifier = Modifier.height(2.dp))
             }
 
             // 1. Auto SMS Ad Blocker
@@ -356,8 +366,8 @@ fun SettingsScreen(
 
                         AnimatedVisibility(
                             visible = settings.dimLightEnabled,
-                            enter = expandVertically(animationSpec = tween(190, easing = FastOutSlowInEasing)) + fadeIn(tween(150)),
-                            exit = shrinkVertically(animationSpec = tween(160, easing = FastOutSlowInEasing)) + fadeOut(tween(110))
+                            enter = mengiExpandEnter(),
+                            exit = mengiExpandExit()
                         ) {
                             Column(
                                 modifier = Modifier
@@ -492,13 +502,24 @@ fun SettingsScreen(
                                 }
                             }
 
-                            // Live preview bubble container
+                            // Live preview bubble container matching the matte Android Vision chat theme
+                            val isDarkPreview = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                            val previewCanvasBg = MaterialTheme.colorScheme.surfaceContainerLow
+                            val previewIncomingBg = if (isDarkPreview) {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLowest
+                            }
+                            val previewIncomingFg = MaterialTheme.colorScheme.onSurface
+                            val previewOutgoingBg = MaterialTheme.colorScheme.primary
+                            val previewOutgoingFg = MaterialTheme.colorScheme.onPrimary
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceContainer)
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(previewCanvasBg)
+                                    .border(0.8.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp))
+                                    .padding(horizontal = 12.dp, vertical = 12.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 // Incoming sample bubble
@@ -507,16 +528,17 @@ fun SettingsScreen(
                                         topStart = (18f * chatScale).coerceIn(14f, 24f).dp,
                                         topEnd = (18f * chatScale).coerceIn(14f, 24f).dp,
                                         bottomEnd = (18f * chatScale).coerceIn(14f, 24f).dp,
-                                        bottomStart = 5.dp
+                                        bottomStart = 6.dp
                                     ),
-                                    color = MaterialTheme.colorScheme.surface,
-                                    tonalElevation = 1.dp
+                                    color = previewIncomingBg,
+                                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    tonalElevation = 0.dp
                                 ) {
                                     Text(
                                         text = if (isSw) "Habari! Ukubwa wa ujumbe utaonekana hivi." else "Hi! Your chat bubbles will look like this.",
                                         fontSize = (14.5f * chatScale).sp,
                                         lineHeight = (20.5f * chatScale).sp,
-                                        color = MaterialTheme.colorScheme.onSurface,
+                                        color = previewIncomingFg,
                                         modifier = Modifier.padding(
                                             horizontal = (12f * chatScale).coerceIn(10f, 18f).dp,
                                             vertical = (8f * chatScale).coerceIn(6f, 12f).dp
@@ -534,15 +556,15 @@ fun SettingsScreen(
                                             topStart = (18f * chatScale).coerceIn(14f, 24f).dp,
                                             topEnd = (18f * chatScale).coerceIn(14f, 24f).dp,
                                             bottomStart = (18f * chatScale).coerceIn(14f, 24f).dp,
-                                            bottomEnd = 5.dp
+                                            bottomEnd = 6.dp
                                         ),
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = previewOutgoingBg
                                     ) {
                                         Text(
                                             text = if (isSw) "Sawa, inaonekana vizuri!" else "Looks great!",
                                             fontSize = (14.5f * chatScale).sp,
                                             lineHeight = (20.5f * chatScale).sp,
-                                            color = MaterialTheme.colorScheme.onPrimary,
+                                            color = previewOutgoingFg,
                                             modifier = Modifier.padding(
                                                 horizontal = (12f * chatScale).coerceIn(10f, 18f).dp,
                                                 vertical = (8f * chatScale).coerceIn(6f, 12f).dp
@@ -699,22 +721,8 @@ fun SettingsScreen(
                                     }
 
                                     Text(
-                                        text = if (isSwLang) {
-                                            "RAM: ${deviceProfile.availRamGbDisplay} / ${deviceProfile.totalRamGbDisplay} • CPU: ${deviceProfile.cpuCores} Cores • ${deviceProfile.androidVersionLabel}"
-                                        } else {
-                                            "RAM: ${deviceProfile.availRamGbDisplay} / ${deviceProfile.totalRamGbDisplay} • CPU: ${deviceProfile.cpuCores} Cores • ${deviceProfile.androidVersionLabel}"
-                                        },
+                                        text = "RAM ${deviceProfile.availRamGbDisplay} / ${deviceProfile.totalRamGbDisplay} • ${deviceProfile.cpuCores} Cores • ${deviceProfile.androidVersionLabel}",
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-
-                                    Text(
-                                        text = if (isSwLang) {
-                                            "SQLite ${dbEngineStats.journalMode} Cache ${sqliteCacheMb}MB • Workers ${deviceProfile.parallelWorkerCount}x • Kujirekebisha kiotomatiki kulingana na nguvu ya simu."
-                                        } else {
-                                            "SQLite ${dbEngineStats.journalMode} Cache ${sqliteCacheMb}MB • ${deviceProfile.parallelWorkerCount}x Workers • Auto-tuned to phone hardware."
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -863,31 +871,14 @@ fun SettingsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Text(
-                                        text = if (isSwLang) {
-                                            "Kufanya Kazi Background (Hata Ikiwa Off)"
-                                        } else {
-                                            "Background Engine (Active When Closed)"
-                                        },
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = if (isSwLang) {
-                                            "SMS, Ratiba & Database zinajiendesha kila dk ${backgroundStatus.periodicIntervalMinutes} hata ukifunga app."
-                                        } else {
-                                            "SMS sync, schedules & DB run automatically every ${backgroundStatus.periodicIntervalMinutes}m even when closed."
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
+                                Text(
+                                    text = if (isSwLang) "Background" else "Background Engine",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = if (bgReady) {
@@ -1136,13 +1127,22 @@ private fun SettingsSectionCard(
     headerTestTag: String? = null,
     content: @Composable () -> Unit
 ) {
-    val cardShape = RoundedCornerShape(26.dp)
-    Surface(
-        shape = cardShape,
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-        modifier = Modifier.fillMaxWidth()
+    val cardShape = RoundedCornerShape(24.dp)
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
+        label = "settings_card_chevron"
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(cardShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+            .border(
+                width = if (expanded) 1.2.dp else 0.85.dp,
+                color = if (expanded) accent.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant,
+                shape = cardShape
+            )
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -1150,7 +1150,7 @@ private fun SettingsSectionCard(
                     .fillMaxWidth()
                     .clip(cardShape)
                     .clickable(onClick = onToggleExpand)
-                    .padding(horizontal = 18.dp, vertical = if (expanded) 15.dp else 14.dp)
+                    .padding(horizontal = 16.dp, vertical = if (expanded) 15.dp else 14.dp)
                     .then(if (headerTestTag != null) Modifier.testTag(headerTestTag) else Modifier),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
@@ -1185,7 +1185,7 @@ private fun SettingsSectionCard(
                 if (!expanded && !statusBadge.isNullOrBlank()) {
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh
+                        color = MaterialTheme.colorScheme.surfaceContainerLow
                     ) {
                         Text(
                             text = statusBadge,
@@ -1199,17 +1199,19 @@ private fun SettingsSectionCard(
                     }
                 }
                 Icon(
-                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    imageVector = Icons.Filled.ExpandMore,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier
+                        .size(20.dp)
+                        .rotate(chevronRotation)
                 )
             }
 
             AnimatedVisibility(
                 visible = expanded,
-                enter = expandVertically(animationSpec = tween(200, easing = FastOutSlowInEasing)) + fadeIn(tween(160)),
-                exit = shrinkVertically(animationSpec = tween(170, easing = FastOutSlowInEasing)) + fadeOut(tween(120))
+                enter = mengiExpandEnter(),
+                exit = mengiExpandExit()
             ) {
                 Column(
                     modifier = Modifier
@@ -1218,7 +1220,7 @@ private fun SettingsSectionCard(
                 ) {
                     HorizontalDivider(
                         modifier = Modifier.padding(bottom = 12.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
                     )
                     content()
                 }

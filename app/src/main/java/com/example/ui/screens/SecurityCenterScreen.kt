@@ -2,10 +2,10 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -65,6 +65,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -247,12 +248,6 @@ fun SecurityCenterScreen(
                                 .fillMaxWidth()
                                 .height(8.dp)
                                 .clip(RoundedCornerShape(50))
-                        )
-
-                        Text(
-                            text = s.levelDesc(settings.securityLevel),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
                         Slider(
@@ -654,15 +649,6 @@ private fun SecurityCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    if (expanded) {
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
                 }
                 if (!expanded && !statusBadge.isNullOrBlank()) {
                     Surface(
@@ -682,18 +668,25 @@ private fun SecurityCard(
                 }
                 trailingAction?.invoke()
                 if (onToggleExpand != null) {
+                    val secChevronRot by animateFloatAsState(
+                        targetValue = if (expanded) 180f else 0f,
+                        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+                        label = "sec_card_chevron"
+                    )
                     Icon(
-                        imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        imageVector = Icons.Filled.ExpandMore,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier
+                            .size(20.dp)
+                            .graphicsLayer { rotationZ = secChevronRot }
                     )
                 }
             }
             AnimatedVisibility(
                 visible = expanded,
-                enter = EnterTransition.None,
-                exit = ExitTransition.None
+                enter = com.example.ui.components.mengiExpandEnter(),
+                exit = com.example.ui.components.mengiExpandExit()
             ) {
                 Column(
                     modifier = Modifier
@@ -729,25 +722,16 @@ private fun SecurityToggleRow(
     ) {
         Row(
             modifier = Modifier.weight(1f),
-            verticalAlignment = Alignment.Top,
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .padding(top = 2.dp)
-                    .size(19.dp)
+                modifier = Modifier.size(19.dp)
             )
-            Column {
-                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
         }
         Spacer(modifier = Modifier.width(8.dp))
         Switch(

@@ -226,7 +226,7 @@ fun UsageDashboardScreen(
             // Samsung One UI 8.5 Floating Header Bar
             com.example.ui.components.OneUi85SubScreenHeader(
                 title = s.dashboardTitle,
-                subtitle = s.dashboardSubtitle,
+                subtitle = null,
                 backIcon = Icons.AutoMirrored.Filled.ArrowBack,
                 backContentDescription = s.cdBack,
                 backTestTag = "dashboard_back_button",

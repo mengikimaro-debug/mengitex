@@ -5,8 +5,6 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -582,7 +580,7 @@ fun GithubUpdateSectionContent(
     }.coerceIn(0f, 1f)
     val animatedProgress by animateFloatAsState(
         targetValue = rawProgressFrac,
-        animationSpec = tween(20),
+        animationSpec = tween(220, easing = com.example.ui.components.MengiStandardEasing),
         label = "android17_upgrade_progress"
     )
 
@@ -1052,8 +1050,8 @@ fun GithubUpdateSectionContent(
                 // 4. Live 4-Stage Upgrade Pipeline & 10-Stream Meter (Expands smoothly when active)
                 AnimatedVisibility(
                     visible = isDownloadingApk || isSelfInstalling || selfInstallCompletedTag != null,
-                    enter = EnterTransition.None,
-                    exit = ExitTransition.None
+                    enter = com.example.ui.components.mengiExpandEnter(),
+                    exit = com.example.ui.components.mengiExpandExit()
                 ) {
                     val activeStage = when {
                         selfInstallCompletedTag != null -> 4
@@ -1116,7 +1114,7 @@ fun GithubUpdateSectionContent(
                                             reached -> primaryColor
                                             else -> MaterialTheme.colorScheme.surfaceContainerHighest
                                         },
-                                        animationSpec = tween(20),
+                                        animationSpec = tween(200, easing = com.example.ui.components.MengiStandardEasing),
                                         label = "stage_bar_$idx"
                                     )
                                     Column(
@@ -1199,8 +1197,8 @@ fun GithubUpdateSectionContent(
                 }
                 AnimatedVisibility(
                     visible = !checkErrorMsg.isNullOrBlank(),
-                    enter = EnterTransition.None,
-                    exit = ExitTransition.None
+                    enter = com.example.ui.components.mengiExpandEnter(),
+                    exit = com.example.ui.components.mengiExpandExit()
                 ) {
                     val isErr = checkResult is GithubUpdateCheckResult.Error
                     Surface(
@@ -1275,12 +1273,12 @@ fun GithubUpdateSectionContent(
                                     val selected = settings.githubUpdateChannel == ch
                                     val bg by animateColorAsState(
                                         targetValue = if (selected) primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-                                        animationSpec = tween(20),
+                                        animationSpec = tween(180, easing = com.example.ui.components.MengiStandardEasing),
                                         label = "ch_bg"
                                     )
                                     val fg by animateColorAsState(
                                         targetValue = if (selected) onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        animationSpec = tween(20),
+                                        animationSpec = tween(180, easing = com.example.ui.components.MengiStandardEasing),
                                         label = "ch_fg"
                                     )
                                     Box(
@@ -1379,8 +1377,8 @@ fun GithubUpdateSectionContent(
         // Signature Conflict Action Card (only when existing build has a legacy mismatched key)
         AnimatedVisibility(
             visible = !signatureConflictDetail.isNullOrBlank(),
-            enter = EnterTransition.None,
-            exit = ExitTransition.None
+            enter = com.example.ui.components.mengiExpandEnter(),
+            exit = com.example.ui.components.mengiExpandExit()
         ) {
             Surface(
                 shape = RoundedCornerShape(18.dp),
@@ -1454,8 +1452,8 @@ fun GithubUpdateSectionContent(
         // Solid Feedback Banner (when download/install/save finishes)
         AnimatedVisibility(
             visible = !actionFeedback.isNullOrBlank(),
-            enter = EnterTransition.None,
-            exit = ExitTransition.None
+            enter = com.example.ui.components.mengiExpandEnter(),
+            exit = com.example.ui.components.mengiExpandExit()
         ) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
@@ -1487,8 +1485,8 @@ fun GithubUpdateSectionContent(
         // Expandable Release Notes Card
         AnimatedVisibility(
             visible = notesExpanded && activeRelease.bodyNotes.isNotBlank(),
-            enter = EnterTransition.None,
-            exit = ExitTransition.None
+            enter = com.example.ui.components.mengiExpandEnter(),
+            exit = com.example.ui.components.mengiExpandExit()
         ) {
             Surface(
                 shape = RoundedCornerShape(20.dp),

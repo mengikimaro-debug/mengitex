@@ -1,8 +1,13 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -98,8 +103,14 @@ fun InAppPopMessageOverlay(
 
     AnimatedVisibility(
         visible = message != null,
-        enter = EnterTransition.None,
-        exit = ExitTransition.None,
+        enter = slideInVertically(
+            animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+            initialOffsetY = { -it }
+        ) + fadeIn(tween(180, easing = MengiEmphasizedDecelerate)),
+        exit = slideOutVertically(
+            animationSpec = tween(200, easing = MengiEmphasizedAccelerate),
+            targetOffsetY = { -it }
+        ) + fadeOut(tween(150)),
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
@@ -298,8 +309,8 @@ fun InAppPopMessageOverlay(
                 // Expandable Inline Pop Reply Composer
                 AnimatedVisibility(
                     visible = showReplyInput,
-                    enter = EnterTransition.None,
-                    exit = ExitTransition.None
+                    enter = mengiExpandEnter(),
+                    exit = mengiExpandExit()
                 ) {
                     val targetPhone = msg.phoneNumber.ifBlank { displaySender }
                     val dispatchPopReply: () -> Unit = {

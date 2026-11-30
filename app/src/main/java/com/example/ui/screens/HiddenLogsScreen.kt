@@ -104,11 +104,6 @@ fun HiddenLogsScreen(
                                 style = MaterialTheme.typography.titleSmall
                             )
                         }
-                        Text(
-                            text = s.hiddenFolderExplain,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
