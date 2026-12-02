@@ -830,8 +830,7 @@ fun ConversationScreen(
                                     icon = Icons.Filled.Call,
                                     contentDescription = if (settings.language == AppLanguage.SW) "Piga Simu" else "Call",
                                     onClick = {
-                                        val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phoneNumber"))
-                                        runCatching { context.startActivity(dialIntent) }
+                                        com.example.service.MengiCallBridge.launchCall(context, phoneNumber, contactName)
                                     },
                                     size = 40.dp,
                                     iconSize = 18.dp,
@@ -1283,8 +1282,7 @@ fun ConversationScreen(
                                         }
                                     },
                                     onCallPhoneNumber = { num ->
-                                        val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$num"))
-                                        runCatching { context.startActivity(dialIntent) }
+                                        com.example.service.MengiCallBridge.launchCall(context, num, contactName)
                                     },
                                     onCopyPhoneNumber = { num ->
                                         copyMessageBody(num)
@@ -2189,8 +2187,7 @@ fun ConversationScreen(
             },
             onCallPhoneNumber = { num ->
                 activePopMessage = null
-                val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$num"))
-                runCatching { context.startActivity(dialIntent) }
+                com.example.service.MengiCallBridge.launchCall(context, num, contactName)
             },
             onDismiss = { activePopMessage = null }
         )
@@ -2219,8 +2216,7 @@ fun ConversationScreen(
         PhoneNumberQuickActionSheet(
             phoneNumber = targetPhoneForSheet,
             onCall = { num ->
-                val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$num"))
-                runCatching { context.startActivity(dialIntent) }
+                com.example.service.MengiCallBridge.launchCall(context, num, contactName)
             },
             onCopy = { num ->
                 copyMessageBody(num)
@@ -2244,8 +2240,7 @@ fun ConversationScreen(
                 copyMessageBody(textToCopy)
             },
             onCallPhone = { num ->
-                val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$num"))
-                runCatching { context.startActivity(dialIntent) }
+                com.example.service.MengiCallBridge.launchCall(context, num, contactName)
             },
             onDismiss = { partialCopyTargetMessage = null }
         )

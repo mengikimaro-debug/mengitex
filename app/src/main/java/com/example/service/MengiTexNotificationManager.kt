@@ -546,9 +546,12 @@ object MengiTexNotificationManager {
 
         // Action 4: Call Sender (if enabled and sender is a dialable phone number)
         if (settings.notifActionCallEnabled && phoneNumber.any { it.isDigit() } && !ContactsLoader.isAlphanumericSender(phoneNumber)) {
-            val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${phoneNumber.trim()}")).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
-            }
+            val dialIntent = MengiCallBridge.createDialIntent(
+                context = context,
+                phoneNumber = phoneNumber,
+                contactName = senderTitle,
+                forceNewTask = true
+            )
             val dialPendingIntent = PendingIntent.getActivity(
                 context,
                 notificationId + 606,

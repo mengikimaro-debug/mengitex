@@ -334,8 +334,7 @@ fun ContactProfileModalSheet(
                             .testTag("profile_action_call"),
                         onClick = {
                             onDismiss()
-                            val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phoneNumber"))
-                            runCatching { context.startActivity(dialIntent) }
+                            com.example.service.MengiCallBridge.launchCall(context, phoneNumber, contactName)
                         }
                     )
                     ProfileQuickActionTile(

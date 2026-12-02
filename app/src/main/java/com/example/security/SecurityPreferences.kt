@@ -147,7 +147,11 @@ data class SecuritySettings(
     val githubCachedApkUrl: String = "",
     val githubCachedApkName: String = "",
     val githubCachedApkSizeBytes: Long = 0L,
-    val githubCachedPublishedAt: String = ""
+    val githubCachedPublishedAt: String = "",
+    // MengiCall & Phone Dial Quick Pop Bridge
+    val mengiCallBridgeEnabled: Boolean = true,
+    val preferredDialerPackage: String = "",
+    val quickSmsPopOnDialEnabled: Boolean = true
 ) {
     fun resolveIsDarkTheme(systemIsDark: Boolean): Boolean = when (themeMode) {
         AppThemeMode.SYSTEM -> systemIsDark
@@ -239,6 +243,10 @@ class SecurityPreferences(private val context: Context) {
         val GITHUB_CACHED_APK_NAME = stringPreferencesKey("github_cached_apk_name")
         val GITHUB_CACHED_APK_SIZE = androidx.datastore.preferences.core.longPreferencesKey("github_cached_apk_size")
         val GITHUB_CACHED_PUBLISHED_AT = stringPreferencesKey("github_cached_published_at")
+        // MengiCall Bridge keys
+        val MENGICALL_BRIDGE_ENABLED = booleanPreferencesKey("mengicall_bridge_enabled")
+        val PREFERRED_DIALER_PACKAGE = stringPreferencesKey("preferred_dialer_package")
+        val QUICK_SMS_POP_ON_DIAL = booleanPreferencesKey("quick_sms_pop_on_dial")
     }
 
     val settingsFlow: Flow<SecuritySettings> = context.siriSecurityDataStore.data.map { prefs ->
@@ -347,7 +355,10 @@ class SecurityPreferences(private val context: Context) {
             githubCachedApkUrl = prefs[Keys.GITHUB_CACHED_APK_URL] ?: "",
             githubCachedApkName = prefs[Keys.GITHUB_CACHED_APK_NAME] ?: "",
             githubCachedApkSizeBytes = prefs[Keys.GITHUB_CACHED_APK_SIZE] ?: 0L,
-            githubCachedPublishedAt = prefs[Keys.GITHUB_CACHED_PUBLISHED_AT] ?: ""
+            githubCachedPublishedAt = prefs[Keys.GITHUB_CACHED_PUBLISHED_AT] ?: "",
+            mengiCallBridgeEnabled = prefs[Keys.MENGICALL_BRIDGE_ENABLED] ?: true,
+            preferredDialerPackage = prefs[Keys.PREFERRED_DIALER_PACKAGE] ?: "",
+            quickSmsPopOnDialEnabled = prefs[Keys.QUICK_SMS_POP_ON_DIAL] ?: true
         )
     }
 
@@ -886,6 +897,18 @@ class SecurityPreferences(private val context: Context) {
             p[Keys.GITHUB_CACHED_APK_SIZE] = apkSizeBytes
             p[Keys.GITHUB_CACHED_PUBLISHED_AT] = publishedAt
         }
+    }
+
+    suspend fun setMengiCallBridgeEnabled(enabled: Boolean) {
+        context.siriSecurityDataStore.edit { it[Keys.MENGICALL_BRIDGE_ENABLED] = enabled }
+    }
+
+    suspend fun setPreferredDialerPackage(packageName: String) {
+        context.siriSecurityDataStore.edit { it[Keys.PREFERRED_DIALER_PACKAGE] = packageName.trim() }
+    }
+
+    suspend fun setQuickSmsPopOnDialEnabled(enabled: Boolean) {
+        context.siriSecurityDataStore.edit { it[Keys.QUICK_SMS_POP_ON_DIAL] = enabled }
     }
 }
 

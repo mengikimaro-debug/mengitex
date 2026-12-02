@@ -1417,13 +1417,11 @@ fun InboxAndReportsScreen(
                 inspectedProfileTarget = name to phone
             },
             onCallAnchor = {
+                val name = activePopThread.displayName
                 val phone = activePopThread.phoneNumber
                 selectedThreadKeys = emptySet()
                 popViewAnchorThread = null
-                runCatching {
-                    val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))
-                    context.startActivity(dialIntent)
-                }
+                com.example.service.MengiCallBridge.launchCall(context, phone, name)
             },
             onCopyAnchorNumber = {
                 val copyValue = activePopThread.phoneNumber.ifBlank { activePopThread.displayName }

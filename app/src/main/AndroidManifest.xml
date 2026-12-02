@@ -45,6 +45,17 @@
             <action android:name="android.intent.action.DIAL" />
             <data android:scheme="tel" />
         </intent>
+        <intent>
+            <action android:name="android.intent.action.CALL" />
+            <data android:scheme="tel" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="tel" />
+        </intent>
+        <intent>
+            <action android:name="android.telecom.InCallService" />
+        </intent>
     </queries>
 
     <application
@@ -63,17 +74,32 @@
             android:exported="true"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- Fast Translucent Quick Message Pop View triggered from Phone Dial / MengiCall / sms: intents -->
+        <activity
+            android:name=".QuickSmsPopActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:theme="@style/Theme.MengiTex.QuickPop"
             android:windowSoftInputMode="adjustResize">
-            <!-- Required for Android Default SMS App role & handling "Message" actions system-wide -->
+            <!-- Required for Android Default SMS App role & instant Pop View when Phone Dial opens Message -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <action android:name="android.intent.action.SENDTO" />
+                <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="sms" />
                 <data android:scheme="smsto" />
                 <data android:scheme="mms" />
                 <data android:scheme="mmsto" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="com.example.ACTION_QUICK_SMS_POP" />
+                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
 

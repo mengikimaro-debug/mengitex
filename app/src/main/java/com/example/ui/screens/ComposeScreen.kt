@@ -1173,8 +1173,7 @@ private fun ComposeContactQuickPopDialog(
                 ) {
                     OutlinedButton(
                         onClick = {
-                            val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${contact.phoneNumber}"))
-                            runCatching { context.startActivity(dialIntent) }
+                            com.example.service.MengiCallBridge.launchCall(context, contact.phoneNumber, contact.name)
                         },
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.weight(1f)

@@ -33,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Contacts
@@ -60,6 +61,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -69,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.ContactItem
 import com.example.data.DecryptedSmsMessage
 import com.example.service.ContactsLoader
+import com.example.service.MengiCallBridge
 import com.example.ui.components.MengiStandardEasing
 import com.example.ui.components.NextGenGradientFab
 import com.example.ui.components.NextGenIconOrb
@@ -103,6 +106,7 @@ fun ContactsScreen(
     onSendToSelected: () -> Unit
 ) {
     val s = LocalAppStrings.current
+    val context = LocalContext.current
     var search by remember { mutableStateOf("") }
     var showAddDialog by remember { mutableStateOf(false) }
     var inspectedContact by remember { mutableStateOf<ContactItem?>(null) }
@@ -453,6 +457,28 @@ fun ContactsScreen(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                            }
+                            IconButton(
+                                onClick = {
+                                    MengiCallBridge.launchCall(context, contact.phoneNumber, contact.name)
+                                },
+                                modifier = Modifier.testTag("contacts_call_${contact.id}")
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                        .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Call,
+                                        contentDescription = s.convProfileCall,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                             IconButton(
                                 onClick = { inspectedContact = contact },

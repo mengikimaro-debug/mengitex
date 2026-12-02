@@ -64,6 +64,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Calculate
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EnhancedEncryption
 import androidx.compose.material.icons.filled.Menu
@@ -117,6 +118,7 @@ import com.example.security.VaultCryptoManager
 import com.example.security.isEmulatorOrVirtualStream
 import com.example.service.ContactsLoader
 import com.example.service.DefaultAppRoleHelper
+import com.example.service.MengiCallBridge
 import com.example.service.MengiTexNotificationManager
 import com.example.service.SmsDispatchManager
 import com.example.service.SmsStealthReceiver
@@ -270,6 +272,8 @@ class MainActivity : ComponentActivity() {
     private fun hasDirectSmsLaunchTarget(intent: Intent?): Boolean {
         val phone = intent?.getStringExtra(SmsStealthReceiver.EXTRA_OPEN_PHONE)?.trim().orEmpty()
         if (phone.isNotEmpty()) return true
+        if (intent?.getBooleanExtra(QuickSmsPopActivity.EXTRA_OPEN_COMPOSE, false) == true) return true
+        if (!intent?.getStringExtra(QuickSmsPopActivity.EXTRA_OPEN_DRAFT).isNullOrBlank()) return true
         return DefaultAppRoleHelper.parseSmsLaunchIntent(intent) != null
     }
 
@@ -287,11 +291,25 @@ class MainActivity : ComponentActivity() {
 
     private fun handleNotificationLaunchIntent(intent: Intent?) {
         val phone = intent?.getStringExtra(SmsStealthReceiver.EXTRA_OPEN_PHONE)?.trim().orEmpty()
+        val draft = intent?.getStringExtra(QuickSmsPopActivity.EXTRA_OPEN_DRAFT)?.trim().orEmpty()
+        val openCompose = intent?.getBooleanExtra(QuickSmsPopActivity.EXTRA_OPEN_COMPOSE, false) == true
         if (phone.isNotEmpty()) {
             val name = intent?.getStringExtra(SmsStealthReceiver.EXTRA_OPEN_NAME)?.trim().orEmpty().ifBlank { phone }
-            viewModel.openConversation(name, phone)
+            if (draft.isNotEmpty()) {
+                viewModel.openExternalSmsTarget(phone, draft)
+            } else {
+                viewModel.openConversation(name, phone)
+            }
             intent?.removeExtra(SmsStealthReceiver.EXTRA_OPEN_PHONE)
             intent?.removeExtra(SmsStealthReceiver.EXTRA_OPEN_NAME)
+            intent?.removeExtra(QuickSmsPopActivity.EXTRA_OPEN_DRAFT)
+            intent?.removeExtra(QuickSmsPopActivity.EXTRA_OPEN_COMPOSE)
+            return
+        }
+        if (openCompose || draft.isNotEmpty()) {
+            viewModel.openExternalSmsTarget("", draft)
+            intent?.removeExtra(QuickSmsPopActivity.EXTRA_OPEN_DRAFT)
+            intent?.removeExtra(QuickSmsPopActivity.EXTRA_OPEN_COMPOSE)
             return
         }
         val externalTarget = DefaultAppRoleHelper.parseSmsLaunchIntent(intent)
@@ -1139,7 +1157,10 @@ private fun MengiTexAppRoot(
                                             onOpenBatterySettings = {
                                                 onWillLaunchExternalSystemUi()
                                                 viewModel.openBackgroundBatterySettings()
-                                            }
+                                            },
+                                            onMengiCallBridgeChange = viewModel::setMengiCallBridgeEnabled,
+                                            onPreferredDialerPackageChange = viewModel::setPreferredDialerPackage,
+                                            onQuickSmsPopOnDialChange = viewModel::setQuickSmsPopOnDialEnabled
                                         )
 
                                         DrawerDestination.UPGRADE -> UpgradeScreen(
@@ -1191,14 +1212,31 @@ private fun MengiTexAppRoot(
                                                         )
                                                     }
 
-                                                    ReferenceOutlinedCircleButton(
-                                                        icon = Icons.Filled.MoreVert,
-                                                        contentDescription = s.cdOpenDrawer,
-                                                        onClick = { isRightPopMenuOpen = !isRightPopMenuOpen },
-                                                        size = 44.dp,
-                                                        iconSize = 21.dp,
-                                                        modifier = Modifier.testTag("top_bar_open_drawer_button")
-                                                    )
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                    ) {
+                                                        ReferenceOutlinedCircleButton(
+                                                            icon = Icons.Filled.Call,
+                                                            contentDescription = if (uiState.settings.language == AppLanguage.SW) "Fungua MengiCall" else "Open MengiCall",
+                                                            onClick = {
+                                                                onWillLaunchExternalSystemUi()
+                                                                MengiCallBridge.openPreferredDialerOrMengiCall(context)
+                                                            },
+                                                            size = 44.dp,
+                                                            iconSize = 20.dp,
+                                                            modifier = Modifier.testTag("top_bar_open_mengicall_button")
+                                                        )
+
+                                                        ReferenceOutlinedCircleButton(
+                                                            icon = Icons.Filled.MoreVert,
+                                                            contentDescription = s.cdOpenDrawer,
+                                                            onClick = { isRightPopMenuOpen = !isRightPopMenuOpen },
+                                                            size = 44.dp,
+                                                            iconSize = 21.dp,
+                                                            modifier = Modifier.testTag("top_bar_open_drawer_button")
+                                                        )
+                                                    }
                                                 }
 
                                                 Box(

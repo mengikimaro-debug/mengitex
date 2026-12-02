@@ -440,11 +440,7 @@ fun ContactFullDetailsSheet(
                                 .weight(1f)
                                 .testTag("contact_details_action_call"),
                             onClick = {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(effectivePhone)}"))
-                                    )
-                                }
+                                com.example.service.MengiCallBridge.launchCall(context, effectivePhone, effectiveName)
                             }
                         )
                     }

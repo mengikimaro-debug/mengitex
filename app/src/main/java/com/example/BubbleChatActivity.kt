@@ -402,8 +402,7 @@ private fun BubbleChatContent(
     }
 
     val callBubblePhone: (String) -> Unit = { phoneToCall ->
-        val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${phoneToCall.trim()}"))
-        runCatching { context.startActivity(dialIntent) }
+        com.example.service.MengiCallBridge.launchCall(context, phoneToCall, activeSenderName)
     }
 
     // Update active person immediately when a new Bubble intent arrives

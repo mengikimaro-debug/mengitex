@@ -163,4 +163,29 @@ object DefaultAppRoleHelper {
             draftBody = extraBody.trim()
         )
     }
+
+    /**
+     * Parses any incoming SMS / Quick-Pop intent from Phone Dialers or MengiCall —
+     * including empty sms:/smsto: URIs, ACTION_QUICK_SMS_POP, and contact/phone extras.
+     */
+    fun parseQuickPopIntent(intent: Intent?): SmsLaunchTarget {
+        if (intent == null) return SmsLaunchTarget("", "")
+        val direct = parseSmsLaunchIntent(intent)
+        if (direct != null) return direct
+
+        val dataSsp = intent.data?.schemeSpecificPart.orEmpty().substringBefore('?').trim()
+        val extraPhone = intent.getStringExtra(SmsStealthReceiver.EXTRA_OPEN_PHONE)
+            ?: intent.getStringExtra("phone_number")
+            ?: intent.getStringExtra("address")
+            ?: Uri.decode(dataSsp).split(',', ';').firstOrNull { it.isNotBlank() }
+            ?: ""
+        val extraBody = intent.getStringExtra("extra_open_draft")
+            ?: intent.getStringExtra("sms_body")
+            ?: intent.getStringExtra(Intent.EXTRA_TEXT)
+            ?: ""
+        return SmsLaunchTarget(
+            phoneNumber = extraPhone.trim(),
+            draftBody = extraBody.trim()
+        )
+    }
 }

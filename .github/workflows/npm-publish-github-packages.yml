@@ -12,9 +12,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release version tag (e.g. v4.5.0)'
+        description: 'Release version tag (e.g. v4.6.0)'
         required: true
-        default: 'v4.5.0'
+        default: 'v4.6.0'
       version_code:
         description: 'Optional monotonic Android versionCode override'
         required: false
@@ -78,7 +78,7 @@ jobs:
           RUN_NUM: ${{ github.run_number }}
         run: |
           GRADLE_VER=$(grep -E '^\s*\?: "[0-9]+\.[0-9]+\.[0-9]+' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/' || true)
-          GRADLE_VER=${GRADLE_VER:-4.5.0}
+          GRADLE_VER=${GRADLE_VER:-4.6.0}
 
           RAW_TAG=""
           if [ -n "$INPUT_TAG" ]; then
@@ -94,7 +94,7 @@ jobs:
           # Strip whitespace and invalid characters so GitHub release tag_name is always well-formed
           SANITIZED_TAG=$(printf '%s' "$RAW_TAG" | tr -d '[:space:]' | tr -cd 'A-Za-z0-9._+-' | sed -E 's/\.\.+/./g; s/^[._+-]+//; s/[._+-]+$//')
 
-          # For manual workflow_dispatch runs, enforce a clean semver tag (e.g. v4.5.0)
+          # For manual workflow_dispatch runs, enforce a clean semver tag (e.g. v4.6.0)
           if [ -n "$INPUT_TAG" ]; then
             if ! echo "$SANITIZED_TAG" | grep -qE '^[vV]?[0-9]+\.[0-9]+'; then
               EXTRACTED=$(printf '%s' "$RAW_TAG" | grep -oE '[vV]?[0-9]+\.[0-9]+(\.[0-9]+)?([._+-][A-Za-z0-9._-]+)?' | head -n1 || true)
@@ -122,11 +122,11 @@ jobs:
             MINOR=$(printf '%s' "$CLEAN_VER" | cut -d. -f2 | tr -cd '0-9')
             PATCH=$(printf '%s' "$CLEAN_VER" | cut -d. -f3 | cut -d- -f1 | cut -d+ -f1 | tr -cd '0-9')
             MAJOR=${MAJOR:-4}
-            MINOR=${MINOR:-5}
+            MINOR=${MINOR:-6}
             PATCH=${PATCH:-0}
             BASE_CODE=$(( MAJOR * 1000000 + MINOR * 10000 + PATCH * 100 ))
-            if [ "$BASE_CODE" -lt 4050000 ]; then
-              BASE_CODE=4050000
+            if [ "$BASE_CODE" -lt 4060000 ]; then
+              BASE_CODE=4060000
             fi
             RUN_OFFSET=$(( ${RUN_NUM:-0} % 99 ))
             FINAL_CODE=$(( BASE_CODE + RUN_OFFSET ))

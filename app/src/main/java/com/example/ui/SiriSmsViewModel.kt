@@ -61,6 +61,7 @@ import com.example.service.GithubReleaseInfo
 import com.example.service.GithubUpdateChannel
 import com.example.service.GithubUpdateCheckResult
 import com.example.service.GithubUpdateChecker
+import com.example.service.MengiCallBridge
 import com.example.service.MengiTexNotificationManager
 import com.example.service.SimCardManager
 import com.example.service.SmsDispatchManager
@@ -363,7 +364,15 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
             nextSettings = updated
             it.copy(settings = updated)
         }
-        nextSettings?.let { com.example.data.LiveSmsEventBus.updateCachedSettings(it) }
+        nextSettings?.let {
+            com.example.data.LiveSmsEventBus.updateCachedSettings(it)
+            MengiCallBridge.syncFastConfig(
+                context = appContext,
+                bridgeEnabled = it.mengiCallBridgeEnabled,
+                preferredDialerPackage = it.preferredDialerPackage,
+                quickPopOnDialEnabled = it.quickSmsPopOnDialEnabled
+            )
+        }
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 settingsWriteMutex.withLock {
@@ -566,6 +575,12 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                     val shouldApplySettings = pendingSettingsWrites.get() == 0 || !initialLockEvaluated
                     if (shouldApplySettings) {
                         com.example.data.LiveSmsEventBus.updateCachedSettings(settings)
+                        MengiCallBridge.syncFastConfig(
+                            context = appContext,
+                            bridgeEnabled = settings.mengiCallBridgeEnabled,
+                            preferredDialerPackage = settings.preferredDialerPackage,
+                            quickPopOnDialEnabled = settings.quickSmsPopOnDialEnabled
+                        )
                     }
                     if (!initialLockEvaluated && settings.hasPasscode) {
                         viewModelScope.launch(Dispatchers.IO) {
@@ -2235,6 +2250,28 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         updateSettingsOptimistically(
             transform = { it.copy(chatSizeScale = clamped) },
             persist = { preferences.setChatSizeScale(clamped) }
+        )
+    }
+
+    fun setMengiCallBridgeEnabled(enabled: Boolean) {
+        updateSettingsOptimistically(
+            transform = { it.copy(mengiCallBridgeEnabled = enabled) },
+            persist = { preferences.setMengiCallBridgeEnabled(enabled) }
+        )
+    }
+
+    fun setPreferredDialerPackage(packageName: String) {
+        val clean = packageName.trim()
+        updateSettingsOptimistically(
+            transform = { it.copy(preferredDialerPackage = clean) },
+            persist = { preferences.setPreferredDialerPackage(clean) }
+        )
+    }
+
+    fun setQuickSmsPopOnDialEnabled(enabled: Boolean) {
+        updateSettingsOptimistically(
+            transform = { it.copy(quickSmsPopOnDialEnabled = enabled) },
+            persist = { preferences.setQuickSmsPopOnDialEnabled(enabled) }
         )
     }
 
