@@ -115,11 +115,32 @@ object DefaultAppRoleHelper {
                 put(Telephony.Sms.ADDRESS, address)
                 put(Telephony.Sms.BODY, body)
                 put(Telephony.Sms.DATE, timestamp)
+                put(Telephony.Sms.DATE_SENT, timestamp)
                 put(Telephony.Sms.READ, 1)
                 put(Telephony.Sms.SEEN, 1)
+                put(Telephony.Sms.STATUS, Telephony.Sms.STATUS_COMPLETE)
                 put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_SENT)
             }
             context.contentResolver.insert(Telephony.Sms.Sent.CONTENT_URI, values)
+        }
+    }
+
+    fun markSentSmsDeliveredInSystemProvider(
+        context: Context,
+        address: String,
+        timestamp: Long
+    ) {
+        if (!isDefaultSmsApp(context) || address.isBlank()) return
+        runCatching {
+            val values = ContentValues().apply {
+                put(Telephony.Sms.STATUS, Telephony.Sms.STATUS_COMPLETE)
+            }
+            context.contentResolver.update(
+                Telephony.Sms.Sent.CONTENT_URI,
+                values,
+                "${Telephony.Sms.ADDRESS} = ? AND ABS(${Telephony.Sms.DATE} - ?) <= 30000",
+                arrayOf(address, timestamp.toString())
+            )
         }
     }
 

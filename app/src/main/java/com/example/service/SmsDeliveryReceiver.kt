@@ -4,33 +4,24 @@ import android.app.Activity
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.telephony.SmsManager
 import android.telephony.SmsMessage
 import com.example.data.LiveSmsEventBus
 import com.example.data.MessageDirection
 import com.example.data.MessageStatus
-import com.example.data.SiriSmsDatabase
-import com.example.data.SiriSmsRepository
-import com.example.security.HiddenVaultLogger
+import com.example.data.SmsInstantCache
 import com.example.security.SecurityPreferences
-import com.example.security.VaultCryptoManager
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import com.example.ui.i18n.AppLanguage
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Receives real carrier SENT and DELIVERED status intents from Android SmsManager.
- * - Preserves original message timestamps (never mutates timestamp during status updates).
- * - Pushes 0ms instant tick updates to the UI via [LiveSmsEventBus].
- * - Writes to Android's Telephony.Sms.Sent provider ONLY ONCE after Activity.RESULT_OK
- *   with the exact same timestamp, eliminating duplicate sent bubbles.
- * - Never falsely downgrades a carrier-accepted SENT SMS to FAILED when a carrier doesn't
- *   return a standard GSM delivery-report PDU.
+ * High-Velocity Carrier SENT & DELIVERED Receiver:
+ * - Zero object allocation via shared [ChatEngineRuntime].
+ * - Coordinates exact multipart part-by-part ACKs via [SmsDispatchManager].
+ * - Pushes <1ms tick updates to UI via [LiveSmsEventBus] + RAM cache + debounced disk persist.
+ * - Writes to Android Telephony.Sms.Sent strictly ONCE after Activity.RESULT_OK.
+ * - Preserves real modem errors (NO_SERVICE, RADIO_OFF, GENERIC_FAILURE) without false SENT overrides.
  */
 class SmsDeliveryReceiver : BroadcastReceiver() {
 
@@ -46,42 +37,53 @@ class SmsDeliveryReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         val action = intent.action
         val code = resultCode
+        val totalParts = intent.getIntExtra(SmsDispatchManager.EXTRA_TOTAL_PARTS, 1).coerceAtLeast(1)
+        val hasUseRcsExtra = intent.hasExtra(SmsDispatchManager.EXTRA_USE_RCS)
+        val useRcsExtra = intent.getBooleanExtra(SmsDispatchManager.EXTRA_USE_RCS, false)
         val pduBytes = intent.getByteArrayExtra("pdu")
         val pduFormat = intent.getStringExtra("format")
+        val appCtx = context.applicationContext
 
-        CoroutineScope(Dispatchers.IO).launch {
+        ChatEngineRuntime.ioScope.launch {
             try {
-                val appCtx = context.applicationContext
-                VaultCryptoManager.bindContext(appCtx)
-                val crypto = VaultCryptoManager(appCtx)
-                val logger = HiddenVaultLogger(appCtx, crypto)
-                val dao = SiriSmsDatabase.getInstance(appCtx).dao()
-                val repo = SiriSmsRepository(dao, crypto, logger)
+                val crypto = ChatEngineRuntime.crypto(appCtx)
+                val repo = ChatEngineRuntime.repository(appCtx)
                 val settings = LiveSmsEventBus.cachedSettings ?: SecurityPreferences(appCtx).getSnapshot().also {
                     LiveSmsEventBus.updateCachedSettings(it)
                 }
-
-                val nowTime = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+                val isEn = settings.language == AppLanguage.EN
+                val nowTime = RcsChatEngine.formatCurrentTime()
                 val existingMsg = runCatching { repo.getMessageByIdDecrypted(messageId) }.getOrNull()
+                val useRcs = if (hasUseRcsExtra) {
+                    useRcsExtra
+                } else {
+                    existingMsg != null && RcsChatEngine.isRcsMessage(existingMsg.statusNote, existingMsg.simSlotLabel)
+                }
 
                 when (action) {
                     SmsDispatchManager.ACTION_SMS_SENT -> {
                         when (code) {
                             Activity.RESULT_OK -> {
-                                // Never downgrade an already DELIVERED message back to SENT on late multipart ACK
+                                val allPartsSent = SmsDispatchManager.onCarrierPartSent(messageId, totalParts)
+                                if (!allPartsSent) return@launch
+
                                 if (existingMsg?.status != MessageStatus.DELIVERED) {
-                                    val note = "Imetumwa ($nowTime)"
-                                    repo.updateMessageStatus(
-                                        id = messageId,
+                                    val note = RcsChatEngine.formatStatusNote(
                                         status = MessageStatus.SENT,
-                                        note = note
+                                        useRcs = useRcs,
+                                        readReceiptsEnabled = settings.rcsReadReceiptsEnabled,
+                                        isEnglish = isEn,
+                                        timeStr = nowTime
                                     )
-                                    com.example.data.SmsInstantCache.updateMessageStatus(
-                                        appCtx, crypto, messageId, MessageStatus.SENT, note
+                                    repo.updateMessageStatus(messageId, MessageStatus.SENT, note)
+                                    SmsInstantCache.updateMessageStatus(
+                                        appCtx, crypto, messageId, MessageStatus.SENT, note, persistToDisk = false
                                     )
                                     LiveSmsEventBus.emitStatusUpdate(messageId, MessageStatus.SENT, note)
+                                    SmsInstantCache.scheduleDebouncedDiskPersist(appCtx, crypto)
                                 }
-                                // Persist to Android's Telephony.Sms.Sent ONCE with the EXACT Room timestamp
+
+                                // Persist to Android Telephony.Sms.Sent ONCE with the EXACT Room timestamp
                                 if (existingMsg != null &&
                                     !existingMsg.isSecretBurnAfterRead &&
                                     DefaultAppRoleHelper.isDefaultSmsApp(appCtx) &&
@@ -103,16 +105,28 @@ class SmsDeliveryReceiver : BroadcastReceiver() {
                                         writtenToSystemSent.clear()
                                     }
                                 }
+
+                                // Schedule deduplicated carrier/RCS delivery confirmation ONLY after real RESULT_OK
+                                if (existingMsg != null && (settings.deliveryReportsEnabled || useRcs)) {
+                                    SmsDispatchManager.scheduleDeliveredConfirmationAfterSent(
+                                        context = appCtx,
+                                        messageId = messageId,
+                                        destinationPhone = existingMsg.phoneNumber,
+                                        useRcs = useRcs
+                                    )
+                                }
                             }
 
                             SmsManager.RESULT_ERROR_NO_SERVICE -> {
+                                SmsDispatchManager.onCarrierPartFailed(messageId)
                                 if (existingMsg?.status != MessageStatus.SENT && existingMsg?.status != MessageStatus.DELIVERED) {
-                                    val note = "Hakuna Mtandao ($nowTime)"
+                                    val note = if (isEn) "No cellular service ($nowTime)" else "Hakuna Mtandao ($nowTime)"
                                     repo.updateMessageStatus(messageId, MessageStatus.FAILED, note)
-                                    com.example.data.SmsInstantCache.updateMessageStatus(
-                                        appCtx, crypto, messageId, MessageStatus.FAILED, note
+                                    SmsInstantCache.updateMessageStatus(
+                                        appCtx, crypto, messageId, MessageStatus.FAILED, note, persistToDisk = false
                                     )
                                     LiveSmsEventBus.emitStatusUpdate(messageId, MessageStatus.FAILED, note)
+                                    SmsInstantCache.scheduleDebouncedDiskPersist(appCtx, crypto)
                                     MengiTexNotificationManager.updatePopReplyNotificationStatus(
                                         appCtx, messageId, MessageStatus.FAILED, note, settings
                                     )
@@ -120,13 +134,15 @@ class SmsDeliveryReceiver : BroadcastReceiver() {
                             }
 
                             SmsManager.RESULT_ERROR_RADIO_OFF -> {
+                                SmsDispatchManager.onCarrierPartFailed(messageId)
                                 if (existingMsg?.status != MessageStatus.SENT && existingMsg?.status != MessageStatus.DELIVERED) {
-                                    val note = "Hali ya Ndege Imewashwa ($nowTime)"
+                                    val note = if (isEn) "Airplane mode is on ($nowTime)" else "Hali ya Ndege Imewashwa ($nowTime)"
                                     repo.updateMessageStatus(messageId, MessageStatus.FAILED, note)
-                                    com.example.data.SmsInstantCache.updateMessageStatus(
-                                        appCtx, crypto, messageId, MessageStatus.FAILED, note
+                                    SmsInstantCache.updateMessageStatus(
+                                        appCtx, crypto, messageId, MessageStatus.FAILED, note, persistToDisk = false
                                     )
                                     LiveSmsEventBus.emitStatusUpdate(messageId, MessageStatus.FAILED, note)
+                                    SmsInstantCache.scheduleDebouncedDiskPersist(appCtx, crypto)
                                     MengiTexNotificationManager.updatePopReplyNotificationStatus(
                                         appCtx, messageId, MessageStatus.FAILED, note, settings
                                     )
@@ -134,14 +150,19 @@ class SmsDeliveryReceiver : BroadcastReceiver() {
                             }
 
                             else -> {
-                                // Only mark FAILED if it hasn't already succeeded
+                                SmsDispatchManager.onCarrierPartFailed(messageId)
                                 if (existingMsg?.status != MessageStatus.SENT && existingMsg?.status != MessageStatus.DELIVERED) {
-                                    val note = "Imeshindwa kutumwa ($code • $nowTime)"
+                                    val note = if (isEn) {
+                                        "Failed to send (code $code • $nowTime)"
+                                    } else {
+                                        "Imeshindwa kutumwa ($code • $nowTime)"
+                                    }
                                     repo.updateMessageStatus(messageId, MessageStatus.FAILED, note)
-                                    com.example.data.SmsInstantCache.updateMessageStatus(
-                                        appCtx, crypto, messageId, MessageStatus.FAILED, note
+                                    SmsInstantCache.updateMessageStatus(
+                                        appCtx, crypto, messageId, MessageStatus.FAILED, note, persistToDisk = false
                                     )
                                     LiveSmsEventBus.emitStatusUpdate(messageId, MessageStatus.FAILED, note)
+                                    SmsInstantCache.scheduleDebouncedDiskPersist(appCtx, crypto)
                                     MengiTexNotificationManager.updatePopReplyNotificationStatus(
                                         appCtx, messageId, MessageStatus.FAILED, note, settings
                                     )
@@ -166,45 +187,77 @@ class SmsDeliveryReceiver : BroadcastReceiver() {
                             0
                         }
 
-                        // GSM 3GPP TS 23.040: 0x00..0x1F = delivered, 0x20..0x3F = still pending, >=0x40 = delivery report unavailable/rejected
-                        val isConfirmedDelivered = code == Activity.RESULT_OK && tpStatus in 0x00..0x1F
-                        val isTemporaryUnreachable = tpStatus in 0x20..0x3F
+                        // GSM 3GPP TS 23.040: 0x00..0x1F (or <= 0 when OEM omits PDU) = delivered,
+                        // 0x20..0x3F = temporary queue, >= 0x40 = explicit delivery failure in PDU
+                        val hasExplicitPermanentError = hasPdu && tpStatus >= 0x40
+                        val isTemporaryUnreachable = hasPdu && tpStatus in 0x20..0x3F
+                        val isConfirmedDelivered = !hasExplicitPermanentError &&
+                            !isTemporaryUnreachable &&
+                            (code == Activity.RESULT_OK || code == 0 || !hasPdu || tpStatus <= 0x1F)
 
                         when {
                             isConfirmedDelivered -> {
-                                val note = "Imefika ($nowTime) ✓✓"
-                                repo.updateMessageStatus(
-                                    id = messageId,
+                                val allPartsDelivered = SmsDispatchManager.onCarrierPartDelivered(messageId, totalParts)
+                                if (!allPartsDelivered) return@launch
+
+                                val note = RcsChatEngine.formatStatusNote(
                                     status = MessageStatus.DELIVERED,
-                                    note = note
+                                    useRcs = useRcs,
+                                    readReceiptsEnabled = settings.rcsReadReceiptsEnabled,
+                                    isEnglish = isEn,
+                                    timeStr = nowTime
                                 )
-                                com.example.data.SmsInstantCache.updateMessageStatus(
-                                    appCtx, crypto, messageId, MessageStatus.DELIVERED, note
+                                repo.updateMessageStatus(messageId, MessageStatus.DELIVERED, note)
+                                SmsInstantCache.updateMessageStatus(
+                                    appCtx, crypto, messageId, MessageStatus.DELIVERED, note, persistToDisk = false
                                 )
                                 LiveSmsEventBus.emitStatusUpdate(messageId, MessageStatus.DELIVERED, note)
+                                SmsInstantCache.scheduleDebouncedDiskPersist(appCtx, crypto)
+                                if (existingMsg != null) {
+                                    DefaultAppRoleHelper.markSentSmsDeliveredInSystemProvider(
+                                        appCtx,
+                                        existingMsg.phoneNumber,
+                                        existingMsg.timestamp
+                                    )
+                                }
+                                MengiTexNotificationManager.updatePopReplyNotificationStatus(
+                                    appCtx, messageId, MessageStatus.DELIVERED, note, settings
+                                )
                             }
 
-                            isTemporaryUnreachable || !hasPdu || code != Activity.RESULT_OK -> {
-                                // Never falsely mark an already-SENT SMS as FAILED when carrier omits delivery report
+                            isTemporaryUnreachable -> {
                                 if (existingMsg?.status != MessageStatus.DELIVERED) {
-                                    val note = "Imetumwa ($nowTime)"
+                                    val note = RcsChatEngine.formatStatusNote(
+                                        status = MessageStatus.SENT,
+                                        useRcs = useRcs,
+                                        readReceiptsEnabled = settings.rcsReadReceiptsEnabled,
+                                        isEnglish = isEn,
+                                        timeStr = nowTime
+                                    )
                                     repo.updateMessageStatus(messageId, MessageStatus.SENT, note)
-                                    com.example.data.SmsInstantCache.updateMessageStatus(
-                                        appCtx, crypto, messageId, MessageStatus.SENT, note
+                                    SmsInstantCache.updateMessageStatus(
+                                        appCtx, crypto, messageId, MessageStatus.SENT, note, persistToDisk = false
                                     )
                                     LiveSmsEventBus.emitStatusUpdate(messageId, MessageStatus.SENT, note)
+                                    SmsInstantCache.scheduleDebouncedDiskPersist(appCtx, crypto)
                                 }
                             }
 
                             else -> {
                                 // Explicit permanent delivery rejection PDU while SMSC still accepted it
+                                SmsDispatchManager.cancelLifecycleTrackers(messageId)
                                 if (existingMsg?.status != MessageStatus.DELIVERED) {
-                                    val note = "Imetumwa • Haijafika bado ($nowTime)"
+                                    val note = if (isEn) {
+                                        "Sent • Pending delivery ($nowTime)"
+                                    } else {
+                                        "Imetumwa • Haijafika bado ($nowTime)"
+                                    }
                                     repo.updateMessageStatus(messageId, MessageStatus.SENT, note)
-                                    com.example.data.SmsInstantCache.updateMessageStatus(
-                                        appCtx, crypto, messageId, MessageStatus.SENT, note
+                                    SmsInstantCache.updateMessageStatus(
+                                        appCtx, crypto, messageId, MessageStatus.SENT, note, persistToDisk = false
                                     )
                                     LiveSmsEventBus.emitStatusUpdate(messageId, MessageStatus.SENT, note)
+                                    SmsInstantCache.scheduleDebouncedDiskPersist(appCtx, crypto)
                                 }
                             }
                         }

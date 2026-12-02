@@ -5,36 +5,30 @@ import android.content.Context
 import android.content.Intent
 import com.example.data.LiveSmsEventBus
 import com.example.data.MessageStatus
-import com.example.data.SiriSmsDatabase
-import com.example.data.SiriSmsRepository
-import com.example.security.HiddenVaultLogger
+import com.example.data.SmsInstantCache
 import com.example.security.SecurityPreferences
-import com.example.security.VaultCryptoManager
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import com.example.ui.i18n.AppLanguage
 import kotlinx.coroutines.launch
 
 /**
- * Triggered by AlarmManager when a scheduled SMS reaches its target timestamp.
+ * Triggered by AlarmManager when a scheduled SMS/RCS message reaches its target timestamp.
+ * Uses shared [ChatEngineRuntime], reactive [RcsChatEngine], and non-blocking debounced disk flush.
  */
 class ScheduledSmsReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val messageId = intent.getLongExtra(SmsDispatchManager.EXTRA_MESSAGE_ID, -1L)
         val pendingResult = goAsync()
+        val appContext = context.applicationContext
 
-        CoroutineScope(Dispatchers.IO).launch {
+        ChatEngineRuntime.ioScope.launch {
             try {
-                val appContext = context.applicationContext
-                VaultCryptoManager.bindContext(appContext)
-                val prefs = SecurityPreferences(appContext).getSnapshot()
-                val crypto = VaultCryptoManager(appContext)
-                val logger = HiddenVaultLogger(appContext, crypto)
-                val repo = SiriSmsRepository(
-                    SiriSmsDatabase.getInstance(appContext).dao(),
-                    crypto,
-                    logger
-                )
+                val prefs = LiveSmsEventBus.cachedSettings ?: SecurityPreferences(appContext).getSnapshot().also {
+                    LiveSmsEventBus.updateCachedSettings(it)
+                }
+                val isEn = prefs.language == AppLanguage.EN
+                val crypto = ChatEngineRuntime.crypto(appContext)
+                val repo = ChatEngineRuntime.repository(appContext)
 
                 val targets = if (messageId > 0L) {
                     listOfNotNull(repo.getMessageByIdDecrypted(messageId))
@@ -44,40 +38,56 @@ class ScheduledSmsReceiver : BroadcastReceiver() {
                 }
 
                 targets.forEach { msg ->
-                    val sendingNote = "Ratiba imefika — inatuma kupitia ${msg.simSlotLabel}"
+                    val activeSim = SimCardManager.resolveEffectiveSim(appContext, msg.simSubId)
+                    val session = RcsChatEngine.resolveSession(appContext, msg.phoneNumber, prefs, activeSim)
+                    val useRcs = session.mode == RcsTransportMode.RCS_ACTIVE
+                    val sendingNote = RcsChatEngine.formatStatusNote(
+                        status = MessageStatus.SENDING,
+                        useRcs = useRcs,
+                        readReceiptsEnabled = prefs.rcsReadReceiptsEnabled,
+                        isEnglish = isEn
+                    )
                     // Mark SENDING before cellular dispatch so fast carrier ACK (SENT) is never overwritten
                     repo.updateMessageStatus(
                         id = msg.id,
                         status = MessageStatus.SENDING,
                         note = sendingNote
                     )
-                    com.example.data.SmsInstantCache.prependMessage(
-                        appContext,
-                        crypto,
-                        msg.copy(status = MessageStatus.SENDING, statusNote = sendingNote, timestamp = System.currentTimeMillis())
+                    SmsInstantCache.prependMessageMemoryOnly(
+                        msg.copy(
+                            status = MessageStatus.SENDING,
+                            statusNote = sendingNote,
+                            timestamp = System.currentTimeMillis()
+                        )
                     )
                     LiveSmsEventBus.emitStatusUpdate(msg.id, MessageStatus.SENDING, sendingNote)
 
-                    val sendResult = SmsDispatchManager.sendMultipartSms(
-                        context = appContext,
-                        messageId = msg.id,
-                        phoneNumber = msg.phoneNumber,
-                        body = msg.body,
-                        simSubId = msg.simSubId,
-                        requestDeliveryReport = prefs.deliveryReportsEnabled
-                    )
-                    if (sendResult.isFailure) {
-                        val note = "Ratiba imeshindwa kutuma: ${sendResult.exceptionOrNull()?.message ?: "Ruhusa ya SMS inahitajika"}"
-                        repo.updateMessageStatus(
-                            id = msg.id,
-                            status = MessageStatus.FAILED,
-                            note = note
+                    val sendResult = ChatEngineRuntime.withThreadSendLock(msg.canonicalThreadKey) {
+                        SmsDispatchManager.sendMultipartSms(
+                            context = appContext,
+                            messageId = msg.id,
+                            phoneNumber = msg.phoneNumber,
+                            body = msg.body,
+                            simSubId = msg.simSubId,
+                            requestDeliveryReport = prefs.deliveryReportsEnabled || useRcs,
+                            useRcsTransport = useRcs
                         )
-                        com.example.data.SmsInstantCache.updateMessageStatus(
-                            appContext, crypto, msg.id, MessageStatus.FAILED, note
+                    }
+                    if (sendResult.isFailure) {
+                        val note = if (isEn) {
+                            "Scheduled send failed: ${sendResult.exceptionOrNull()?.message ?: "SMS permission required"}"
+                        } else {
+                            "Ratiba imeshindwa kutuma: ${sendResult.exceptionOrNull()?.message ?: "Ruhusa ya SMS inahitajika"}"
+                        }
+                        repo.updateMessageStatus(msg.id, MessageStatus.FAILED, note)
+                        SmsInstantCache.updateMessageStatus(
+                            appContext, crypto, msg.id, MessageStatus.FAILED, note, persistToDisk = false
                         )
                         LiveSmsEventBus.emitStatusUpdate(msg.id, MessageStatus.FAILED, note)
                     }
+                }
+                if (targets.isNotEmpty()) {
+                    SmsInstantCache.scheduleDebouncedDiskPersist(appContext, crypto)
                 }
             } finally {
                 pendingResult.finish()

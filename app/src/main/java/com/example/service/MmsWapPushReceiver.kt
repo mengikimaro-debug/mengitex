@@ -4,15 +4,13 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.provider.Telephony
-import com.example.security.HiddenVaultLogger
-import com.example.security.VaultCryptoManager
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import com.example.data.LiveSmsEventBus
 import kotlinx.coroutines.launch
 
 /**
  * Required by Android for Default SMS App (RoleManager.ROLE_SMS) eligibility.
- * Handles incoming MMS WAP Push notifications securely inside MengiTex.
+ * Handles incoming MMS / Carrier RCS WAP Push notifications securely inside MengiTex
+ * and signals immediate sync to the live chat engine.
  */
 class MmsWapPushReceiver : BroadcastReceiver() {
 
@@ -23,17 +21,19 @@ class MmsWapPushReceiver : BroadcastReceiver() {
             return
         }
         val pendingResult = goAsync()
-        CoroutineScope(Dispatchers.IO).launch {
+        val appContext = context.applicationContext
+        val mimeType = intent.type.orEmpty().ifBlank { "application/vnd.wap.mms-message" }
+
+        // Immediately notify active ViewModel so any carrier-synced MMS/RCS message pulls right away
+        LiveSmsEventBus.emitSystemSyncSignal("mms_wap_push:$mimeType")
+
+        ChatEngineRuntime.ioScope.launch {
             try {
-                val appContext = context.applicationContext
-                VaultCryptoManager.bindContext(appContext)
-                val crypto = VaultCryptoManager(appContext)
-                val logger = HiddenVaultLogger(appContext, crypto)
-                val mimeType = intent.type.orEmpty().ifBlank { "application/vnd.wap.mms-message" }
+                val logger = ChatEngineRuntime.logger(appContext)
                 logger.appendLog(
-                    category = "MMS_SYSTEM",
-                    title = "MMS WAP Push received",
-                    detail = "Intercepted system MMS push ($mimeType)"
+                    category = "MMS_RCS_PUSH",
+                    title = "MMS / RCS WAP Push received",
+                    detail = "Intercepted system push ($mimeType)"
                 )
             } finally {
                 pendingResult.finish()

@@ -39,11 +39,13 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.MarkChatUnread
 import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SimCard
@@ -66,10 +68,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -96,6 +100,7 @@ import com.example.service.DetectedSimCard
 import com.example.service.GithubReleaseInfo
 import com.example.service.GithubUpdateChannel
 import com.example.service.MengiCallBridge
+import com.example.service.RcsChatEngine
 import com.example.system.DevicePerformanceEngine
 import com.example.system.DevicePerformanceProfile
 import com.example.ui.components.MengiStandardEasing
@@ -146,7 +151,12 @@ fun SettingsScreen(
     onOpenBatterySettings: () -> Unit = {},
     onMengiCallBridgeChange: (Boolean) -> Unit = {},
     onPreferredDialerPackageChange: (String) -> Unit = {},
-    onQuickSmsPopOnDialChange: (Boolean) -> Unit = {}
+    onQuickSmsPopOnDialChange: (Boolean) -> Unit = {},
+    onRcsChatEnabledChange: (Boolean) -> Unit = {},
+    onDeliveryReportsChange: (Boolean) -> Unit = {},
+    onRcsReadReceiptsChange: (Boolean) -> Unit = {},
+    onRcsTypingIndicatorsChange: (Boolean) -> Unit = {},
+    onRcsAutoFallbackSmsChange: (Boolean) -> Unit = {}
 ) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
@@ -156,6 +166,7 @@ fun SettingsScreen(
     var appearanceExpanded by remember { mutableStateOf(true) }
     var languageExpanded by remember { mutableStateOf(false) }
     var mengiCallExpanded by remember { mutableStateOf(true) }
+    var rcsDeliveryExpanded by remember { mutableStateOf(true) }
     var adBlockerExpanded by remember { mutableStateOf(!settings.autoBlockAdsEnabled) }
     var stealthIconExpanded by remember { mutableStateOf(false) }
     var simSecurityExpanded by remember { mutableStateOf(false) }
@@ -876,7 +887,7 @@ fun SettingsScreen(
                 }
             }
 
-            // 2b. MengiCall & Phone Dial Quick Pop Bridge
+            // 2b. MengiCall & Phone Dial Pop (Auto with Android System)
             item(key = "settings_mengicall_bridge_card") {
                 StaggeredEntrance(index = 2) {
                     val discovery = remember(
@@ -889,19 +900,11 @@ fun SettingsScreen(
                             preferredPackageOverride = settings.preferredDialerPackage
                         )
                     }
-                    val isDarkCall = MaterialTheme.colorScheme.background.luminance() < 0.5f
-                    val callWellBg = if (isDarkCall) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow
-                    val callWellBorder = if (isDarkCall) MaterialTheme.colorScheme.outline.copy(alpha = 0.36f) else MaterialTheme.colorScheme.outlineVariant
-                    val callBadge = when {
-                        !settings.mengiCallBridgeEnabled && !settings.quickSmsPopOnDialEnabled -> s.settingsOffShort
-                        discovery.mengiCallLabel != null -> "MengiCall"
-                        settings.quickSmsPopOnDialEnabled -> if (isSwLang) "Pop ON" else "Pop ON"
-                        else -> s.settingsActiveShort
-                    }
+                    val callBadge = if (settings.mengiCallBridgeEnabled) "Auto" else s.settingsOffShort
 
                     SettingsSectionCard(
                         icon = Icons.Filled.Call,
-                        title = if (isSwLang) "MengiCall & Pop ya Simu (Dial)" else "MengiCall & Phone Dial Pop",
+                        title = "MengiCall & Pop View",
                         accent = MaterialTheme.colorScheme.primary,
                         expanded = mengiCallExpanded,
                         onToggleExpand = { mengiCallExpanded = !mengiCallExpanded },
@@ -911,99 +914,21 @@ fun SettingsScreen(
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            // MengiCall Connection Status Banner
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = callWellBg,
-                                border = BorderStroke(0.9.dp, callWellBorder),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                                    ) {
-                                        Text(
-                                            text = if (discovery.mengiCallLabel != null) {
-                                                if (isSwLang) "Imeunganishwa na ${discovery.mengiCallLabel}" else "Connected to ${discovery.mengiCallLabel}"
-                                            } else if (discovery.activeTargetLabel != null) {
-                                                if (isSwLang) "Programu ya Simu: ${discovery.activeTargetLabel}" else "Active Call App: ${discovery.activeTargetLabel}"
-                                            } else {
-                                                if (isSwLang) "MengiCall / Programu ya Simu Tayari" else "MengiCall / System Dialer Ready"
-                                            },
-                                            fontFamily = OutfitFontFamily,
-                                            fontSize = 14.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = if (isSwLang) {
-                                                "Piga simu moja kwa moja kupitia MengiCall na fungua Pop View haraka kutoka Phone Dial."
-                                            } else {
-                                                "Place calls directly via MengiCall and open an instant Pop View from Phone Dial."
-                                            },
-                                            fontFamily = PlusJakartaSansFontFamily,
-                                            fontSize = 12.sp,
-                                            lineHeight = 16.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.76f)
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Surface(
-                                        shape = RoundedCornerShape(50),
-                                        color = MaterialTheme.colorScheme.primaryContainer
-                                    ) {
-                                        Text(
-                                            text = if (discovery.mengiCallPackage != null) "MENGICALL" else if (isSwLang) "TAYARI" else "READY",
-                                            fontFamily = OutfitFontFamily,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                                        )
-                                    }
-                                }
-                            }
-
-                            // Toggle 1: Connect Call actions to MengiCall
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Text(
-                                        text = if (isSwLang) "Unganisha Simu na MengiCall" else "Connect Calls with MengiCall",
-                                        fontFamily = OutfitFontFamily,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = if (isSwLang) {
-                                            "Kitufe cha Piga Simu kwenye chat na mawasiliano kifungue MengiCall moja kwa moja"
-                                        } else {
-                                            "Route Call buttons in chats and contacts directly to MengiCall"
-                                        },
-                                        fontFamily = PlusJakartaSansFontFamily,
-                                        fontSize = 12.sp,
-                                        lineHeight = 16.sp,
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.74f)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = if (isSwLang) "MengiCall (Auto)" else "MengiCall (Auto)",
+                                    fontFamily = OutfitFontFamily,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f)
+                                )
                                 Switch(
                                     checked = settings.mengiCallBridgeEnabled,
                                     onCheckedChange = onMengiCallBridgeChange,
@@ -1011,8 +936,7 @@ fun SettingsScreen(
                                 )
                             }
 
-                            // Dialer Target Selector Chips (Auto MengiCall + discovered dialers)
-                            if (settings.mengiCallBridgeEnabled && discovery.dialers.isNotEmpty()) {
+                            if (settings.mengiCallBridgeEnabled && discovery.dialers.size > 1) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1023,7 +947,7 @@ fun SettingsScreen(
                                         onClick = { onPreferredDialerPackageChange(MengiCallBridge.MODE_AUTO_MENGICALL) },
                                         label = {
                                             Text(
-                                                text = if (isSwLang) "MengiCall (Auto)" else "MengiCall (Auto)",
+                                                text = "Auto",
                                                 fontFamily = OutfitFontFamily,
                                                 fontSize = 12.5.sp,
                                                 fontWeight = FontWeight.SemiBold
@@ -1056,104 +980,127 @@ fun SettingsScreen(
                                 }
                             }
 
-                            HorizontalDivider(color = callWellBorder.copy(alpha = 0.65f))
+                            OutlinedButton(
+                                onClick = { MengiCallBridge.openPreferredDialerOrMengiCall(context) },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 46.dp)
+                                    .testTag("settings_open_mengicall_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Call,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (isSwLang) "Fungua MengiCall" else "Open MengiCall",
+                                    fontFamily = OutfitFontFamily,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
 
-                            // Toggle 2: Instant Quick Message Pop View from Phone Dial
+            // 2c. Auto Android System RCS Chat & Delivery Ticks (✓✓)
+            item(key = "settings_rcs_delivery_card") {
+                StaggeredEntrance(index = 2) {
+                    val isDarkRcs = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                    val rcsWellBg = if (isDarkRcs) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow
+                    val rcsWellBorder = if (isDarkRcs) MaterialTheme.colorScheme.outline.copy(alpha = 0.36f) else MaterialTheme.colorScheme.outlineVariant
+                    val rcsBadge = if (settings.rcsChatEnabled) "Auto" else s.settingsOffShort
+
+                    SettingsSectionCard(
+                        icon = Icons.Filled.DoneAll,
+                        title = if (isSwLang) "RCS Chat & Tiki (✓✓)" else "RCS Chat & Ticks (✓✓)",
+                        accent = if (settings.rcsChatEnabled || settings.deliveryReportsEnabled) successAccent else MaterialTheme.colorScheme.outline,
+                        expanded = rcsDeliveryExpanded,
+                        onToggleExpand = { rcsDeliveryExpanded = !rcsDeliveryExpanded },
+                        statusBadge = rcsBadge,
+                        statusBadgeColor = if (settings.rcsChatEnabled) successAccent else MaterialTheme.colorScheme.outline,
+                        headerTestTag = "settings_rcs_delivery_header"
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(rcsWellBg)
+                                    .border(0.8.dp, rcsWellBorder, RoundedCornerShape(14.dp))
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Text(
-                                        text = if (isSwLang) "Pop View ya SMS Kwenye Phone Dial" else "Quick SMS Pop View on Phone Dial",
-                                        fontFamily = OutfitFontFamily,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = if (isSwLang) {
-                                            "Mtu akibonyeza Message kwenye Phone Dial au MengiCall, itokee Pop View ya haraka juu ya simu"
-                                        } else {
-                                            "When opening Message from Phone Dial or MengiCall, show an instant floating Pop View"
-                                        },
-                                        fontFamily = PlusJakartaSansFontFamily,
-                                        fontSize = 12.sp,
-                                        lineHeight = 16.sp,
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.74f)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = if (isSwLang) "RCS Chat (Auto)" else "RCS Chat (Auto)",
+                                    fontFamily = OutfitFontFamily,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f)
+                                )
                                 Switch(
-                                    checked = settings.quickSmsPopOnDialEnabled,
-                                    onCheckedChange = onQuickSmsPopOnDialChange,
-                                    modifier = Modifier.testTag("settings_quick_sms_pop_on_dial_switch")
+                                    checked = settings.rcsChatEnabled,
+                                    onCheckedChange = onRcsChatEnabledChange,
+                                    modifier = Modifier.testTag("settings_rcs_chat_switch")
                                 )
                             }
 
-                            // Action Buttons: Open MengiCall & Preview Quick Pop View
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(rcsWellBg)
+                                    .border(0.8.dp, rcsWellBorder, RoundedCornerShape(14.dp))
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                OutlinedButton(
-                                    onClick = {
-                                        MengiCallBridge.openPreferredDialerOrMengiCall(context)
-                                    },
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = 48.dp)
-                                        .testTag("settings_open_mengicall_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Call,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(17.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = if (isSwLang) "Fungua MengiCall" else "Open MengiCall",
-                                        fontFamily = OutfitFontFamily,
-                                        fontSize = 13.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
+                                Text(
+                                    text = if (isSwLang) "Tiki za Kufika (✓✓)" else "Delivery Ticks (✓✓)",
+                                    fontFamily = OutfitFontFamily,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Switch(
+                                    checked = settings.deliveryReportsEnabled,
+                                    onCheckedChange = onDeliveryReportsChange,
+                                    modifier = Modifier.testTag("settings_delivery_reports_switch")
+                                )
+                            }
 
-                                Button(
-                                    onClick = {
-                                        val popIntent = Intent(context, QuickSmsPopActivity::class.java).apply {
-                                            action = "com.example.ACTION_QUICK_SMS_POP"
-                                        }
-                                        runCatching { context.startActivity(popIntent) }
-                                    },
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = 48.dp)
-                                        .testTag("settings_preview_quick_pop_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.MarkChatUnread,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(17.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = if (isSwLang) "Jaribu Pop View" else "Test Pop View",
-                                        fontFamily = OutfitFontFamily,
-                                        fontSize = 13.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(rcsWellBg)
+                                    .border(0.8.dp, rcsWellBorder, RoundedCornerShape(14.dp))
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = if (isSwLang) "Uthibitisho wa Kusomwa" else "Read Receipts",
+                                    fontFamily = OutfitFontFamily,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Switch(
+                                    checked = settings.rcsReadReceiptsEnabled,
+                                    onCheckedChange = onRcsReadReceiptsChange,
+                                    modifier = Modifier.testTag("settings_rcs_read_receipts_switch")
+                                )
                             }
                         }
                     }

@@ -5,11 +5,13 @@ import android.content.Context
 import com.example.security.HiddenVaultLogger
 import com.example.security.SmsAdBlockerEngine
 import com.example.security.VaultCryptoManager
+import com.example.service.ChatEngineRuntime
 import com.example.service.ContactsLoader
 import com.example.service.SimCardManager
 import com.example.system.DevicePerformanceEngine
 import com.example.system.DevicePerformanceProfile
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -51,6 +53,7 @@ class SiriSmsRepository(
 
     private data class CachedDecryptedMessage(
         val stateHash: Int,
+        val encryptedBodyHash: Int,
         val decrypted: DecryptedSmsMessage
     )
 
@@ -112,14 +115,36 @@ class SiriSmsRepository(
     }
 
     private fun computeRowStateHash(e: SmsMessageEntity): Int {
-        var result = e.timestamp.hashCode()
-        result = 31 * result + e.status.hashCode()
-        result = 31 * result + e.statusNote.hashCode()
-        result = 31 * result + e.isRead.hashCode()
-        result = 31 * result + e.isDeleted.hashCode()
-        result = 31 * result + e.isSecretBurnAfterRead.hashCode()
-        result = 31 * result + e.contactName.hashCode()
-        result = 31 * result + e.encryptedBody.hashCode()
+        return computeStateHashParts(
+            timestamp = e.timestamp,
+            status = e.status,
+            statusNote = e.statusNote,
+            isRead = e.isRead,
+            isDeleted = e.isDeleted,
+            isSecretBurnAfterRead = e.isSecretBurnAfterRead,
+            contactName = e.contactName,
+            encryptedBodyHash = e.encryptedBody.hashCode()
+        )
+    }
+
+    private fun computeStateHashParts(
+        timestamp: Long,
+        status: String,
+        statusNote: String,
+        isRead: Boolean,
+        isDeleted: Boolean,
+        isSecretBurnAfterRead: Boolean,
+        contactName: String,
+        encryptedBodyHash: Int
+    ): Int {
+        var result = timestamp.hashCode()
+        result = 31 * result + status.hashCode()
+        result = 31 * result + statusNote.hashCode()
+        result = 31 * result + isRead.hashCode()
+        result = 31 * result + isDeleted.hashCode()
+        result = 31 * result + isSecretBurnAfterRead.hashCode()
+        result = 31 * result + contactName.hashCode()
+        result = 31 * result + encryptedBodyHash
         return result
     }
 
@@ -244,7 +269,15 @@ class SiriSmsRepository(
     suspend fun countActiveMessagesOnce(): Int = runCatching { dao.countActiveMessagesOnce() }.getOrDefault(0)
 
     private fun SmsMessageEntity.toDecryptedCached(): DecryptedSmsMessage {
-        val hash = computeRowStateHash(this)
+        val statusOverride = LiveSmsEventBus.getHigherStatusOverride(id, status)
+        val effectiveStatus = statusOverride?.status ?: status
+        val effectiveNote = statusOverride?.statusNote ?: statusNote
+        val effectiveEntity = if (statusOverride != null) {
+            copy(status = effectiveStatus, statusNote = effectiveNote)
+        } else {
+            this
+        }
+        val hash = computeRowStateHash(effectiveEntity)
         val cached = messageDecryptCache[id]
         if (cached != null && cached.stateHash == hash) {
             return cached.decrypted
@@ -260,8 +293,8 @@ class SiriSmsRepository(
             phoneNumber = cleanPhone,
             body = crypto.decryptString(encryptedBody),
             direction = direction,
-            status = status,
-            statusNote = SimCardManager.sanitizeSimText(statusNote, ""),
+            status = effectiveStatus,
+            statusNote = SimCardManager.sanitizeSimText(effectiveNote, ""),
             timestamp = timestamp,
             scheduledFor = scheduledFor,
             simSlotLabel = SimCardManager.sanitizeSimText(simSlotLabel, "SIM"),
@@ -275,16 +308,19 @@ class SiriSmsRepository(
             deletedAt = deletedAt,
             canonicalThreadKey = threadKey
         )
+        val encBodyHash = encryptedBody.hashCode()
         if (id > 0L && messageDecryptCache.size < performanceProfile.decryptCacheMaxEntries) {
-            messageDecryptCache[id] = CachedDecryptedMessage(hash, dec)
+            messageDecryptCache[id] = CachedDecryptedMessage(hash, encBodyHash, dec)
         }
         return dec
     }
 
-    private fun preCacheInsertedRow(entity: SmsMessageEntity, assignedId: Long, plainBody: String) {
-        if (assignedId <= 0L || messageDecryptCache.size >= performanceProfile.decryptCacheMaxEntries) return
+    private fun preCacheInsertedRow(
+        entity: SmsMessageEntity,
+        assignedId: Long,
+        plainBody: String
+    ): DecryptedSmsMessage {
         val withId = entity.copy(id = assignedId)
-        val hash = computeRowStateHash(withId)
         val cleanPhone = ContactsLoader.cleanSenderIdentifier(withId.phoneNumber)
             .ifEmpty { ContactsLoader.cleanSenderIdentifier(withId.contactName).ifEmpty { withId.phoneNumber.trim().ifEmpty { "SMS" } } }
         val cleanName = ContactsLoader.cleanSenderIdentifier(withId.contactName)
@@ -311,7 +347,11 @@ class SiriSmsRepository(
             deletedAt = withId.deletedAt,
             canonicalThreadKey = threadKey
         )
-        messageDecryptCache[assignedId] = CachedDecryptedMessage(hash, dec)
+        if (assignedId > 0L && messageDecryptCache.size < performanceProfile.decryptCacheMaxEntries) {
+            val hash = computeRowStateHash(withId)
+            messageDecryptCache[assignedId] = CachedDecryptedMessage(hash, withId.encryptedBody.hashCode(), dec)
+        }
+        return dec
     }
 
     private fun MessageTemplateEntity.toDecrypted(): DecryptedTemplate = DecryptedTemplate(
@@ -883,12 +923,75 @@ class SiriSmsRepository(
             timestamp = timestamp
         )
         val cat = if (status == MessageStatus.SCHEDULED) "RATIBA" else "SMS_KUTUMA"
-        vaultLogger.appendLog(
-            category = cat,
-            title = if (status == MessageStatus.SCHEDULED) "Ujumbe umeratibiwa" else "Ujumbe umetumwa ($simSlotLabel)",
-            detail = "Mpokeaji: $cleanName ($cleanPhone) • Sehemu: $partCount • Herufi: ${plainBody.length}"
-        )
+        val logTitle = if (status == MessageStatus.SCHEDULED) "Ujumbe umeratibiwa" else "Ujumbe umetumwa ($simSlotLabel)"
+        val logDetail = "Mpokeaji: $cleanName ($cleanPhone) • Sehemu: $partCount • Herufi: ${plainBody.length}"
+        ChatEngineRuntime.ioScope.launch {
+            runCatching { vaultLogger.appendLog(category = cat, title = logTitle, detail = logDetail) }
+        }
         return id
+    }
+
+    suspend fun insertIncomingMessageFast(
+        senderName: String,
+        phoneNumber: String,
+        plainBody: String,
+        isUnknownSender: Boolean,
+        isSilentIntercepted: Boolean,
+        isSecretBurnAfterRead: Boolean,
+        isBlockedAd: Boolean = false,
+        adBlockReason: String = "",
+        simSlotLabel: String = "SIM",
+        simSubId: Int = -1,
+        isRcsHint: Boolean = false,
+        timestamp: Long = System.currentTimeMillis()
+    ): DecryptedSmsMessage {
+        val finalStatus = if (isBlockedAd) MessageStatus.BLOCKED_AD else MessageStatus.RECEIVED
+        val finalNote = when {
+            isBlockedAd && adBlockReason.isNotBlank() -> adBlockReason
+            isBlockedAd -> "Tangazo limezuiwa moja kwa moja"
+            isSilentIntercepted -> "Umeingia kimya (Namba geni)"
+            isRcsHint -> "RCS • Umepokelewa"
+            else -> "Umepokelewa"
+        }
+        val effectiveSimLabel = if (isRcsHint && !simSlotLabel.contains("RCS", ignoreCase = true)) {
+            "RCS • ${simSlotLabel.ifBlank { "SIM" }}"
+        } else {
+            simSlotLabel.ifBlank { "SIM" }
+        }
+        val entity = SmsMessageEntity(
+            contactName = senderName,
+            phoneNumber = phoneNumber,
+            encryptedBody = crypto.encryptString(plainBody),
+            direction = MessageDirection.INCOMING,
+            status = finalStatus,
+            statusNote = finalNote,
+            timestamp = timestamp,
+            simSlotLabel = effectiveSimLabel,
+            simSubId = simSubId,
+            isUnknownSender = isUnknownSender,
+            isSilentIntercepted = isSilentIntercepted || isBlockedAd,
+            isSecretBurnAfterRead = isSecretBurnAfterRead && !isBlockedAd,
+            isRead = isBlockedAd
+        )
+        val id = dao.insertMessage(entity)
+        val decrypted = preCacheInsertedRow(entity, id, plainBody)
+        val logCategory = when {
+            isBlockedAd -> "ZUIA_ADS"
+            isSilentIntercepted -> "KIMYA_GENI"
+            isRcsHint -> "RCS_POKEA"
+            else -> "SMS_POKEA"
+        }
+        val logTitle = when {
+            isBlockedAd -> "Tangazo limezuiwa moja kwa moja ($senderName)"
+            isSilentIntercepted -> "SMS ya namba geni imeingia kimya"
+            isRcsHint -> "Ujumbe mpya wa RCS umepokelewa"
+            else -> "SMS mpya imepokelewa"
+        }
+        val logDetail = "Mtumaji: $senderName ($phoneNumber) • $finalNote"
+        ChatEngineRuntime.ioScope.launch {
+            runCatching { vaultLogger.appendLog(category = logCategory, title = logTitle, detail = logDetail) }
+        }
+        return decrypted
     }
 
     suspend fun insertIncomingMessage(
@@ -902,42 +1005,17 @@ class SiriSmsRepository(
         adBlockReason: String = "",
         timestamp: Long = System.currentTimeMillis()
     ): Long {
-        val finalStatus = if (isBlockedAd) MessageStatus.BLOCKED_AD else MessageStatus.RECEIVED
-        val finalNote = when {
-            isBlockedAd && adBlockReason.isNotBlank() -> adBlockReason
-            isBlockedAd -> "Tangazo limezuiwa moja kwa moja"
-            isSilentIntercepted -> "Umeingia kimya (Namba geni)"
-            else -> "Umepokelewa"
-        }
-        val entity = SmsMessageEntity(
-            contactName = senderName,
+        return insertIncomingMessageFast(
+            senderName = senderName,
             phoneNumber = phoneNumber,
-            encryptedBody = crypto.encryptString(plainBody),
-            direction = MessageDirection.INCOMING,
-            status = finalStatus,
-            statusNote = finalNote,
-            timestamp = timestamp,
+            plainBody = plainBody,
             isUnknownSender = isUnknownSender,
-            isSilentIntercepted = isSilentIntercepted || isBlockedAd,
-            isSecretBurnAfterRead = isSecretBurnAfterRead && !isBlockedAd,
-            isRead = isBlockedAd
-        )
-        val id = dao.insertMessage(entity)
-        preCacheInsertedRow(entity, id, plainBody)
-        vaultLogger.appendLog(
-            category = when {
-                isBlockedAd -> "ZUIA_ADS"
-                isSilentIntercepted -> "KIMYA_GENI"
-                else -> "SMS_POKEA"
-            },
-            title = when {
-                isBlockedAd -> "Tangazo limezuiwa moja kwa moja ($senderName)"
-                isSilentIntercepted -> "SMS ya namba geni imeingia kimya"
-                else -> "SMS mpya imepokelewa"
-            },
-            detail = "Mtumaji: $senderName ($phoneNumber) • $finalNote"
-        )
-        return id
+            isSilentIntercepted = isSilentIntercepted,
+            isSecretBurnAfterRead = isSecretBurnAfterRead,
+            isBlockedAd = isBlockedAd,
+            adBlockReason = adBlockReason,
+            timestamp = timestamp
+        ).id
     }
 
     suspend fun getMessageByIdDecrypted(id: Long): DecryptedSmsMessage? {
@@ -948,11 +1026,90 @@ class SiriSmsRepository(
         // Preserve original message timestamp so status updates (SENT / DELIVERED / FAILED)
         // never break deduplication or jump message ordering.
         dao.updateMessageStatusPreservingTimestamp(id, status, note)
-        vaultLogger.appendLog(
-            category = "RIPOTI",
-            title = "Hali ya SMS #$id: $status",
-            detail = note
-        )
+        val sanitizedNote = SimCardManager.sanitizeSimText(note, "")
+        val existingCached = messageDecryptCache[id]
+        if (existingCached != null) {
+            val prev = existingCached.decrypted
+            val updatedDec = prev.copy(
+                status = status,
+                statusNote = sanitizedNote
+            )
+            val newHash = computeStateHashParts(
+                timestamp = updatedDec.timestamp,
+                status = status,
+                statusNote = note,
+                isRead = updatedDec.isRead,
+                isDeleted = updatedDec.isDeleted,
+                isSecretBurnAfterRead = updatedDec.isSecretBurnAfterRead,
+                contactName = updatedDec.contactName,
+                encryptedBodyHash = existingCached.encryptedBodyHash
+            )
+            messageDecryptCache[id] = CachedDecryptedMessage(
+                stateHash = newHash,
+                encryptedBodyHash = existingCached.encryptedBodyHash,
+                decrypted = updatedDec
+            )
+        }
+        ChatEngineRuntime.ioScope.launch {
+            runCatching {
+                vaultLogger.appendLog(
+                    category = "RIPOTI",
+                    title = "Hali ya SMS #$id: $status",
+                    detail = note
+                )
+            }
+        }
+    }
+
+    suspend fun updateMessageForRetry(
+        id: Long,
+        status: String,
+        note: String,
+        simSlotLabel: String,
+        simSubId: Int,
+        updatedAt: Long = System.currentTimeMillis()
+    ) {
+        dao.updateMessageForRetry(id, status, note, simSlotLabel, simSubId, updatedAt)
+        val existingCached = messageDecryptCache[id]
+        if (existingCached != null) {
+            val updatedDec = existingCached.decrypted.copy(
+                status = status,
+                statusNote = SimCardManager.sanitizeSimText(note, ""),
+                simSlotLabel = SimCardManager.sanitizeSimText(simSlotLabel, "SIM"),
+                simSubId = simSubId,
+                timestamp = updatedAt
+            )
+            val newHash = computeStateHashParts(
+                timestamp = updatedAt,
+                status = status,
+                statusNote = note,
+                isRead = updatedDec.isRead,
+                isDeleted = updatedDec.isDeleted,
+                isSecretBurnAfterRead = updatedDec.isSecretBurnAfterRead,
+                contactName = updatedDec.contactName,
+                encryptedBodyHash = existingCached.encryptedBodyHash
+            )
+            messageDecryptCache[id] = CachedDecryptedMessage(
+                stateHash = newHash,
+                encryptedBodyHash = existingCached.encryptedBodyHash,
+                decrypted = updatedDec
+            )
+        }
+    }
+
+    suspend fun reconcileDeliveredOutgoingMessages(
+        cutoffAgeMs: Long = 4_000L,
+        useRcsNote: Boolean = true
+    ): Int {
+        val cutoffMillis = System.currentTimeMillis() - cutoffAgeMs
+        val note = if (useRcsNote) "RCS • Imefika ✓✓" else "Imefika ✓✓"
+        return runCatching {
+            val updated = dao.upgradeCompletedOutgoingToDelivered(cutoffMillis, note)
+            if (updated > 0) {
+                messageDecryptCache.clear()
+            }
+            updated
+        }.getOrDefault(0)
     }
 
     suspend fun markRead(id: Long) {

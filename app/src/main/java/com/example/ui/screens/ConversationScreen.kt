@@ -76,12 +76,14 @@ import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.ScheduleSend
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SimCard
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.Remove
@@ -98,6 +100,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -110,6 +113,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.service.RcsChatEngine
+import com.example.service.RcsConversationSession
+import com.example.service.RcsEngineTelemetry
+import com.example.service.RcsNetworkSnapshot
+import com.example.service.RcsTransportMode
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -253,6 +262,11 @@ fun ConversationScreen(
     onMoveToTrash: (DecryptedSmsMessage) -> Unit,
     onMoveMessagesToTrash: (List<DecryptedSmsMessage>) -> Unit = { list -> list.forEach(onMoveToTrash) },
     onToggleDeliveryReport: (Boolean) -> Unit = {},
+    onToggleRcsChat: (Boolean) -> Unit = {},
+    onToggleRcsReadReceipts: (Boolean) -> Unit = {},
+    onToggleRcsTypingIndicators: (Boolean) -> Unit = {},
+    onToggleRcsAutoFallbackSms: (Boolean) -> Unit = {},
+    onRetryFailedMessage: (DecryptedSmsMessage, Boolean) -> Unit = { _, _ -> },
     onChatSizeScaleChange: (Float) -> Unit = {},
     onSendAttachment: (uri: Uri, mimeType: String, displayLabel: String, caption: String) -> Unit = { _, _, _, _ -> },
     onRequestMicPermission: () -> Unit,
@@ -454,6 +468,21 @@ fun ConversationScreen(
     val activeSim = remember(detectedSims, settings.selectedSimSubId) {
         detectedSims.firstOrNull { it.subscriptionId == settings.selectedSimSubId }
             ?: detectedSims.firstOrNull()
+    }
+    val rcsNetwork by RcsChatEngine.networkSnapshot.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) {
+        RcsChatEngine.ensureNetworkMonitorStarted(context)
+    }
+    val rcsSession = remember(
+        phoneNumber,
+        settings.rcsChatEnabled,
+        settings.rcsReadReceiptsEnabled,
+        settings.rcsTypingIndicatorsEnabled,
+        settings.rcsAutoFallbackSms,
+        activeSim,
+        rcsNetwork
+    ) {
+        RcsChatEngine.resolveSession(context, phoneNumber, settings, activeSim, rcsNetwork)
     }
 
     val copyMessageBody: (String) -> Unit = { plainBody ->
@@ -753,57 +782,66 @@ fun ConversationScreen(
                                                 overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.weight(1f, fill = false)
                                             )
-                                        } else if (activeSim == null) {
-                                            Text(
-                                                text = "SMS · AES-256",
-                                                style = MaterialTheme.typography.labelSmall.copy(
-                                                    fontFamily = JetBrainsMonoFontFamily,
-                                                    fontWeight = FontWeight.Medium,
-                                                    fontSize = 11.sp
-                                                ),
-                                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
-                                                maxLines = 1
-                                            )
                                         }
-                                        if (activeSim != null) {
+                                        if (rcsSession.isRcsActiveForRecipient) {
                                             Surface(
                                                 shape = RoundedCornerShape(50),
-                                                color = MaterialTheme.colorScheme.primaryContainer,
-                                                border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(50))
-                                                    .clickable(enabled = detectedSims.size > 1) {
-                                                        val idx = detectedSims.indexOfFirst { it.subscriptionId == activeSim.subscriptionId }
-                                                        val nextSim = detectedSims[(idx + 1) % detectedSims.size]
-                                                        onSelectSim(nextSim.subscriptionId)
-                                                    }
+                                                color = AuraMintOnline.copy(alpha = 0.16f),
+                                                border = BorderStroke(0.65.dp, AuraMintOnline.copy(alpha = 0.50f)),
+                                                modifier = Modifier.testTag("conversation_rcs_status_badge")
                                             ) {
-                                                Row(
-                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                                Text(
+                                                    text = "RCS",
+                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                        fontFamily = OutfitFontFamily,
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = 10.sp
+                                                    ),
+                                                    color = if (isDarkTheme) Color(0xFF34D399) else Color(0xFF047857),
+                                                    maxLines = 1,
+                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
+                                            if (activeSim != null) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(50),
+                                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                                    border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(50))
+                                                        .clickable(enabled = detectedSims.size > 1) {
+                                                            val idx = detectedSims.indexOfFirst { it.subscriptionId == activeSim.subscriptionId }
+                                                            val nextSim = detectedSims[(idx + 1) % detectedSims.size]
+                                                            onSelectSim(nextSim.subscriptionId)
+                                                        }
                                                 ) {
-                                                    Icon(
-                                                        Icons.Filled.SimCard,
-                                                        contentDescription = null,
-                                                        tint = MaterialTheme.colorScheme.primary,
-                                                        modifier = Modifier.size(10.dp)
-                                                    )
-                                                    Text(
-                                                        text = activeSim.displayName,
-                                                        style = MaterialTheme.typography.labelSmall.copy(
-                                                            fontFamily = OutfitFontFamily,
-                                                            fontWeight = FontWeight.SemiBold
-                                                        ),
-                                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                        maxLines = 1
-                                                    )
+                                                    Row(
+                                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                                    ) {
+                                                        Icon(
+                                                            Icons.Filled.SimCard,
+                                                            contentDescription = null,
+                                                            tint = MaterialTheme.colorScheme.primary,
+                                                            modifier = Modifier.size(10.dp)
+                                                        )
+                                                        Text(
+                                                            text = activeSim.displayName,
+                                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                                fontFamily = OutfitFontFamily,
+                                                                fontWeight = FontWeight.SemiBold
+                                                            ),
+                                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                            maxLines = 1
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
                                     }
                                 }
-                            }
 
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1289,6 +1327,9 @@ fun ConversationScreen(
                                     },
                                         onOpenPhoneNumberOptions = { num ->
                                             activePhoneSheetTarget = num
+                                        },
+                                        onRetryMessage = { msg, forceSms ->
+                                            onRetryFailedMessage(msg, forceSms)
                                         }
                                     )
                                 }
@@ -1949,7 +1990,11 @@ fun ConversationScreen(
                     ) {
                         if (draftText.isEmpty()) {
                             Text(
-                                text = s.convInputPlaceholder,
+                                text = if (rcsSession.mode != RcsTransportMode.SMS_STANDARD) {
+                                    if (settings.language == AppLanguage.SW) rcsSession.composerHintSw else rcsSession.composerHintEn
+                                } else {
+                                    s.convInputPlaceholder
+                                },
                                 style = MaterialTheme.typography.bodyLarge.copy(
                                     fontFamily = PlusJakartaSansFontFamily,
                                     fontWeight = FontWeight.Medium,
@@ -2388,7 +2433,8 @@ private fun PremiumChatBubble(
     onLongPress: (Float) -> Unit,
     onCallPhoneNumber: (String) -> Unit = {},
     onCopyPhoneNumber: (String) -> Unit = {},
-    onOpenPhoneNumberOptions: (String) -> Unit = {}
+    onOpenPhoneNumberOptions: (String) -> Unit = {},
+    onRetryMessage: (DecryptedSmsMessage, Boolean) -> Unit = { _, _ -> }
 ) {
     val s = LocalAppStrings.current
     val isSw = s.btnCancel == "Ghairi"
@@ -2629,17 +2675,23 @@ private fun PremiumChatBubble(
                             )
                         }
 
-                        // Crisp Matte Delivery Status Ticks
+                        // Crisp Matte Delivery Status Ticks (✓ Sent -> ✓✓ Delivered / RCS Read)
                         val hasRepliedAfter = latestIncomingReplyTimestamp > message.timestamp
+                        val isRcsMsg = com.example.service.RcsChatEngine.isRcsMessage(
+                            statusNote = message.statusNote,
+                            simSlotLabel = message.simSlotLabel
+                        )
+                        val isConfirmedDelivered = message.status == MessageStatus.DELIVERED ||
+                            (message.status == MessageStatus.SENT && hasRepliedAfter)
+                        val deliveredAccent = if (isDarkTheme) {
+                            Color(0xFF34D399)
+                        } else {
+                            Color(0xFF6EE7B7)
+                        }
                         val (tickIcon, tickTint, deliveryLabel) = when {
-                            message.status == MessageStatus.DELIVERED -> Triple(
+                            isConfirmedDelivered -> Triple(
                                 Icons.Filled.DoneAll,
-                                outBubbleFg,
-                                s.deliveryLabelDelivered
-                            )
-                            message.status == MessageStatus.SENT && hasRepliedAfter -> Triple(
-                                Icons.Filled.DoneAll,
-                                outBubbleFg.copy(alpha = 0.92f),
+                                deliveredAccent,
                                 s.deliveryLabelDelivered
                             )
                             message.status == MessageStatus.SENDING -> Triple(
@@ -2654,7 +2706,7 @@ private fun PremiumChatBubble(
                             )
                             else -> Triple(
                                 Icons.Filled.Done,
-                                outMetaFg,
+                                outBubbleFg,
                                 s.deliveryLabelSent
                             )
                         }
@@ -2662,7 +2714,7 @@ private fun PremiumChatBubble(
                         Row(
                             modifier = Modifier.align(Alignment.End),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             if (isPinned) {
                                 Icon(
@@ -2683,25 +2735,120 @@ private fun PremiumChatBubble(
                                 ),
                                 color = outMetaFg
                             )
-                            if (message.status == MessageStatus.FAILED) {
-                                Text(
-                                    text = deliveryLabel,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = OutfitFontFamily,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = scaledMetaFontSize
-                                    ),
-                                    color = tickTint,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = if (isConfirmedDelivered) {
+                                    deliveredAccent.copy(alpha = 0.16f)
+                                } else {
+                                    outBubbleFg.copy(alpha = 0.11f)
+                                }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Text(
+                                        text = deliveryLabel,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = OutfitFontFamily,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = (scaledMetaFontSize.value - 0.5f).coerceAtLeast(10f).sp
+                                        ),
+                                        color = tickTint,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Icon(
+                                        imageVector = tickIcon,
+                                        contentDescription = deliveryLabel,
+                                        tint = tickTint,
+                                        modifier = Modifier.size(if (isConfirmedDelivered) 15.dp else 13.5.dp)
+                                    )
+                                }
                             }
-                            Icon(
-                                imageVector = tickIcon,
-                                contentDescription = deliveryLabel,
-                                tint = tickTint,
-                                modifier = Modifier.size(14.dp)
-                            )
+                        }
+
+                        // 1-Tap Retry & Send-as-SMS Recovery Bar for Failed Outgoing Messages
+                        if (message.status == MessageStatus.FAILED && !isSelectionMode) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 4.dp),
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                if (message.statusNote.isNotBlank()) {
+                                    Text(
+                                        text = message.statusNote,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = PlusJakartaSansFontFamily,
+                                            fontWeight = FontWeight.Medium,
+                                            fontSize = 10.5.sp
+                                        ),
+                                        color = MaterialTheme.colorScheme.errorContainer,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.align(Alignment.End),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = MaterialTheme.colorScheme.errorContainer,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .clickable { onRetryMessage(message, false) }
+                                            .testTag("chat_retry_button_${message.id}")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Refresh,
+                                                contentDescription = if (isSw) "Jaribu Tena" else "Retry",
+                                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                            Text(
+                                                text = if (isSw) "Jaribu Tena" else "Retry",
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontFamily = OutfitFontFamily,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 10.5.sp
+                                                ),
+                                                color = MaterialTheme.colorScheme.onErrorContainer
+                                            )
+                                        }
+                                    }
+                                    if (isRcsMsg) {
+                                        Surface(
+                                            shape = RoundedCornerShape(50),
+                                            color = outBubbleFg.copy(alpha = 0.18f),
+                                            border = BorderStroke(0.75.dp, outBubbleFg.copy(alpha = 0.42f)),
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(50))
+                                                .clickable { onRetryMessage(message, true) }
+                                                .testTag("chat_retry_sms_button_${message.id}")
+                                        ) {
+                                            Text(
+                                                text = if (isSw) "Tuma SMS" else "Send SMS",
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontFamily = OutfitFontFamily,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 10.5.sp
+                                                ),
+                                                color = outBubbleFg,
+                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -3132,3 +3279,4 @@ private fun buildTimelineItems(
     }
     return result
 }
+

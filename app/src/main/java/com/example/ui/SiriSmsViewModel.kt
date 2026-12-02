@@ -54,6 +54,7 @@ import com.example.security.SmsAdBlockerEngine
 import com.example.security.VaultCryptoManager
 import com.example.security.VaultFolderStats
 import com.example.security.VaultLogEntry
+import com.example.service.ChatEngineRuntime
 import com.example.service.ContactsLoader
 import com.example.service.DefaultAppRoleHelper
 import com.example.service.DetectedSimCard
@@ -63,6 +64,8 @@ import com.example.service.GithubUpdateCheckResult
 import com.example.service.GithubUpdateChecker
 import com.example.service.MengiCallBridge
 import com.example.service.MengiTexNotificationManager
+import com.example.service.RcsChatEngine
+import com.example.service.RcsTransportMode
 import com.example.service.SimCardManager
 import com.example.service.SmsDispatchManager
 import com.example.service.VoiceDictationHelper
@@ -612,9 +615,28 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
             }
         }
 
+        // 1d. Live MMS / Carrier RCS WAP push sync trigger
+        viewModelScope.launch {
+            com.example.data.LiveSmsEventBus.systemSyncSignals.collect {
+                syncNewDeviceSmsDelta(force = true)
+            }
+        }
+
+        // Start reactive RCS Network & Carrier IMS monitor
+        RcsChatEngine.ensureNetworkMonitorStarted(appContext)
+
         viewModelScope.launch(Dispatchers.IO) {
             delay(250L)
             registerRealtimeTelephonyObserver()
+            runCatching {
+                val curSettings = _uiState.value.settings
+                if (curSettings.deliveryReportsEnabled || curSettings.rcsChatEnabled) {
+                    repository.reconcileDeliveredOutgoingMessages(
+                        cutoffAgeMs = 4_000L,
+                        useRcsNote = curSettings.rcsChatEnabled
+                    )
+                }
+            }
         }
         refreshSystemEnvironment(startupDeferHeavyQueries = true)
         reconcileAdClassificationRulesOnce()
@@ -1693,12 +1715,82 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
             return
         }
 
-        // Frame-0 optimistic chat bubble insertion — user sees sent SMS instantaneously (0ms delay)
+        // Frame-0 optimistic chat bubble insertion — user sees sent text instantaneously (0ms delay)
         val tempId = -tempOptimisticIdSeq.incrementAndGet()
-        val sendingNote = msg(
-            "Inatuma kupitia $simLabel ($fastParts sehemu)...",
-            "Sending via $simLabel ($fastParts parts)..."
-        )
+        val rcsSession = RcsChatEngine.resolveSession(appContext, cleanPhone, state.settings, activeSim)
+        val isWaitingData = rcsSession.mode == RcsTransportMode.RCS_WAITING_DATA
+        val useRcs = rcsSession.mode == RcsTransportMode.RCS_ACTIVE
+        val transportTag = RcsChatEngine.formatTransportTag(rcsSession.mode, simLabel)
+
+        if (isWaitingData) {
+            val waitingNote = msg(
+                "RCS inasubiri data — gusa Tuma kama SMS",
+                "RCS waiting for data — tap Send as SMS"
+            )
+            val optimisticFailed = DecryptedSmsMessage(
+                id = tempId,
+                contactName = resolvedName,
+                phoneNumber = cleanPhone,
+                body = body,
+                direction = MessageDirection.OUTGOING,
+                status = MessageStatus.FAILED,
+                statusNote = waitingNote,
+                timestamp = now,
+                scheduledFor = null,
+                simSlotLabel = transportTag,
+                simSubId = simSubId,
+                partCount = fastParts,
+                isUnknownSender = false,
+                isSilentIntercepted = false,
+                isSecretBurnAfterRead = isSecretBurn,
+                isRead = true,
+                isDeleted = false,
+                deletedAt = null,
+                canonicalThreadKey = threadKey
+            )
+            pendingOptimisticMessages[tempId] = optimisticFailed
+            _activeMessages.update { listOf(optimisticFailed) + it }
+            showBanner(waitingNote)
+            viewModelScope.launch(Dispatchers.IO) {
+                val realId = repository.insertOutgoingOrScheduled(
+                    contactName = resolvedName,
+                    phoneNumber = cleanPhone,
+                    plainBody = body,
+                    status = MessageStatus.FAILED,
+                    statusNote = waitingNote,
+                    simSlotLabel = transportTag,
+                    simSubId = simSubId,
+                    partCount = fastParts,
+                    isSecretBurnAfterRead = isSecretBurn,
+                    timestamp = now
+                )
+                val persisted = optimisticFailed.copy(id = realId)
+                pendingOptimisticMessages.remove(tempId)
+                _activeMessages.update { current ->
+                    val hasRealAlready = current.any { it.id == realId }
+                    if (hasRealAlready) current.filterNot { it.id == tempId }
+                    else current.map { m -> if (m.id == tempId) persisted else m }
+                }
+                SmsInstantCache.prependMessageMemoryOnly(persisted)
+                SmsInstantCache.scheduleDebouncedDiskPersist(appContext, crypto)
+            }
+            return
+        }
+
+        val sendingNote = when (rcsSession.mode) {
+            RcsTransportMode.RCS_ACTIVE -> msg(
+                "RCS • Inatuma ($fastParts sehemu)...",
+                "RCS • Sending ($fastParts parts)..."
+            )
+            RcsTransportMode.RCS_HYBRID_FALLBACK -> msg(
+                "RCS→SMS • Inatuma kupitia $simLabel...",
+                "RCS→SMS • Sending via $simLabel..."
+            )
+            else -> msg(
+                "Inatuma kupitia $simLabel ($fastParts sehemu)...",
+                "Sending via $simLabel ($fastParts parts)..."
+            )
+        }
         val optimisticMsg = DecryptedSmsMessage(
             id = tempId,
             contactName = resolvedName,
@@ -1709,7 +1801,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
             statusNote = sendingNote,
             timestamp = now,
             scheduledFor = null,
-            simSlotLabel = simLabel,
+            simSlotLabel = transportTag,
             simSubId = simSubId,
             partCount = fastParts,
             isUnknownSender = false,
@@ -1724,65 +1816,171 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         _activeMessages.update { listOf(optimisticMsg) + it }
 
         viewModelScope.launch(Dispatchers.IO) {
-            // Skip redundant SmsManager.divideMessage Binder IPC — fastParts is exact & sendMultipartSms divides once!
-            val id = repository.insertOutgoingOrScheduled(
-                contactName = resolvedName,
-                phoneNumber = cleanPhone,
-                plainBody = body,
-                status = MessageStatus.SENDING,
-                statusNote = sendingNote,
-                simSlotLabel = simLabel,
-                simSubId = simSubId,
-                partCount = fastParts,
-                isSecretBurnAfterRead = isSecretBurn,
-                timestamp = now
-            )
-            if (isPopReply && id > 0L) {
-                trackedPopReplyRecipients[id] = resolvedName
-                if (trackedPopReplyRecipients.size > 40) {
-                    val oldestKey = trackedPopReplyRecipients.keys.minOrNull()
-                    if (oldestKey != null) trackedPopReplyRecipients.remove(oldestKey)
+            // Ordered per-thread send lock ensures rapid-fire messages always dispatch in exact order
+            ChatEngineRuntime.withThreadSendLock(threadKey) {
+                val id = repository.insertOutgoingOrScheduled(
+                    contactName = resolvedName,
+                    phoneNumber = cleanPhone,
+                    plainBody = body,
+                    status = MessageStatus.SENDING,
+                    statusNote = sendingNote,
+                    simSlotLabel = transportTag,
+                    simSubId = simSubId,
+                    partCount = fastParts,
+                    isSecretBurnAfterRead = isSecretBurn,
+                    timestamp = now
+                )
+                if (isPopReply && id > 0L) {
+                    trackedPopReplyRecipients[id] = resolvedName
+                    if (trackedPopReplyRecipients.size > 40) {
+                        val oldestKey = trackedPopReplyRecipients.keys.minOrNull()
+                        if (oldestKey != null) trackedPopReplyRecipients.remove(oldestKey)
+                    }
                 }
-            }
-            val persisted = optimisticMsg.copy(id = id, partCount = fastParts)
-            pendingOptimisticMessages.remove(tempId)
-            _activeMessages.update { current ->
-                val hasRealAlready = current.any { it.id == id }
-                if (hasRealAlready) {
-                    current.filterNot { it.id == tempId }
-                } else {
-                    current.map { m -> if (m.id == tempId) persisted else m }
+                val persisted = optimisticMsg.copy(id = id, partCount = fastParts)
+                pendingOptimisticMessages.remove(tempId)
+                _activeMessages.update { current ->
+                    val hasRealAlready = current.any { it.id == id }
+                    if (hasRealAlready) {
+                        current.filterNot { it.id == tempId }
+                    } else {
+                        current.map { m -> if (m.id == tempId) persisted else m }
+                    }
                 }
-            }
-            SmsInstantCache.prependMessage(appContext, crypto, persisted)
+                // 0.1ms RAM-only update BEFORE modem dispatch (zero blocking GZIP/AES disk I/O!)
+                SmsInstantCache.prependMessageMemoryOnly(persisted)
 
-            val result = SmsDispatchManager.sendMultipartSms(
-                context = appContext,
-                messageId = id,
-                phoneNumber = cleanPhone,
-                body = body,
-                simSubId = simSubId,
-                requestDeliveryReport = state.settings.deliveryReportsEnabled
-            )
-            if (result.isFailure) {
-                trackedPopReplyRecipients.remove(id)
-                val failNote = result.exceptionOrNull()?.message
-                    ?: msg("Ruhusa ya SMS inahitajika", "SEND_SMS permission required")
-                repository.updateMessageStatus(
-                    id = id,
-                    status = MessageStatus.FAILED,
-                    note = failNote
+                val result = SmsDispatchManager.sendMultipartSms(
+                    context = appContext,
+                    messageId = id,
+                    phoneNumber = cleanPhone,
+                    body = body,
+                    simSubId = simSubId,
+                    requestDeliveryReport = state.settings.deliveryReportsEnabled || useRcs,
+                    useRcsTransport = useRcs
                 )
-                SmsInstantCache.updateMessageStatus(appContext, crypto, id, MessageStatus.FAILED, failNote)
-                com.example.data.LiveSmsEventBus.emitStatusUpdate(id, MessageStatus.FAILED, failNote)
-                showBanner(
-                    msg(
-                        "Imeshindwa kutuma: $failNote",
-                        "Failed to send: $failNote"
+                if (result.isFailure) {
+                    trackedPopReplyRecipients.remove(id)
+                    val failNote = result.exceptionOrNull()?.message
+                        ?: msg("Ruhusa ya SMS inahitajika", "SEND_SMS permission required")
+                    repository.updateMessageStatus(
+                        id = id,
+                        status = MessageStatus.FAILED,
+                        note = failNote
                     )
-                )
+                    SmsInstantCache.updateMessageStatus(
+                        appContext, crypto, id, MessageStatus.FAILED, failNote, persistToDisk = false
+                    )
+                    com.example.data.LiveSmsEventBus.emitStatusUpdate(id, MessageStatus.FAILED, failNote)
+                    showBanner(
+                        msg(
+                            "Imeshindwa kutuma: $failNote",
+                            "Failed to send: $failNote"
+                        )
+                    )
+                }
+                // Coalesced background disk persist AFTER dispatch completes
+                SmsInstantCache.scheduleDebouncedDiskPersist(appContext, crypto)
             }
             refreshVaultData()
+        }
+    }
+
+    /**
+     * 1-tap Retry (or Force Send via GSM SMS fallback) for any failed outgoing message bubble.
+     */
+    fun retryFailedMessage(
+        message: DecryptedSmsMessage,
+        forceSmsFallback: Boolean = false
+    ) {
+        recordUserInteraction()
+        if (message.id <= 0L || message.body.isBlank()) return
+        val cleanPhone = ContactsLoader.cleanSenderIdentifier(message.phoneNumber)
+            .ifBlank { ContactsLoader.cleanSenderIdentifier(message.contactName) }
+        if (cleanPhone.isBlank()) return
+
+        val state = _uiState.value
+        val activeSim = state.detectedSims.firstOrNull { it.subscriptionId == state.settings.selectedSimSubId }
+            ?: state.detectedSims.firstOrNull()
+            ?: SimCardManager.resolveEffectiveSim(appContext, state.settings.selectedSimSubId)
+        val simLabel = activeSim?.displayName ?: "SIM"
+        val simSubId = activeSim?.subscriptionId ?: state.settings.selectedSimSubId
+        val session = RcsChatEngine.resolveSession(appContext, cleanPhone, state.settings, activeSim)
+        val useRcs = !forceSmsFallback && session.mode == RcsTransportMode.RCS_ACTIVE
+        val transportTag = if (forceSmsFallback) simLabel else RcsChatEngine.formatTransportTag(session.mode, simLabel)
+        val now = System.currentTimeMillis()
+        val sendingNote = RcsChatEngine.formatStatusNote(
+            status = MessageStatus.SENDING,
+            useRcs = useRcs,
+            readReceiptsEnabled = state.settings.rcsReadReceiptsEnabled,
+            isEnglish = isEnglish()
+        )
+
+        com.example.data.LiveSmsEventBus.resetStatusForRetry(message.id)
+        _activeMessages.update { current ->
+            current.map { m ->
+                if (m.id == message.id) {
+                    m.copy(
+                        status = MessageStatus.SENDING,
+                        statusNote = sendingNote,
+                        simSlotLabel = transportTag,
+                        simSubId = simSubId,
+                        timestamp = now
+                    )
+                } else {
+                    m
+                }
+            }
+        }
+        com.example.data.LiveSmsEventBus.emitStatusUpdate(
+            messageId = message.id,
+            status = MessageStatus.SENDING,
+            statusNote = sendingNote,
+            forceOverride = true
+        )
+
+        val threadKey = message.canonicalThreadKey.ifBlank {
+            ContactsLoader.resolveCanonicalThreadKey(cleanPhone, message.contactName)
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            ChatEngineRuntime.withThreadSendLock(threadKey) {
+                repository.updateMessageForRetry(
+                    id = message.id,
+                    status = MessageStatus.SENDING,
+                    note = sendingNote,
+                    simSlotLabel = transportTag,
+                    simSubId = simSubId,
+                    updatedAt = now
+                )
+                SmsInstantCache.updateMessageStatus(
+                    appContext, crypto, message.id, MessageStatus.SENDING, sendingNote, persistToDisk = false
+                )
+                val result = SmsDispatchManager.sendMultipartSms(
+                    context = appContext,
+                    messageId = message.id,
+                    phoneNumber = cleanPhone,
+                    body = message.body,
+                    simSubId = simSubId,
+                    requestDeliveryReport = state.settings.deliveryReportsEnabled || useRcs,
+                    useRcsTransport = useRcs
+                )
+                if (result.isFailure) {
+                    val failNote = result.exceptionOrNull()?.message
+                        ?: msg("Imeshindwa kutuma tena", "Retry failed")
+                    repository.updateMessageStatus(message.id, MessageStatus.FAILED, failNote)
+                    SmsInstantCache.updateMessageStatus(
+                        appContext, crypto, message.id, MessageStatus.FAILED, failNote, persistToDisk = false
+                    )
+                    com.example.data.LiveSmsEventBus.emitStatusUpdate(
+                        messageId = message.id,
+                        status = MessageStatus.FAILED,
+                        statusNote = failNote,
+                        forceOverride = true
+                    )
+                    showBanner(msg("Imeshindwa kutuma tena: $failNote", "Retry failed: $failNote"))
+                }
+                SmsInstantCache.scheduleDebouncedDiskPersist(appContext, crypto)
+            }
         }
     }
 
@@ -1884,36 +2082,55 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 if (index > 0 && index % 10 == 0) {
                     delay(10L)
                 }
+                val rcsSession = RcsChatEngine.resolveSession(appContext, recipient.phoneNumber, state.settings, activeSim)
+                val useRcs = rcsSession.mode == RcsTransportMode.RCS_ACTIVE
+                val transportTag = RcsChatEngine.formatTransportTag(rcsSession.mode, simLabel)
+                val sendNote = if (useRcs) {
+                    msg("RCS • Inatuma (Forward)...", "RCS • Forwarding...")
+                } else {
+                    msg("Inatuma (Forward) kupitia $simLabel...", "Forwarding via $simLabel...")
+                }
                 val id = repository.insertOutgoingOrScheduled(
                     contactName = recipient.name.ifBlank { recipient.phoneNumber },
                     phoneNumber = recipient.phoneNumber,
                     plainBody = body,
                     status = MessageStatus.SENDING,
-                    statusNote = msg("Inatuma (Forward) kupitia $simLabel...", "Forwarding via $simLabel..."),
-                    simSlotLabel = simLabel,
+                    statusNote = sendNote,
+                    simSlotLabel = transportTag,
                     simSubId = simSubId,
                     partCount = partCount,
                     isSecretBurnAfterRead = false
                 )
+                repository.getMessageByIdDecrypted(id)?.let { dec ->
+                    SmsInstantCache.prependMessageMemoryOnly(dec)
+                    com.example.data.LiveSmsEventBus.emitIncoming(dec)
+                }
                 val result = SmsDispatchManager.sendMultipartSms(
                     context = appContext,
                     messageId = id,
                     phoneNumber = recipient.phoneNumber,
                     body = body,
                     simSubId = simSubId,
-                    requestDeliveryReport = state.settings.deliveryReportsEnabled
+                    requestDeliveryReport = state.settings.deliveryReportsEnabled || useRcs,
+                    useRcsTransport = useRcs
                 )
                 if (result.isSuccess) {
                     sentCount++
                 } else {
+                    val failNote = result.exceptionOrNull()?.message
+                        ?: msg("Ruhusa ya SMS inahitajika", "SEND_SMS permission required")
                     repository.updateMessageStatus(
                         id = id,
                         status = MessageStatus.FAILED,
-                        note = result.exceptionOrNull()?.message
-                            ?: msg("Ruhusa ya SMS inahitajika", "SEND_SMS permission required")
+                        note = failNote
                     )
+                    SmsInstantCache.updateMessageStatus(
+                        appContext, crypto, id, MessageStatus.FAILED, failNote, persistToDisk = false
+                    )
+                    com.example.data.LiveSmsEventBus.emitStatusUpdate(id, MessageStatus.FAILED, failNote)
                 }
             }
+            SmsInstantCache.scheduleDebouncedDiskPersist(appContext, crypto)
             refreshVaultData()
             showBanner(
                 if (sentCount > 0) {
@@ -2725,39 +2942,52 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 if (index > 0 && index % 10 == 0) {
                     delay(10L)
                 }
+                val rcsSession = RcsChatEngine.resolveSession(appContext, recipient.phoneNumber, state.settings, activeSim)
+                val useRcs = rcsSession.mode == RcsTransportMode.RCS_ACTIVE
+                val transportTag = RcsChatEngine.formatTransportTag(rcsSession.mode, simLabel)
+                val sendNote = if (useRcs) {
+                    msg("RCS • Inatuma ($partCount sehemu)...", "RCS • Sending ($partCount parts)...")
+                } else {
+                    msg("Inatuma kupitia $simLabel ($partCount sehemu)...", "Sending via $simLabel ($partCount parts)...")
+                }
                 val id = repository.insertOutgoingOrScheduled(
                     contactName = recipient.name,
                     phoneNumber = recipient.phoneNumber,
                     plainBody = body,
                     status = MessageStatus.SENDING,
-                    statusNote = msg(
-                        "Inatuma kupitia $simLabel ($partCount sehemu)...",
-                        "Sending via $simLabel ($partCount parts)..."
-                    ),
-                    simSlotLabel = simLabel,
+                    statusNote = sendNote,
+                    simSlotLabel = transportTag,
                     simSubId = simSubId,
                     partCount = partCount,
                     isSecretBurnAfterRead = state.composeIsSecretBurn
                 )
+                repository.getMessageByIdDecrypted(id)?.let { dec ->
+                    SmsInstantCache.prependMessageMemoryOnly(dec)
+                    com.example.data.LiveSmsEventBus.emitIncoming(dec)
+                }
                 val result = SmsDispatchManager.sendMultipartSms(
                     context = appContext,
                     messageId = id,
                     phoneNumber = recipient.phoneNumber,
                     body = body,
                     simSubId = simSubId,
-                    requestDeliveryReport = state.settings.deliveryReportsEnabled
+                    requestDeliveryReport = state.settings.deliveryReportsEnabled || useRcs,
+                    useRcsTransport = useRcs
                 )
                 if (result.isSuccess) {
                     successCount++
                 } else {
                     failCount++
-                    repository.updateMessageStatus(
-                        id = id,
-                        status = MessageStatus.FAILED,
-                        note = result.exceptionOrNull()?.message ?: msg("Ruhusa ya SMS inahitajika", "SEND_SMS permission required")
+                    val failNote = result.exceptionOrNull()?.message
+                        ?: msg("Ruhusa ya SMS inahitajika", "SEND_SMS permission required")
+                    repository.updateMessageStatus(id = id, status = MessageStatus.FAILED, note = failNote)
+                    SmsInstantCache.updateMessageStatus(
+                        appContext, crypto, id, MessageStatus.FAILED, failNote, persistToDisk = false
                     )
+                    com.example.data.LiveSmsEventBus.emitStatusUpdate(id, MessageStatus.FAILED, failNote)
                 }
             }
+            SmsInstantCache.scheduleDebouncedDiskPersist(appContext, crypto)
             refreshVaultData()
             withContext(Dispatchers.Main) {
                 if (successCount > 0) {
@@ -4545,6 +4775,41 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                     "Unmuted notifications for ${cleaned.size} conversation(s)."
                 )
             }
+        )
+    }
+
+    fun setRcsChatEnabled(enabled: Boolean) {
+        updateSettingsOptimistically(
+            transform = { it.copy(rcsChatEnabled = enabled) },
+            persist = { preferences.setRcsChatEnabled(enabled) }
+        )
+        showBanner(
+            if (enabled) {
+                msg("Mfumo wa RCS Chat umewashwa ✓✓", "RCS Chat system enabled ✓✓")
+            } else {
+                msg("RCS Chat imezimwa (SMS ya kawaida)", "RCS Chat disabled (Standard SMS)")
+            }
+        )
+    }
+
+    fun setRcsReadReceiptsEnabled(enabled: Boolean) {
+        updateSettingsOptimistically(
+            transform = { it.copy(rcsReadReceiptsEnabled = enabled) },
+            persist = { preferences.setRcsReadReceiptsEnabled(enabled) }
+        )
+    }
+
+    fun setRcsTypingIndicatorsEnabled(enabled: Boolean) {
+        updateSettingsOptimistically(
+            transform = { it.copy(rcsTypingIndicatorsEnabled = enabled) },
+            persist = { preferences.setRcsTypingIndicatorsEnabled(enabled) }
+        )
+    }
+
+    fun setRcsAutoFallbackSms(enabled: Boolean) {
+        updateSettingsOptimistically(
+            transform = { it.copy(rcsAutoFallbackSms = enabled) },
+            persist = { preferences.setRcsAutoFallbackSms(enabled) }
         )
     }
 

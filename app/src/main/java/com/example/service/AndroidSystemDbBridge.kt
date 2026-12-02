@@ -64,7 +64,9 @@ class AndroidSystemDbBridge(
                 val obs = object : ContentObserver(mainHandler) {
                     override fun onChange(selfChange: Boolean) {
                         super.onChange(selfChange)
-                        val debounceMs = DevicePerformanceEngine.currentOrDefault().systemObserverDebounceMs
+                        val debounceMs = DevicePerformanceEngine.currentOrDefault()
+                            .systemObserverDebounceMs
+                            .coerceAtMost(220L)
                         smsDebounceJob?.cancel()
                         smsDebounceJob = scope.launch {
                             delay(debounceMs)
@@ -77,6 +79,13 @@ class AndroidSystemDbBridge(
                     true,
                     obs
                 )
+                runCatching {
+                    appContext.contentResolver.registerContentObserver(
+                        Telephony.MmsSms.CONTENT_URI,
+                        true,
+                        obs
+                    )
+                }
                 smsObserver = obs
                 isSmsBridgeActive = true
             }.onFailure {

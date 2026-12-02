@@ -151,7 +151,12 @@ data class SecuritySettings(
     // MengiCall & Phone Dial Quick Pop Bridge
     val mengiCallBridgeEnabled: Boolean = true,
     val preferredDialerPackage: String = "",
-    val quickSmsPopOnDialEnabled: Boolean = true
+    val quickSmsPopOnDialEnabled: Boolean = true,
+    // System RCS Chat & Delivery Verification
+    val rcsChatEnabled: Boolean = true,
+    val rcsReadReceiptsEnabled: Boolean = true,
+    val rcsTypingIndicatorsEnabled: Boolean = true,
+    val rcsAutoFallbackSms: Boolean = true
 ) {
     fun resolveIsDarkTheme(systemIsDark: Boolean): Boolean = when (themeMode) {
         AppThemeMode.SYSTEM -> systemIsDark
@@ -247,6 +252,11 @@ class SecurityPreferences(private val context: Context) {
         val MENGICALL_BRIDGE_ENABLED = booleanPreferencesKey("mengicall_bridge_enabled")
         val PREFERRED_DIALER_PACKAGE = stringPreferencesKey("preferred_dialer_package")
         val QUICK_SMS_POP_ON_DIAL = booleanPreferencesKey("quick_sms_pop_on_dial")
+        // RCS Chat keys
+        val RCS_CHAT_ENABLED = booleanPreferencesKey("rcs_chat_enabled")
+        val RCS_READ_RECEIPTS = booleanPreferencesKey("rcs_read_receipts_enabled")
+        val RCS_TYPING_INDICATORS = booleanPreferencesKey("rcs_typing_indicators_enabled")
+        val RCS_AUTO_FALLBACK_SMS = booleanPreferencesKey("rcs_auto_fallback_sms")
     }
 
     val settingsFlow: Flow<SecuritySettings> = context.siriSecurityDataStore.data.map { prefs ->
@@ -358,7 +368,11 @@ class SecurityPreferences(private val context: Context) {
             githubCachedPublishedAt = prefs[Keys.GITHUB_CACHED_PUBLISHED_AT] ?: "",
             mengiCallBridgeEnabled = prefs[Keys.MENGICALL_BRIDGE_ENABLED] ?: true,
             preferredDialerPackage = prefs[Keys.PREFERRED_DIALER_PACKAGE] ?: "",
-            quickSmsPopOnDialEnabled = prefs[Keys.QUICK_SMS_POP_ON_DIAL] ?: true
+            quickSmsPopOnDialEnabled = prefs[Keys.QUICK_SMS_POP_ON_DIAL] ?: true,
+            rcsChatEnabled = prefs[Keys.RCS_CHAT_ENABLED] ?: true,
+            rcsReadReceiptsEnabled = prefs[Keys.RCS_READ_RECEIPTS] ?: true,
+            rcsTypingIndicatorsEnabled = prefs[Keys.RCS_TYPING_INDICATORS] ?: true,
+            rcsAutoFallbackSms = prefs[Keys.RCS_AUTO_FALLBACK_SMS] ?: true
         )
     }
 
@@ -909,6 +923,22 @@ class SecurityPreferences(private val context: Context) {
 
     suspend fun setQuickSmsPopOnDialEnabled(enabled: Boolean) {
         context.siriSecurityDataStore.edit { it[Keys.QUICK_SMS_POP_ON_DIAL] = enabled }
+    }
+
+    suspend fun setRcsChatEnabled(enabled: Boolean) {
+        context.siriSecurityDataStore.edit { it[Keys.RCS_CHAT_ENABLED] = enabled }
+    }
+
+    suspend fun setRcsReadReceiptsEnabled(enabled: Boolean) {
+        context.siriSecurityDataStore.edit { it[Keys.RCS_READ_RECEIPTS] = enabled }
+    }
+
+    suspend fun setRcsTypingIndicatorsEnabled(enabled: Boolean) {
+        context.siriSecurityDataStore.edit { it[Keys.RCS_TYPING_INDICATORS] = enabled }
+    }
+
+    suspend fun setRcsAutoFallbackSms(enabled: Boolean) {
+        context.siriSecurityDataStore.edit { it[Keys.RCS_AUTO_FALLBACK_SMS] = enabled }
     }
 }
 

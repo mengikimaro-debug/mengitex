@@ -32,9 +32,15 @@ object LiveSmsEventBus {
 
     private val _statusUpdates = MutableSharedFlow<SmsStatusUpdateEvent>(
         replay = 0,
-        extraBufferCapacity = 64
+        extraBufferCapacity = 128
     )
     val statusUpdates: SharedFlow<SmsStatusUpdateEvent> = _statusUpdates.asSharedFlow()
+
+    private val _systemSyncSignals = MutableSharedFlow<String>(
+        replay = 0,
+        extraBufferCapacity = 16
+    )
+    val systemSyncSignals: SharedFlow<String> = _systemSyncSignals.asSharedFlow()
 
     // 0.001ms RAM-warmed settings cache so SmsStealthReceiver skips DataStore IPC when app is warm
     @Volatile
@@ -53,8 +59,29 @@ object LiveSmsEventBus {
     // Key: "IN|$threadKey|$bodyHash" -> timestamp millis (guards against OEM double SMS_DELIVER/SMS_RECEIVED)
     private val recentIncomingBroadcasts = ConcurrentHashMap<String, Long>(64)
 
+    // Key: messageId -> latest SmsStatusUpdateEvent (prevents out-of-order Room emissions from regressing DELIVERED -> SENT)
+    private val recentStatusOverrides = ConcurrentHashMap<Long, SmsStatusUpdateEvent>(128)
+
     private const val RECENT_WINDOW_MS = 120_000L
     private const val BROADCAST_DEDUP_WINDOW_MS = 8_000L
+
+    private fun statusRank(status: String): Int = when (status) {
+        MessageStatus.DELIVERED -> 4
+        MessageStatus.SENT -> 3
+        MessageStatus.FAILED -> 2
+        MessageStatus.SENDING -> 1
+        else -> 0
+    }
+
+    fun emitSystemSyncSignal(reason: String) {
+        _systemSyncSignals.tryEmit(reason)
+    }
+
+    fun resetStatusForRetry(messageId: Long) {
+        if (messageId > 0L) {
+            recentStatusOverrides.remove(messageId)
+        }
+    }
 
     fun updateCachedSettings(settings: SecuritySettings) {
         cachedSettings = settings
@@ -93,9 +120,30 @@ object LiveSmsEventBus {
         _incomingMessages.tryEmit(message)
     }
 
-    fun emitStatusUpdate(messageId: Long, status: String, statusNote: String) {
+    fun emitStatusUpdate(
+        messageId: Long,
+        status: String,
+        statusNote: String,
+        forceOverride: Boolean = false
+    ) {
         if (messageId <= 0L) return
-        _statusUpdates.tryEmit(SmsStatusUpdateEvent(messageId, status, statusNote))
+        val existing = recentStatusOverrides[messageId]
+        if (!forceOverride && existing != null && statusRank(existing.status) > statusRank(status)) {
+            // Never downgrade an already DELIVERED or SENT message back to SENDING/FAILED on stale events
+            return
+        }
+        val ev = SmsStatusUpdateEvent(messageId, status, statusNote)
+        recentStatusOverrides[messageId] = ev
+        if (recentStatusOverrides.size > 256) {
+            recentStatusOverrides.clear()
+        }
+        _statusUpdates.tryEmit(ev)
+    }
+
+    fun getHigherStatusOverride(messageId: Long, currentStatus: String): SmsStatusUpdateEvent? {
+        if (messageId <= 0L) return null
+        val ov = recentStatusOverrides[messageId] ?: return null
+        return if (statusRank(ov.status) > statusRank(currentStatus)) ov else null
     }
 
     fun rememberLocalMessage(

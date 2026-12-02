@@ -271,6 +271,7 @@ class BubbleChatActivity : ComponentActivity() {
                     allMessages = allMessages,
                     contactMap = contactMap,
                     repository = repository,
+                    settings = settings,
                     language = settings.language,
                     selectedSimSubId = settings.selectedSimSubId,
                     deliveryReportsEnabled = settings.deliveryReportsEnabled,
@@ -341,6 +342,7 @@ private fun BubbleChatContent(
     allMessages: List<DecryptedSmsMessage>,
     contactMap: Map<String, String>,
     repository: SiriSmsRepository,
+    settings: SecuritySettings,
     language: AppLanguage,
     selectedSimSubId: Int,
     deliveryReportsEnabled: Boolean,
@@ -350,6 +352,10 @@ private fun BubbleChatContent(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val isSw = language == AppLanguage.SW
+    val rcsNetwork by com.example.service.RcsChatEngine.networkSnapshot.collectAsState()
+    LaunchedEffect(Unit) {
+        com.example.service.RcsChatEngine.ensureNetworkMonitorStarted(context)
+    }
 
     var activeSenderName by remember {
         mutableStateOf(
@@ -1229,6 +1235,10 @@ private fun BubbleChatContent(
                         }
                     }
                     val targetDest = resolvedBubblePhone
+                    val bubbleRcsSession = remember(targetDest, settings, rcsNetwork) {
+                        com.example.service.RcsChatEngine.resolveSession(context, targetDest, settings, null, rcsNetwork)
+                    }
+                    val bubbleIsRcs = bubbleRcsSession.mode == com.example.service.RcsTransportMode.RCS_ACTIVE
                     val canSend = replyText.isNotBlank() && targetDest.isNotBlank()
                     Box(
                         modifier = Modifier
@@ -1244,12 +1254,26 @@ private fun BubbleChatContent(
                             .clickable(enabled = canSend) {
                                 val text = replyText.trim()
                                 if (text.isEmpty() || targetDest.isBlank()) return@clickable
+                                val fastParts = SmsDispatchManager.estimateSmsPartsFast(text)
+                                val sendingStatusNote = com.example.service.RcsChatEngine.formatStatusNote(
+                                    status = MessageStatus.SENDING,
+                                    useRcs = bubbleIsRcs,
+                                    readReceiptsEnabled = settings.rcsReadReceiptsEnabled,
+                                    isEnglish = !isSw
+                                )
+                                // Instant Frame-0 clear so user can type next message right away
+                                replyText = ""
+                                statusText = sendingStatusNote
+
                                 scope.launch(Dispatchers.IO) {
                                     val appCtx = context.applicationContext
                                     val activeSim = com.example.service.SimCardManager.resolveEffectiveSim(appCtx, selectedSimSubId)
                                     val effectiveSubId = activeSim?.subscriptionId ?: selectedSimSubId
                                     val simLabel = activeSim?.displayName ?: "SIM"
-                                    val parts = SmsDispatchManager.calculateSmsParts(appCtx, text, effectiveSubId)
+                                    val transportTag = com.example.service.RcsChatEngine.formatTransportTag(
+                                        bubbleRcsSession.mode,
+                                        simLabel
+                                    )
                                     val now = System.currentTimeMillis()
 
                                     if (!SmsDispatchManager.hasSendSmsPermission(appCtx)) {
@@ -1260,52 +1284,48 @@ private fun BubbleChatContent(
                                         return@launch
                                     }
 
-                                    val sendingStatusNote = if (isSw) {
-                                        "Inatuma kupitia $simLabel..."
-                                    } else {
-                                        "Sending via $simLabel..."
-                                    }
-                                    val msgId = repository.insertOutgoingOrScheduled(
-                                        contactName = activeSenderName.ifBlank { targetDest },
-                                        phoneNumber = targetDest,
-                                        plainBody = text,
-                                        status = MessageStatus.SENDING,
-                                        statusNote = sendingStatusNote,
-                                        simSlotLabel = simLabel,
-                                        simSubId = effectiveSubId,
-                                        partCount = parts,
-                                        timestamp = now
-                                    )
-                                    trackedBubbleMessageIds[msgId] = targetDest
-                                    runCatching {
-                                        repository.getMessageByIdDecrypted(msgId)?.let { decMsg ->
-                                            com.example.data.SmsInstantCache.prependMessage(appCtx, repository.getCrypto(), decMsg)
-                                            com.example.data.LiveSmsEventBus.emitIncoming(decMsg)
-                                        }
-                                    }
-                                    withContext(Dispatchers.Main) {
-                                        replyText = ""
-                                        statusText = sendingStatusNote
-                                    }
-                                    val result = SmsDispatchManager.sendMultipartSms(
-                                        context = appCtx,
-                                        messageId = msgId,
-                                        phoneNumber = targetDest,
-                                        body = text,
-                                        simSubId = effectiveSubId,
-                                        requestDeliveryReport = deliveryReportsEnabled
-                                    )
-                                    if (result.isFailure) {
-                                        trackedBubbleMessageIds.remove(msgId)
-                                        val failNote = result.exceptionOrNull()?.message ?: "Imeshindwa kutuma"
-                                        repository.updateMessageStatus(msgId, MessageStatus.FAILED, failNote)
-                                        com.example.data.SmsInstantCache.updateMessageStatus(
-                                            appCtx, repository.getCrypto(), msgId, MessageStatus.FAILED, failNote
+                                    val threadKey = ContactsLoader.resolveCanonicalThreadKey(targetDest, activeSenderName)
+                                    com.example.service.ChatEngineRuntime.withThreadSendLock(threadKey) {
+                                        val msgId = repository.insertOutgoingOrScheduled(
+                                            contactName = activeSenderName.ifBlank { targetDest },
+                                            phoneNumber = targetDest,
+                                            plainBody = text,
+                                            status = MessageStatus.SENDING,
+                                            statusNote = sendingStatusNote,
+                                            simSlotLabel = transportTag,
+                                            simSubId = effectiveSubId,
+                                            partCount = fastParts,
+                                            timestamp = now
                                         )
-                                        com.example.data.LiveSmsEventBus.emitStatusUpdate(msgId, MessageStatus.FAILED, failNote)
-                                        withContext(Dispatchers.Main) {
-                                            statusText = if (isSw) "Imeshindwa kutuma: $failNote" else "Failed to send: $failNote"
+                                        trackedBubbleMessageIds[msgId] = targetDest
+                                        runCatching {
+                                            repository.getMessageByIdDecrypted(msgId)?.let { decMsg ->
+                                                com.example.data.SmsInstantCache.prependMessageMemoryOnly(decMsg)
+                                                com.example.data.LiveSmsEventBus.emitIncoming(decMsg)
+                                            }
                                         }
+                                        val result = SmsDispatchManager.sendMultipartSms(
+                                            context = appCtx,
+                                            messageId = msgId,
+                                            phoneNumber = targetDest,
+                                            body = text,
+                                            simSubId = effectiveSubId,
+                                            requestDeliveryReport = deliveryReportsEnabled || bubbleIsRcs,
+                                            useRcsTransport = bubbleIsRcs
+                                        )
+                                        if (result.isFailure) {
+                                            trackedBubbleMessageIds.remove(msgId)
+                                            val failNote = result.exceptionOrNull()?.message ?: "Imeshindwa kutuma"
+                                            repository.updateMessageStatus(msgId, MessageStatus.FAILED, failNote)
+                                            com.example.data.SmsInstantCache.updateMessageStatus(
+                                                appCtx, repository.getCrypto(), msgId, MessageStatus.FAILED, failNote, persistToDisk = false
+                                            )
+                                            com.example.data.LiveSmsEventBus.emitStatusUpdate(msgId, MessageStatus.FAILED, failNote)
+                                            withContext(Dispatchers.Main) {
+                                                statusText = if (isSw) "Imeshindwa kutuma: $failNote" else "Failed to send: $failNote"
+                                            }
+                                        }
+                                        com.example.data.SmsInstantCache.scheduleDebouncedDiskPersist(appCtx, repository.getCrypto())
                                     }
                                 }
                             },

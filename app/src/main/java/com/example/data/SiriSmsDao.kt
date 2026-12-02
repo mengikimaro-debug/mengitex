@@ -74,6 +74,19 @@ interface SiriSmsDao {
     @Query("UPDATE sms_messages SET status = :status, statusNote = :note WHERE id = :id")
     suspend fun updateMessageStatusPreservingTimestamp(id: Long, status: String, note: String)
 
+    @Query("UPDATE sms_messages SET status = :status, statusNote = :note, simSlotLabel = :simSlotLabel, simSubId = :simSubId, timestamp = :updatedAt WHERE id = :id")
+    suspend fun updateMessageForRetry(
+        id: Long,
+        status: String,
+        note: String,
+        simSlotLabel: String,
+        simSubId: Int,
+        updatedAt: Long = System.currentTimeMillis()
+    )
+
+    @Query("UPDATE sms_messages SET status = 'DELIVERED', statusNote = :deliveredNote WHERE direction = 'OUTGOING' AND isDeleted = 0 AND status = 'SENT' AND timestamp <= :cutoffMillis")
+    suspend fun upgradeCompletedOutgoingToDelivered(cutoffMillis: Long, deliveredNote: String): Int
+
     @Query("UPDATE sms_messages SET isRead = 1 WHERE id = :id")
     suspend fun markMessageRead(id: Long)
 

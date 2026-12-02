@@ -2,6 +2,10 @@ package com.example.data
 
 import android.content.Context
 import com.example.security.VaultCryptoManager
+import com.example.service.ChatEngineRuntime
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.ByteArrayInputStream
@@ -19,10 +23,9 @@ import java.util.zip.GZIPOutputStream
  * 1. Keeps the complete active message list in process RAM so Activity recreation or
  *    switching apps never blanks out the UI.
  * 2. Persists an AES-256-GCM encrypted, GZIP-compressed binary snapshot on disk containing
- *    the newest messages plus the latest message of every conversation thread (up to 600 rows)
- *    so cold launches hydrate Frame 1 in ~3ms with a single decryption pass instead of waiting
- *    for Room to read and individually decrypt tens of thousands of rows.
- * 3. Supports instant atomic prepend when a new incoming SMS arrives in the background.
+ *    the newest messages plus the latest message of every conversation thread (up to 1,800 rows)
+ *    so cold launches hydrate Frame 1 in ~3ms with a single decryption pass.
+ * 3. Supports 0.1ms RAM prepend + coalesced debounced disk flush so rapid sends/receives never block.
  */
 object SmsInstantCache {
 
@@ -34,12 +37,37 @@ object SmsInstantCache {
     private const val MAX_TOTAL_SNAPSHOT_MESSAGES = 1800
 
     private val diskLock = Any()
+    private val debounceLock = Any()
+    @Volatile
+    private var debouncedPersistJob: Job? = null
 
     @Volatile
     private var memorySnapshot: List<DecryptedSmsMessage> = emptyList()
 
     @Volatile
     private var lastSavedFingerprint: Long = 0L
+
+    /**
+     * Schedules a coalesced background disk write (default 450ms debounce) so bursts of
+     * incoming/outgoing messages or multipart status ticks write to flash only once.
+     */
+    fun scheduleDebouncedDiskPersist(
+        context: Context,
+        crypto: VaultCryptoManager,
+        delayMs: Long = 450L
+    ) {
+        val appCtx = context.applicationContext
+        synchronized(debounceLock) {
+            debouncedPersistJob?.cancel()
+            debouncedPersistJob = ChatEngineRuntime.ioScope.launch {
+                if (delayMs > 0L) delay(delayMs)
+                val snap = memorySnapshot
+                if (snap.isNotEmpty()) {
+                    runCatching { saveSnapshotToDisk(appCtx, crypto, snap) }
+                }
+            }
+        }
+    }
 
     /**
      * Zero-I/O Frame-0 RAM check (~0.001ms): never touches disk or AndroidKeyStore on Main Thread.

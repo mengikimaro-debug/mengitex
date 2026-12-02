@@ -76,17 +76,18 @@
             android:theme="@style/Theme.MyApplication"
             android:windowSoftInputMode="adjustResize" />
 
-        <!-- Fast Translucent Quick Message Pop View triggered from Phone Dial / MengiCall / sms: intents -->
+        <!-- Fast Translucent Quick Message Pop View triggered automatically from Android System / Phone Dial / MengiCall -->
         <activity
             android:name=".QuickSmsPopActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:excludeFromRecents="true"
             android:exported="true"
             android:launchMode="singleTop"
             android:taskAffinity=""
             android:theme="@style/Theme.MengiTex.QuickPop"
             android:windowSoftInputMode="adjustResize">
-            <!-- Required for Android Default SMS App role & instant Pop View when Phone Dial opens Message -->
-            <intent-filter>
+            <!-- Auto-handles Android Default SMS App & Phone Dial / MengiCall Message intents -->
+            <intent-filter android:priority="100">
                 <action android:name="android.intent.action.SEND" />
                 <action android:name="android.intent.action.SENDTO" />
                 <action android:name="android.intent.action.VIEW" />
@@ -99,6 +100,8 @@
             </intent-filter>
             <intent-filter>
                 <action android:name="com.example.ACTION_QUICK_SMS_POP" />
+                <action android:name="com.mengicall.action.QUICK_SMS_POP" />
+                <action android:name="com.mengitex.action.QUICK_SMS_POP" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>

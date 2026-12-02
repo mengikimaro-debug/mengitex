@@ -4,27 +4,20 @@ import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import androidx.core.app.NotificationCompat
 import androidx.core.app.RemoteInput
-import com.example.R
 import com.example.data.LiveSmsEventBus
 import com.example.data.MessageStatus
-import com.example.data.SiriSmsDatabase
-import com.example.data.SiriSmsRepository
 import com.example.data.SmsInstantCache
-import com.example.security.HiddenVaultLogger
 import com.example.security.SecurityPreferences
-import com.example.security.VaultCryptoManager
 import com.example.ui.i18n.AppLanguage
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /**
- * Handles interactive notification actions directly from the Android notification shade:
- * 1. Direct Inline "Pop Reply" (`ACTION_POP_REPLY`) — sends offline cellular SMS via SIM & logs encrypted in Room.
- * 2. "Mark as Read" (`ACTION_MARK_READ`) — marks all unread messages from that sender read & dismisses notification.
- * 3. "Mute Sender" (`ACTION_MUTE_SENDER`) — mutes future notifications from that sender & dismisses notification.
+ * High-Velocity Notification Action & Inline Pop Reply Receiver:
+ * 1. Direct Inline "Pop Reply" (`ACTION_POP_REPLY`) — RCS & SIM SMS aware, zero-IPC part count,
+ *    instant RAM update, debounced disk flush, shared [ChatEngineRuntime].
+ * 2. "Mark as Read" (`ACTION_MARK_READ`) — marks all unread messages from sender read & cancels notification.
+ * 3. "Mute Sender" (`ACTION_MUTE_SENDER`) — mutes future notifications from sender & cancels notification.
  */
 class SmsPopReplyReceiver : BroadcastReceiver() {
 
@@ -47,23 +40,15 @@ class SmsPopReplyReceiver : BroadcastReceiver() {
         val senderName = intent.getStringExtra(EXTRA_SENDER_NAME).orEmpty().ifBlank { phoneNumber }
         val notificationId = intent.getIntExtra(EXTRA_NOTIFICATION_ID, 0)
         val otpCode = intent.getStringExtra(EXTRA_OTP_CODE).orEmpty().trim()
+        val appContext = context.applicationContext
 
         when (action) {
             ACTION_MARK_READ -> {
                 if (phoneNumber.isEmpty()) return
                 val pendingResult = goAsync()
-                CoroutineScope(Dispatchers.IO).launch {
+                ChatEngineRuntime.ioScope.launch {
                     try {
-                        val appContext = context.applicationContext
-                        VaultCryptoManager.bindContext(appContext)
-                        val crypto = VaultCryptoManager(appContext)
-                        val logger = HiddenVaultLogger(appContext, crypto)
-                        val repo = SiriSmsRepository(
-                            SiriSmsDatabase.getInstance(appContext).dao(),
-                            crypto,
-                            logger
-                        )
-                        repo.markSenderMessagesRead(phoneNumber)
+                        ChatEngineRuntime.repository(appContext).markSenderMessagesRead(phoneNumber)
                         if (notificationId != 0) {
                             appContext.getSystemService(NotificationManager::class.java)?.cancel(notificationId)
                         }
@@ -76,9 +61,8 @@ class SmsPopReplyReceiver : BroadcastReceiver() {
             ACTION_MUTE_SENDER -> {
                 if (phoneNumber.isEmpty()) return
                 val pendingResult = goAsync()
-                CoroutineScope(Dispatchers.IO).launch {
+                ChatEngineRuntime.ioScope.launch {
                     try {
-                        val appContext = context.applicationContext
                         SecurityPreferences(appContext).muteNotificationSender(phoneNumber)
                         if (notificationId != 0) {
                             appContext.getSystemService(NotificationManager::class.java)?.cancel(notificationId)
@@ -94,30 +78,23 @@ class SmsPopReplyReceiver : BroadcastReceiver() {
                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
                     cm?.setPrimaryClip(android.content.ClipData.newPlainText("OTP", otpCode))
                     android.widget.Toast.makeText(
-                        context.applicationContext,
+                        appContext,
                         "OTP $otpCode",
                         android.widget.Toast.LENGTH_SHORT
                     ).show()
                 }
                 if (notificationId != 0) {
-                    context.applicationContext.getSystemService(NotificationManager::class.java)?.cancel(notificationId)
+                    appContext.getSystemService(NotificationManager::class.java)?.cancel(notificationId)
                 }
             }
 
             ACTION_DELETE_LATEST -> {
                 if (phoneNumber.isEmpty()) return
                 val pendingResult = goAsync()
-                CoroutineScope(Dispatchers.IO).launch {
+                ChatEngineRuntime.ioScope.launch {
                     try {
-                        val appContext = context.applicationContext
-                        VaultCryptoManager.bindContext(appContext)
-                        val crypto = VaultCryptoManager(appContext)
-                        val logger = HiddenVaultLogger(appContext, crypto)
-                        val repo = SiriSmsRepository(
-                            SiriSmsDatabase.getInstance(appContext).dao(),
-                            crypto,
-                            logger
-                        )
+                        val crypto = ChatEngineRuntime.crypto(appContext)
+                        val repo = ChatEngineRuntime.repository(appContext)
                         val trashedId = repo.moveLatestIncomingForSenderToTrash(phoneNumber)
                         if (trashedId != null) {
                             SmsInstantCache.removeMessagesByIds(appContext, crypto, setOf(trashedId))
@@ -139,21 +116,14 @@ class SmsPopReplyReceiver : BroadcastReceiver() {
                 if (replyText.isEmpty() || (phoneNumber.isEmpty() && senderName.isEmpty())) return
 
                 val pendingResult = goAsync()
-                CoroutineScope(Dispatchers.IO).launch {
+                ChatEngineRuntime.ioScope.launch {
                     try {
-                        val appContext = context.applicationContext
-                        VaultCryptoManager.bindContext(appContext)
                         val prefs = LiveSmsEventBus.cachedSettings ?: SecurityPreferences(appContext).getSnapshot().also {
                             LiveSmsEventBus.updateCachedSettings(it)
                         }
                         val isSw = prefs.language == AppLanguage.SW
-                        val crypto = VaultCryptoManager(appContext)
-                        val logger = HiddenVaultLogger(appContext, crypto)
-                        val repo = SiriSmsRepository(
-                            SiriSmsDatabase.getInstance(appContext).dao(),
-                            crypto,
-                            logger
-                        )
+                        val crypto = ChatEngineRuntime.crypto(appContext)
+                        val repo = ChatEngineRuntime.repository(appContext)
 
                         val resolvedPhone = repo.findBestPhoneForSender(senderName, phoneNumber)
                             .ifBlank { phoneNumber.ifBlank { senderName } }
@@ -164,8 +134,11 @@ class SmsPopReplyReceiver : BroadcastReceiver() {
                         val activeSim = SimCardManager.resolveEffectiveSim(appContext, prefs.selectedSimSubId)
                         val simSubId = activeSim?.subscriptionId ?: prefs.selectedSimSubId
                         val simLabel = activeSim?.displayName ?: "SIM"
-                        val parts = SmsDispatchManager.calculateSmsParts(appContext, replyText, simSubId)
+                        val parts = SmsDispatchManager.estimateSmsPartsFast(replyText)
                         val now = System.currentTimeMillis()
+                        val rcsSession = RcsChatEngine.resolveSession(appContext, resolvedPhone, prefs, activeSim)
+                        val useRcs = rcsSession.mode == RcsTransportMode.RCS_ACTIVE
+                        val transportTag = RcsChatEngine.formatTransportTag(rcsSession.mode, simLabel)
 
                         if (!SmsDispatchManager.hasSendSmsPermission(appContext)) {
                             val permMsg = if (isSw) {
@@ -179,15 +152,16 @@ class SmsPopReplyReceiver : BroadcastReceiver() {
                                 plainBody = replyText,
                                 status = MessageStatus.FAILED,
                                 statusNote = permMsg,
-                                simSlotLabel = simLabel,
+                                simSlotLabel = transportTag,
                                 simSubId = simSubId,
                                 partCount = parts,
                                 timestamp = now
                             )
                             runCatching {
                                 repo.getMessageByIdDecrypted(msgId)?.let { decMsg ->
-                                    SmsInstantCache.prependMessage(appContext, crypto, decMsg)
+                                    SmsInstantCache.prependMessageMemoryOnly(decMsg)
                                     LiveSmsEventBus.emitIncoming(decMsg)
+                                    SmsInstantCache.scheduleDebouncedDiskPersist(appContext, crypto)
                                 }
                             }
                             MengiTexNotificationManager.postPopReplyProgressNotification(
@@ -204,25 +178,26 @@ class SmsPopReplyReceiver : BroadcastReceiver() {
                             return@launch
                         }
 
-                        val sendingNote = if (isSw) {
-                            "Pop Reply inatuma kupitia $simLabel..."
-                        } else {
-                            "Pop Reply sending via $simLabel..."
-                        }
+                        val sendingNote = RcsChatEngine.formatStatusNote(
+                            status = MessageStatus.SENDING,
+                            useRcs = useRcs,
+                            readReceiptsEnabled = prefs.rcsReadReceiptsEnabled,
+                            isEnglish = !isSw
+                        )
                         val msgId = repo.insertOutgoingOrScheduled(
                             contactName = resolvedSenderName,
                             phoneNumber = resolvedPhone,
                             plainBody = replyText,
                             status = MessageStatus.SENDING,
                             statusNote = sendingNote,
-                            simSlotLabel = simLabel,
+                            simSlotLabel = transportTag,
                             simSubId = simSubId,
                             partCount = parts,
                             timestamp = now
                         )
                         runCatching {
                             repo.getMessageByIdDecrypted(msgId)?.let { decMsg ->
-                                SmsInstantCache.prependMessage(appContext, crypto, decMsg)
+                                SmsInstantCache.prependMessageMemoryOnly(decMsg)
                                 LiveSmsEventBus.emitIncoming(decMsg)
                             }
                         }
@@ -231,19 +206,25 @@ class SmsPopReplyReceiver : BroadcastReceiver() {
                             appContext.getSystemService(NotificationManager::class.java)?.cancel(notificationId)
                         }
 
-                        val result = SmsDispatchManager.sendMultipartSms(
-                            context = appContext,
-                            messageId = msgId,
-                            phoneNumber = resolvedPhone,
-                            body = replyText,
-                            simSubId = simSubId,
-                            requestDeliveryReport = prefs.deliveryReportsEnabled
-                        )
+                        val threadKey = ContactsLoader.resolveCanonicalThreadKey(resolvedPhone, resolvedSenderName)
+                        val result = ChatEngineRuntime.withThreadSendLock(threadKey) {
+                            SmsDispatchManager.sendMultipartSms(
+                                context = appContext,
+                                messageId = msgId,
+                                phoneNumber = resolvedPhone,
+                                body = replyText,
+                                simSubId = simSubId,
+                                requestDeliveryReport = prefs.deliveryReportsEnabled || useRcs,
+                                useRcsTransport = useRcs
+                            )
+                        }
                         if (result.isFailure) {
                             val failNote = result.exceptionOrNull()?.message
                                 ?: if (isSw) "Pop Reply imeshindwa kutumwa" else "Pop Reply failed"
                             repo.updateMessageStatus(msgId, MessageStatus.FAILED, failNote)
-                            SmsInstantCache.updateMessageStatus(appContext, crypto, msgId, MessageStatus.FAILED, failNote)
+                            SmsInstantCache.updateMessageStatus(
+                                appContext, crypto, msgId, MessageStatus.FAILED, failNote, persistToDisk = false
+                            )
                             LiveSmsEventBus.emitStatusUpdate(msgId, MessageStatus.FAILED, failNote)
                             MengiTexNotificationManager.updatePopReplyNotificationStatus(
                                 context = appContext,
@@ -253,6 +234,7 @@ class SmsPopReplyReceiver : BroadcastReceiver() {
                                 settings = prefs
                             )
                         }
+                        SmsInstantCache.scheduleDebouncedDiskPersist(appContext, crypto)
                     } finally {
                         pendingResult.finish()
                     }

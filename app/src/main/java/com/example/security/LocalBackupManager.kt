@@ -1200,6 +1200,7 @@ class LocalBackupManager(private val context: Context) {
                 Telephony.Sms.DATE_SENT,
                 Telephony.Sms.TYPE,
                 Telephony.Sms.READ,
+                Telephony.Sms.STATUS,
                 Telephony.Sms.SUBSCRIPTION_ID
             )
 
@@ -1231,6 +1232,7 @@ class LocalBackupManager(private val context: Context) {
                             val dateSentIdx = cursor.getColumnIndex(Telephony.Sms.DATE_SENT)
                             val typeIdx = cursor.getColumnIndex(Telephony.Sms.TYPE)
                             val readIdx = cursor.getColumnIndex(Telephony.Sms.READ)
+                            val statusIdx = cursor.getColumnIndex(Telephony.Sms.STATUS)
                             val subIdx = cursor.getColumnIndex(Telephony.Sms.SUBSCRIPTION_ID)
 
                             while (cursor.moveToNext() && totalRead < TURBO_MAX_CAPACITY) {
@@ -1250,6 +1252,7 @@ class LocalBackupManager(private val context: Context) {
                                 }
                                 val smsType = if (typeIdx >= 0) cursor.getInt(typeIdx) else defaultType
                                 val isRead = if (readIdx >= 0) cursor.getInt(readIdx) == 1 else true
+                                val smsStatus = if (statusIdx >= 0) cursor.getInt(statusIdx) else Telephony.Sms.STATUS_NONE
                                 val subId = if (subIdx >= 0) cursor.getInt(subIdx) else -1
 
                                 if (threadId > 0L && address.isNotBlank()) {
@@ -1277,6 +1280,11 @@ class LocalBackupManager(private val context: Context) {
                                     smsType == Telephony.Sms.MESSAGE_TYPE_ALL
                                 val resolvedName = resolveCachedContactName(resolvedAddress, contactNameCache, useBulkIndex)
                                 val finalBody = body.ifBlank { "(SMS)" }
+                                val isCompletedOutgoing = !isIncoming &&
+                                    smsType != Telephony.Sms.MESSAGE_TYPE_FAILED &&
+                                    smsType != Telephony.Sms.MESSAGE_TYPE_OUTBOX &&
+                                    smsType != Telephony.Sms.MESSAGE_TYPE_QUEUED &&
+                                    smsStatus < Telephony.Sms.STATUS_FAILED
 
                                 batch.add(
                                     DecryptedSmsMessage(
@@ -1286,11 +1294,12 @@ class LocalBackupManager(private val context: Context) {
                                         body = finalBody,
                                         direction = if (isIncoming) MessageDirection.INCOMING else MessageDirection.OUTGOING,
                                         status = when {
-                                            smsType == Telephony.Sms.MESSAGE_TYPE_FAILED -> MessageStatus.FAILED
+                                            smsType == Telephony.Sms.MESSAGE_TYPE_FAILED || smsStatus >= Telephony.Sms.STATUS_FAILED -> MessageStatus.FAILED
                                             isIncoming -> MessageStatus.RECEIVED
+                                            isCompletedOutgoing -> MessageStatus.DELIVERED
                                             else -> MessageStatus.SENT
                                         },
-                                        statusNote = "Imported from Phone SMS",
+                                        statusNote = if (isCompletedOutgoing) "Imefika ✓✓" else "Imported from Phone SMS",
                                         timestamp = date,
                                         scheduledFor = null,
                                         simSlotLabel = "SIM",

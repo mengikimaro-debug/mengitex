@@ -912,6 +912,11 @@ private fun MengiTexAppRoot(
                                                 onMoveToTrash = viewModel::moveMessageToTrash,
                                                 onMoveMessagesToTrash = viewModel::moveMessagesToTrash,
                                                 onToggleDeliveryReport = viewModel::setDeliveryReportsEnabled,
+                                                onToggleRcsChat = viewModel::setRcsChatEnabled,
+                                                onToggleRcsReadReceipts = viewModel::setRcsReadReceiptsEnabled,
+                                                onToggleRcsTypingIndicators = viewModel::setRcsTypingIndicatorsEnabled,
+                                                onToggleRcsAutoFallbackSms = viewModel::setRcsAutoFallbackSms,
+                                                onRetryFailedMessage = viewModel::retryFailedMessage,
                                                 onChatSizeScaleChange = viewModel::setChatSizeScale,
                                                 onSendAttachment = { uri, mime, label, caption ->
                                                     viewModel.sendAttachmentInConversation(
@@ -1160,7 +1165,12 @@ private fun MengiTexAppRoot(
                                             },
                                             onMengiCallBridgeChange = viewModel::setMengiCallBridgeEnabled,
                                             onPreferredDialerPackageChange = viewModel::setPreferredDialerPackage,
-                                            onQuickSmsPopOnDialChange = viewModel::setQuickSmsPopOnDialEnabled
+                                            onQuickSmsPopOnDialChange = viewModel::setQuickSmsPopOnDialEnabled,
+                                            onRcsChatEnabledChange = viewModel::setRcsChatEnabled,
+                                            onDeliveryReportsChange = viewModel::setDeliveryReportsEnabled,
+                                            onRcsReadReceiptsChange = viewModel::setRcsReadReceiptsEnabled,
+                                            onRcsTypingIndicatorsChange = viewModel::setRcsTypingIndicatorsEnabled,
+                                            onRcsAutoFallbackSmsChange = viewModel::setRcsAutoFallbackSms
                                         )
 
                                         DrawerDestination.UPGRADE -> UpgradeScreen(
