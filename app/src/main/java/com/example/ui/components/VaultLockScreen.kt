@@ -3,7 +3,6 @@ package com.example.ui.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -116,7 +115,6 @@ fun VaultLockScreen(
                 .offset { IntOffset(shakeOffset.value.roundToInt(), 0) },
             shape = RoundedCornerShape(32.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLowest,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             tonalElevation = 0.dp
         ) {
             Column(
@@ -126,12 +124,22 @@ fun VaultLockScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                MengiTexLogoMark(
-                    size = 78.dp,
-                    cornerRadius = 22.dp,
-                    showGlow = false,
-                    modifier = Modifier.testTag("vault_lock_brand_logo")
-                )
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier
+                        .size(72.dp)
+                        .testTag("vault_lock_brand_logo")
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.Lock,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(34.dp)
+                        )
+                    }
+                }
 
                 Text(
                     text = s.lockScreenTitle,
@@ -260,7 +268,6 @@ fun PrivacyShieldCurtainOverlay() {
         Surface(
             shape = RoundedCornerShape(32.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLowest,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.padding(24.dp)
         ) {
             Column(
@@ -268,11 +275,20 @@ fun PrivacyShieldCurtainOverlay() {
                 verticalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier.padding(32.dp)
             ) {
-                MengiTexLogoMark(
-                    size = 84.dp,
-                    cornerRadius = 24.dp,
-                    showGlow = false
-                )
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.size(76.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.EnhancedEncryption,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(36.dp)
+                        )
+                    }
+                }
                 Text(
                     text = s.privacyCurtainTitle,
                     style = MaterialTheme.typography.headlineSmall,

@@ -1,12 +1,8 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -60,7 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.luminance
+import com.example.ui.theme.LocalIsDarkTheme
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -72,7 +68,6 @@ import com.example.data.ContactItem
 import com.example.data.DecryptedSmsMessage
 import com.example.service.ContactsLoader
 import com.example.service.MengiCallBridge
-import com.example.ui.components.MengiStandardEasing
 import com.example.ui.components.NextGenGradientFab
 import com.example.ui.components.NextGenIconOrb
 import com.example.ui.components.mengiPopScaleEnter
@@ -123,7 +118,7 @@ fun ContactsScreen(
         selectedRecipients.map { ContactsLoader.normalizePhone(it.phoneNumber) }.toSet()
     }
 
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val isDark = LocalIsDarkTheme.current
 
     Box(
         modifier = Modifier
@@ -190,11 +185,9 @@ fun ContactsScreen(
                         modifier = Modifier
                             .weight(1f)
                             .clip(searchShape)
-                            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                            .border(
-                                width = if (isSearching) 1.3.dp else 0.9.dp,
-                                color = if (isSearching) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                                shape = searchShape
+                            .background(
+                                if (isSearching) MaterialTheme.colorScheme.surfaceContainerHigh
+                                else MaterialTheme.colorScheme.surfaceContainerLowest
                             )
                     ) {
                         Row(
@@ -345,15 +338,11 @@ fun ContactsScreen(
                     val isSelected = remember(contact.phoneNumber, selectedNorms) {
                         selectedNorms.contains(ContactsLoader.normalizePhone(contact.phoneNumber))
                     }
-                    val cardBg by animateColorAsState(
-                        targetValue = if (isSelected) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerLowest
-                        },
-                        animationSpec = tween(180, easing = MengiStandardEasing),
-                        label = "contact_row_bg"
-                    )
+                    val cardBg = if (isSelected) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerLowest
+                    }
                     val rowShape = RoundedCornerShape(24.dp)
                     val avatarShape = CircleShape
                     val (avatarBg, avatarFg) = remember(contact.phoneNumber, isDark) {
@@ -366,11 +355,6 @@ fun ContactsScreen(
                             .animateItem()
                             .clip(rowShape)
                             .background(cardBg)
-                            .border(
-                                width = if (isSelected) 1.3.dp else 0.85.dp,
-                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                                shape = rowShape
-                            )
                             .combinedClickable(
                                 onClick = {
                                     if (selectedRecipients.isNotEmpty()) {
@@ -398,12 +382,7 @@ fun ContactsScreen(
                                     modifier = Modifier
                                         .size(50.dp)
                                         .clip(avatarShape)
-                                        .background(if (isSelected) MaterialTheme.colorScheme.primary else avatarBg)
-                                        .border(
-                                            width = if (isSelected) 1.4.dp else 0.8.dp,
-                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                                            shape = avatarShape
-                                        ),
+                                        .background(if (isSelected) MaterialTheme.colorScheme.primary else avatarBg),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
@@ -420,8 +399,7 @@ fun ContactsScreen(
                                         modifier = Modifier
                                             .size(19.dp)
                                             .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primary)
-                                            .border(1.5.dp, cardBg, CircleShape),
+                                            .background(MaterialTheme.colorScheme.primary),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
@@ -468,8 +446,7 @@ fun ContactsScreen(
                                     modifier = Modifier
                                         .size(38.dp)
                                         .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                                        .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
@@ -488,8 +465,7 @@ fun ContactsScreen(
                                     modifier = Modifier
                                         .size(38.dp)
                                         .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                                        .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
@@ -550,6 +526,8 @@ fun ContactsScreen(
 
         AlertDialog(
             onDismissRequest = { showAddDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp,
             title = { Text(s.addFriendDialogTitle) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

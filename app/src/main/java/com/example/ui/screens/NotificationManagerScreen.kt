@@ -7,7 +7,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -65,13 +64,13 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
@@ -89,7 +88,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -107,6 +105,7 @@ import com.example.ui.components.NextGenGlassSurface
 import com.example.ui.components.StaggeredEntrance
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.theme.matteSwitchColors
 import java.util.Locale
 
 /**
@@ -252,7 +251,7 @@ fun NotificationManagerScreen(
                 }
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = pillColor.copy(alpha = 0.16f)
+                    color = MaterialTheme.colorScheme.surfaceContainerLow
                 ) {
                     Text(
                         text = pillText,
@@ -321,6 +320,7 @@ fun NotificationManagerScreen(
                                 Switch(
                                     checked = settings.notificationsMasterEnabled,
                                     onCheckedChange = onMasterToggle,
+                                    colors = matteSwitchColors(),
                                     modifier = Modifier.testTag("notif_mgr_master_switch")
                                 )
                             }
@@ -329,9 +329,9 @@ fun NotificationManagerScreen(
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
                                 color = if (hasNotificationPermission) {
-                                    successGreen.copy(alpha = 0.12f)
+                                    MaterialTheme.colorScheme.primaryContainer
                                 } else {
-                                    warnAmber.copy(alpha = 0.14f)
+                                    MaterialTheme.colorScheme.tertiaryContainer
                                 },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -405,9 +405,13 @@ fun NotificationManagerScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                OutlinedButton(
+                                FilledTonalButton(
                                     onClick = onClearAllNotifications,
                                     shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                    ),
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("notif_mgr_clear_all_btn")
@@ -598,7 +602,7 @@ fun NotificationManagerScreen(
                         // Real Android Ringtone Picker Card
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -639,11 +643,15 @@ fun NotificationManagerScreen(
                                         )
                                     }
                                 }
-                                OutlinedButton(
+                                FilledTonalButton(
                                     onClick = onPickRingtone,
                                     enabled = settings.notificationsMasterEnabled && settings.notifSoundEnabled,
                                     shape = RoundedCornerShape(10.dp),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    colors = ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                    ),
                                     modifier = Modifier.testTag("notif_pick_ringtone_btn")
                                 ) {
                                     Text(s.notifMgrRingtonePickBtn, style = MaterialTheme.typography.labelMedium)
@@ -707,10 +715,13 @@ fun NotificationManagerScreen(
                                     selected = settings.notifVibratePattern == pattern,
                                     enabled = settings.notificationsMasterEnabled,
                                     onClick = { onSelectVibratePattern(pattern) },
+                                    border = null,
                                     label = { Text(label) },
                                     colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                                     ),
                                     modifier = Modifier.testTag("notif_vib_${pattern.name.lowercase()}")
                                 )
@@ -847,14 +858,8 @@ fun NotificationManagerScreen(
                         }
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .border(
-                                    1.dp,
-                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
-                                    RoundedCornerShape(16.dp)
-                                )
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
                                 modifier = Modifier.padding(12.dp),
@@ -915,9 +920,9 @@ fun NotificationManagerScreen(
                                 onClick = { onSelectPreviewMode(mode) },
                                 shape = RoundedCornerShape(12.dp),
                                 color = if (selected) {
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                                    MaterialTheme.colorScheme.primaryContainer
                                 } else {
-                                    Color.Transparent
+                                    MaterialTheme.colorScheme.surfaceContainerLow
                                 },
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1210,6 +1215,12 @@ fun NotificationManagerScreen(
                                     FilterChip(
                                         selected = false,
                                         onClick = { onMuteSender(addr) },
+                                        border = null,
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            labelColor = MaterialTheme.colorScheme.onSurface,
+                                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                        ),
                                         leadingIcon = {
                                             Icon(
                                                 imageVector = Icons.Filled.NotificationsOff,
@@ -1242,7 +1253,7 @@ fun NotificationManagerScreen(
                                 settings.mutedNotificationSenders.sorted().forEach { senderKey ->
                                     Surface(
                                         shape = RoundedCornerShape(12.dp),
-                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Row(
@@ -1278,9 +1289,13 @@ fun NotificationManagerScreen(
                                         }
                                     }
                                 }
-                                OutlinedButton(
+                                FilledTonalButton(
                                     onClick = onUnmuteAllSenders,
                                     shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                    ),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("notif_unmute_all_btn")
@@ -1351,12 +1366,13 @@ fun NotificationManagerScreen(
                                 testTag = "notif_sys_ch_silent"
                             )
                             NotifDivider()
-                            OutlinedButton(
+                            FilledTonalButton(
                                 onClick = onResetAllSettings,
                                 shape = RoundedCornerShape(12.dp),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    contentColor = MaterialTheme.colorScheme.error
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                                    contentColor = MaterialTheme.colorScheme.onErrorContainer
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1424,7 +1440,7 @@ internal fun NotifCollapsibleCard(
                 if (statusBadge.isNotBlank()) {
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = statusBadgeColor.copy(alpha = 0.14f)
+                        color = MaterialTheme.colorScheme.surfaceContainerLow
                     ) {
                         Text(
                             text = statusBadge,
@@ -1457,7 +1473,7 @@ internal fun NotifCollapsibleCard(
                 ) {
                     HorizontalDivider(
                         modifier = Modifier.padding(bottom = 12.dp),
-                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                        color = MaterialTheme.colorScheme.outlineVariant
                     )
                     content()
                 }
@@ -1501,6 +1517,7 @@ internal fun NotifToggleRow(
             checked = checked,
             enabled = enabled,
             onCheckedChange = onCheckedChange,
+            colors = matteSwitchColors(),
             modifier = Modifier.testTag(testTag)
         )
     }
@@ -1510,7 +1527,7 @@ internal fun NotifToggleRow(
 internal fun NotifDivider() {
     HorizontalDivider(
         modifier = Modifier.padding(vertical = 8.dp),
-        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.24f)
+        color = MaterialTheme.colorScheme.outlineVariant
     )
 }
 
@@ -1525,7 +1542,7 @@ private fun HourStepperBox(
 ) {
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = modifier
     ) {
         Column(
@@ -1574,11 +1591,14 @@ private fun SystemChannelButton(
     onClick: () -> Unit,
     testTag: String
 ) {
-    OutlinedButton(
+    FilledTonalButton(
         onClick = onClick,
         shape = RoundedCornerShape(12.dp),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-        colors = ButtonDefaults.outlinedButtonColors(),
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .testTag(testTag)
@@ -1607,7 +1627,7 @@ private fun NotifIconOrb(
         modifier = Modifier
             .size(size)
             .clip(RoundedCornerShape(12.dp))
-            .background(accent.copy(alpha = 0.16f)),
+            .background(MaterialTheme.colorScheme.surfaceContainerLow),
         contentAlignment = Alignment.Center
     ) {
         Icon(

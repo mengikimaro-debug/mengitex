@@ -240,6 +240,8 @@ private fun TemplateEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
         title = { Text(if (initial == null) s.dialogCreateTemplate else s.dialogEditTemplate) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

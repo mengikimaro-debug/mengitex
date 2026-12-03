@@ -3,7 +3,6 @@ package com.example.ui.components
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -26,7 +25,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -160,54 +158,13 @@ fun StaggeredEntrance(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    val alphaAnim = remember { Animatable(0f) }
-    val scaleAnim = remember { Animatable(0.965f) }
-    val slideOffsetPx = with(LocalDensity.current) { 14.dp.toPx() }
-    val translationAnim = remember { Animatable(slideOffsetPx) }
-
-    LaunchedEffect(Unit) {
-        val delayMs = (index.coerceIn(0, 6)) * 26L
-        if (delayMs > 0L) delay(delayMs)
-        launch {
-            alphaAnim.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(260, easing = MengiEmphasizedDecelerate)
-            )
-        }
-        launch {
-            scaleAnim.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(
-                    dampingRatio = 0.84f,
-                    stiffness = Spring.StiffnessMediumLow
-                )
-            )
-        }
-        launch {
-            translationAnim.animateTo(
-                targetValue = 0f,
-                animationSpec = spring(
-                    dampingRatio = 0.86f,
-                    stiffness = Spring.StiffnessMediumLow
-                )
-            )
-        }
-    }
-
-    Box(
-        modifier = modifier.graphicsLayer {
-            alpha = alphaAnim.value
-            scaleX = scaleAnim.value
-            scaleY = scaleAnim.value
-            translationY = translationAnim.value
-        }
-    ) {
+    Box(modifier = modifier) {
         content()
     }
 }
 
 /**
- * Soft glowing circular live status dot with silky expanding halo.
+ * Solid circular live status dot (100% opaque, zero translucent halo).
  */
 @Composable
 fun PulsingStatusDot(
@@ -215,31 +172,7 @@ fun PulsingStatusDot(
     size: Dp = 8.dp,
     modifier: Modifier = Modifier
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "silk_dot_pulse")
-    val pulseProgress by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1500, easing = MengiEmphasizedDecelerate),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "dot_pulse_progress"
-    )
-    val haloScale = 1f + pulseProgress * 1.18f
-    val haloAlpha = (1f - pulseProgress) * 0.42f
-
-    Box(modifier = modifier.size(size * 2.1f), contentAlignment = Alignment.Center) {
-        Box(
-            modifier = Modifier
-                .size(size)
-                .graphicsLayer {
-                    scaleX = haloScale
-                    scaleY = haloScale
-                    alpha = haloAlpha
-                }
-                .clip(CircleShape)
-                .background(color)
-        )
+    Box(modifier = modifier.size(size * 1.5f), contentAlignment = Alignment.Center) {
         Box(
             modifier = Modifier
                 .size(size)
@@ -360,7 +293,6 @@ fun PremiumBottomNavBar(
                 .height(60.dp)
                 .clip(dockShape)
                 .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant, dockShape)
         ) {
             BoxWithConstraints(
                 modifier = Modifier
@@ -425,15 +357,11 @@ private fun SilkNavDockItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val contentColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        animationSpec = tween(200, easing = MengiStandardEasing),
-        label = "matte_nav_item_color"
-    )
+    val contentColor = if (selected) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
     val iconScale by animateFloatAsState(
         targetValue = if (selected) 1.06f else 0.96f,
         animationSpec = spring(

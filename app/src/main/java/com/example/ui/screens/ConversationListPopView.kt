@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -46,7 +45,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -56,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.PlusJakartaSansFontFamily
 
@@ -88,7 +87,7 @@ fun ConversationListPopViewDialog(
 ) {
     val activeCount = selectedCount.coerceAtLeast(1)
     val isSingle = activeCount == 1
-    val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val isLightSurface = !LocalIsDarkTheme.current
     val popBg = if (isLightSurface) {
         MaterialTheme.colorScheme.surfaceContainerLowest
     } else {
@@ -99,15 +98,6 @@ fun ConversationListPopViewDialog(
     } else {
         MaterialTheme.colorScheme.surfaceContainer
     }
-    val popBorder = BorderStroke(
-        0.95.dp,
-        if (isLightSurface) {
-            MaterialTheme.colorScheme.outlineVariant
-        } else {
-            MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-        }
-    )
-
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -115,7 +105,6 @@ fun ConversationListPopViewDialog(
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = popBg,
-            border = popBorder,
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
             modifier = Modifier
@@ -187,7 +176,7 @@ fun ConversationListPopViewDialog(
                                 fontWeight = FontWeight.Medium,
                                 fontSize = 11.5.sp
                             ),
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -207,7 +196,7 @@ fun ConversationListPopViewDialog(
                     }
                 }
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                 if (isSingle) {
                     SystemListOptionRow(
@@ -289,7 +278,7 @@ fun ConversationListPopViewDialog(
 
                 HorizontalDivider(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                    color = MaterialTheme.colorScheme.outlineVariant
                 )
 
                 SystemListOptionRow(
@@ -320,7 +309,7 @@ fun ConversationListPopViewDialog(
 
                 HorizontalDivider(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                    color = MaterialTheme.colorScheme.outlineVariant
                 )
 
                 SystemListOptionRow(
@@ -358,25 +347,15 @@ fun ConversationMultiSelectFloatingBar(
     onExitSelection: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val isLightSurface = !LocalIsDarkTheme.current
     val barBg = if (isLightSurface) {
         MaterialTheme.colorScheme.surfaceContainerLowest
     } else {
         MaterialTheme.colorScheme.surfaceContainerLow
     }
-    val barBorder = BorderStroke(
-        0.95.dp,
-        if (isLightSurface) {
-            MaterialTheme.colorScheme.outlineVariant
-        } else {
-            MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-        }
-    )
-
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = barBg,
-        border = barBorder,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         modifier = modifier

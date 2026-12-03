@@ -9,10 +9,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.media.AudioAttributes
 import android.media.RingtoneManager
@@ -825,7 +822,7 @@ object MengiTexNotificationManager {
         val title = if (isSw) "SMS Imefika ✓✓ • $recipientName" else "SMS Delivered ✓✓ • $recipientName"
         val notification = NotificationCompat.Builder(context, CHANNEL_DELIVERY_REPORTS)
             .setSmallIcon(R.drawable.ic_pop_message)
-            .setColor(0xFF33496E.toInt())
+            .setColor(0xFF1B5D6E.toInt())
             .setContentTitle(title)
             .setContentText(statusNote)
             .setAutoCancel(true)
@@ -1006,24 +1003,20 @@ object MengiTexNotificationManager {
         val canvas = Canvas(bmp)
 
         val palettes = if (isProtectedTxn) {
-            listOf(intArrayOf(0xFF33496E.toInt(), 0xFF475874.toInt()))
+            listOf(0xFF2F4354.toInt())
         } else {
             listOf(
-                intArrayOf(0xFF33496E.toInt(), 0xFF4D5878.toInt()),
-                intArrayOf(0xFF4A4369.toInt(), 0xFF3B5070.toInt()),
-                intArrayOf(0xFF5C4B42.toInt(), 0xFF7D5342.toInt()),
-                intArrayOf(0xFF475569.toInt(), 0xFF334155.toInt()),
-                intArrayOf(0xFF554A63.toInt(), 0xFF3F4E66.toInt())
+                0xFF2F4354.toInt(),
+                0xFF3E3854.toInt(),
+                0xFF4F4037.toInt(),
+                0xFF3D4754.toInt(),
+                0xFF443B4E.toInt()
             )
         }
-        val colors = palettes[(key.hashCode() and 0x7FFFFFFF) % palettes.size]
+        val solidColor = palettes[(key.hashCode() and 0x7FFFFFFF) % palettes.size]
 
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(
-                0f, 0f, size.toFloat(), size.toFloat(),
-                colors[0], colors[1],
-                Shader.TileMode.CLAMP
-            )
+            color = solidColor
         }
         canvas.drawCircle(size / 2f, size / 2f, size / 2f - 4f, bgPaint)
 
@@ -1034,8 +1027,9 @@ object MengiTexNotificationManager {
             else -> "${words[0].first()}${words[1].first()}".uppercase()
         }
 
+        val matteInk = 0xFFC5C2BA.toInt()
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
+            color = matteInk
             textSize = 46f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
@@ -1043,9 +1037,9 @@ object MengiTexNotificationManager {
         val textY = size / 2f - (textPaint.descent() + textPaint.ascent()) / 2f
         canvas.drawText(initials, size / 2f, textY, textPaint)
 
-        val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+        val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = matteInk }
         val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (isProtectedTxn) 0xFF7D5342.toInt() else 0xFF33496E.toInt()
+            color = if (isProtectedTxn) 0xFF544133.toInt() else 0xFF2F4354.toInt()
         }
         canvas.drawCircle(size - 24f, size - 24f, 18f, ringPaint)
         canvas.drawCircle(size - 24f, size - 24f, 13f, dotPaint)

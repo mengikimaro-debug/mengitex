@@ -7,7 +7,6 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -57,14 +56,18 @@ import androidx.compose.material.icons.filled.SimCard
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
+import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -83,7 +86,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -105,6 +107,7 @@ import com.example.ui.components.PulsingStatusDot
 import com.example.ui.components.VoiceWaveformVisualizer
 import com.example.ui.components.premiumBounceClickable
 import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.android17AvatarColors
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -207,7 +210,7 @@ fun ComposeScreen(
         selectedRecipients.map { ContactsLoader.normalizePhone(it.phoneNumber) }.toSet()
     }
 
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val isDark = LocalIsDarkTheme.current
 
     Column(
         modifier = Modifier
@@ -314,6 +317,12 @@ fun ComposeScreen(
                                 FilterChip(
                                     selected = true,
                                     onClick = onRequestPermissions,
+                                    border = null,
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    ),
                                     label = { Text(s.simDefaultFallback) },
                                     leadingIcon = {
                                         Icon(Icons.Filled.SimCard, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -327,6 +336,15 @@ fun ComposeScreen(
                                 FilterChip(
                                     selected = isSelected,
                                     onClick = { onSelectSim(sim.subscriptionId) },
+                                    border = null,
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                        selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
+                                    ),
                                     label = { Text(sim.displayName) },
                                     leadingIcon = {
                                         Icon(
@@ -407,6 +425,12 @@ fun ComposeScreen(
                                     InputChip(
                                         selected = true,
                                         onClick = { onToggleRecipient(person) },
+                                        border = null,
+                                        colors = InputChipDefaults.inputChipColors(
+                                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            selectedTrailingIconColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                        ),
                                         label = {
                                             Text(
                                                 text = chipLabel,
@@ -693,6 +717,12 @@ fun ComposeScreen(
                             items(templates.take(8), key = { it.id }) { tmpl ->
                                 AssistChip(
                                     onClick = { onUseTemplate(tmpl) },
+                                    border = null,
+                                    colors = AssistChipDefaults.assistChipColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        labelColor = MaterialTheme.colorScheme.onSurface,
+                                        leadingIconContentColor = MaterialTheme.colorScheme.primary
+                                    ),
                                     label = { Text(tmpl.title) },
                                     leadingIcon = {
                                         Icon(
@@ -749,7 +779,7 @@ fun ComposeScreen(
                                 Text(
                                     text = s.secretBurnToggleTitle,
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontSize = 10.sp,
+                                    fontSize = 11.5.sp,
                                     fontWeight = if (isSecretBurn) FontWeight.Bold else FontWeight.Medium,
                                     color = if (isSecretBurn) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -764,7 +794,7 @@ fun ComposeScreen(
                             Text(
                                 text = s.charPartsCounter(bodyText.length, partsCount),
                                 style = MaterialTheme.typography.labelSmall,
-                                fontSize = 10.sp,
+                                fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
@@ -920,7 +950,7 @@ fun ComposeScreen(
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                fontSize = 10.5.sp
+                                                fontSize = 11.5.sp
                                             )
                                         }
                                     }
@@ -931,7 +961,7 @@ fun ComposeScreen(
                                             .clip(CircleShape)
                                             .background(
                                                 if (isVoiceListening) MaterialTheme.colorScheme.errorContainer
-                                                else Color.Transparent
+                                                else MaterialTheme.colorScheme.surfaceContainerHigh
                                             )
                                             .premiumBounceClickable {
                                                 if (isVoiceListening) {
@@ -1061,21 +1091,17 @@ private fun ComposeContactQuickPopDialog(
         VaultCryptoManager.computeKeystoreFingerprint("CONTACT_${contact.phoneNumber}")
     }
 
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val isDark = LocalIsDarkTheme.current
     val (avatarBg, avatarFg) = remember(contact.phoneNumber, isDark) {
         android17AvatarColors(contact.phoneNumber, isDark)
     }
 
-    val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val isLightSurface = !isDark
     val popBg = if (isLightSurface) {
         MaterialTheme.colorScheme.surface
     } else {
         MaterialTheme.colorScheme.surfaceContainerHigh
     }
-    val popBorder = BorderStroke(
-        0.75.dp,
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isLightSurface) 0.9f else 0.7f)
-    )
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -1084,9 +1110,8 @@ private fun ComposeContactQuickPopDialog(
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = popBg,
-            border = popBorder,
             tonalElevation = 0.dp,
-            shadowElevation = 10.dp,
+            shadowElevation = 0.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
@@ -1171,24 +1196,32 @@ private fun ComposeContactQuickPopDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OutlinedButton(
+                    FilledTonalButton(
                         onClick = {
                             com.example.service.MengiCallBridge.launchCall(context, contact.phoneNumber, contact.name)
                         },
                         shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        ),
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Filled.Call, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(if (isSw) "Piga" else "Call")
                     }
-                    OutlinedButton(
+                    FilledTonalButton(
                         onClick = {
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                             cm?.setPrimaryClip(ClipData.newPlainText(contact.name, contact.phoneNumber))
                             onShowMessage(s.convProfileNumberCopied)
                         },
                         shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        ),
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -1227,6 +1260,8 @@ private fun AddRecipientDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
         title = { Text(s.addFriendDialogTitle) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1291,6 +1326,8 @@ private fun ScheduleTimePickerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
         icon = { Icon(Icons.Filled.ScheduleSend, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
         title = { Text(s.scheduleDialogTitle) },
         text = {
@@ -1310,6 +1347,13 @@ private fun ScheduleTimePickerDialog(
                                 FilterChip(
                                     selected = selectedOffsetMinutes == mins,
                                     onClick = { selectedOffsetMinutes = mins },
+                                    border = null,
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                    ),
                                     label = { Text(label) },
                                     modifier = Modifier.weight(1f)
                                 )

@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -45,13 +44,14 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -70,7 +70,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -88,6 +87,7 @@ import com.example.service.ContactsLoader
 import com.example.service.FullContactDetails
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.PlusJakartaSansFontFamily
 import com.example.ui.theme.android17AvatarColors
@@ -120,7 +120,7 @@ fun ContactFullDetailsSheet(
     val normPhone = remember(phoneNumber) {
         ContactsLoader.normalizePhone(phoneNumber).ifEmpty { phoneNumber.trim() }
     }
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val isDark = LocalIsDarkTheme.current
     val (avatarBg, avatarFg) = remember(normPhone, isDark) {
         android17AvatarColors(normPhone, isDark)
     }
@@ -193,7 +193,6 @@ fun ContactFullDetailsSheet(
 
     val cardBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainerLowest
     val innerWellBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow
-    val cardBorder = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outlineVariant)
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -202,7 +201,6 @@ fun ContactFullDetailsSheet(
         Surface(
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.background,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
             modifier = Modifier
@@ -267,7 +265,6 @@ fun ContactFullDetailsSheet(
                         onClick = onDismiss,
                         shape = CircleShape,
                         color = cardBg,
-                        border = cardBorder,
                         modifier = Modifier.size(36.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -285,7 +282,6 @@ fun ContactFullDetailsSheet(
                 Surface(
                     shape = RoundedCornerShape(24.dp),
                     color = cardBg,
-                    border = cardBorder,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -322,19 +318,24 @@ fun ContactFullDetailsSheet(
                                 }
                             }
                             if (details?.isStarred == true) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.tertiaryContainer,
-                                    border = BorderStroke(1.5.dp, cardBg),
-                                    modifier = Modifier.size(28.dp)
+                                Box(
+                                    modifier = Modifier
+                                        .background(cardBg, CircleShape)
+                                        .padding(1.5.dp)
                                 ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Star,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                                            modifier = Modifier.size(15.dp)
-                                        )
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                                        modifier = Modifier.size(26.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Star,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -355,8 +356,7 @@ fun ContactFullDetailsSheet(
                         if (effectivePhone.isNotBlank() && effectivePhone != effectiveName) {
                             Surface(
                                 shape = RoundedCornerShape(50),
-                                color = innerWellBg,
-                                border = BorderStroke(0.7.dp, MaterialTheme.colorScheme.outlineVariant)
+                                color = innerWellBg
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
@@ -383,8 +383,7 @@ fun ContactFullDetailsSheet(
 
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+                            color = MaterialTheme.colorScheme.primaryContainer
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
@@ -420,7 +419,6 @@ fun ContactFullDetailsSheet(
                         label = s.tabMessages,
                         accent = MaterialTheme.colorScheme.primary,
                         cardBg = cardBg,
-                        cardBorder = cardBorder,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("contact_details_action_chat"),
@@ -435,7 +433,6 @@ fun ContactFullDetailsSheet(
                             label = s.convProfileCall,
                             accent = MaterialTheme.colorScheme.primary,
                             cardBg = cardBg,
-                            cardBorder = cardBorder,
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("contact_details_action_call"),
@@ -449,7 +446,6 @@ fun ContactFullDetailsSheet(
                         label = s.convActionCopy,
                         accent = MaterialTheme.colorScheme.secondary,
                         cardBg = cardBg,
-                        cardBorder = cardBorder,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("contact_details_action_copy"),
@@ -463,7 +459,6 @@ fun ContactFullDetailsSheet(
                         label = s.contactDetailsShareContact,
                         accent = MaterialTheme.colorScheme.tertiary,
                         cardBg = cardBg,
-                        cardBorder = cardBorder,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("contact_details_action_share"),
@@ -491,7 +486,6 @@ fun ContactFullDetailsSheet(
                 Surface(
                     shape = RoundedCornerShape(22.dp),
                     color = cardBg,
-                    border = cardBorder,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -716,7 +710,6 @@ fun ContactFullDetailsSheet(
                 Surface(
                     shape = RoundedCornerShape(22.dp),
                     color = cardBg,
-                    border = cardBorder,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -788,7 +781,6 @@ fun ContactFullDetailsSheet(
                                 Surface(
                                     shape = RoundedCornerShape(14.dp),
                                     color = innerWellBg,
-                                    border = BorderStroke(0.7.dp, MaterialTheme.colorScheme.outlineVariant),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Column(
@@ -824,7 +816,7 @@ fun ContactFullDetailsSheet(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    OutlinedButton(
+                    FilledTonalButton(
                         onClick = {
                             val lookupUri = details?.contactLookupUri
                             if (lookupUri != null) {
@@ -836,7 +828,10 @@ fun ContactFullDetailsSheet(
                             }
                         },
                         shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        ),
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
@@ -908,6 +903,8 @@ fun ContactFullDetailsSheet(
         var newName by remember { mutableStateOf(if (effectiveName == effectivePhone) "" else effectiveName) }
         AlertDialog(
             onDismissRequest = { showRenameDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp,
             title = {
                 Text(
                     text = s.convProfileSaveContact,
@@ -954,7 +951,6 @@ private fun ContactDetailActionBtn(
     label: String,
     accent: Color,
     cardBg: Color,
-    cardBorder: BorderStroke,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
@@ -962,7 +958,6 @@ private fun ContactDetailActionBtn(
         onClick = onClick,
         shape = RoundedCornerShape(18.dp),
         color = cardBg,
-        border = cardBorder,
         modifier = modifier
     ) {
         Column(
@@ -974,7 +969,7 @@ private fun ContactDetailActionBtn(
                 modifier = Modifier
                     .size(36.dp)
                     .clip(CircleShape)
-                    .background(accent.copy(alpha = 0.14f)),
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -1056,7 +1051,6 @@ private fun MiniStatPill(
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = wellBg,
-        border = BorderStroke(0.7.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier
     ) {
         Column(

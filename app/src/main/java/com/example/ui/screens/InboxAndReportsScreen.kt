@@ -10,7 +10,6 @@ import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -26,10 +25,8 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -123,7 +120,6 @@ import com.example.ui.InboxFilter
 import com.example.ui.components.MengiEmphasizedAccelerate
 import com.example.ui.components.MengiEmphasizedDecelerate
 import com.example.ui.components.MengiStandardEasing
-import com.example.ui.components.MengiTexLogoMark
 import com.example.ui.components.NextGenFilterPill
 import com.example.ui.components.NextGenGlassSurface
 import com.example.ui.components.NextGenGradientFab
@@ -134,7 +130,7 @@ import com.example.ui.components.auraGlassBevelBrush
 import com.example.ui.components.mengiPopScaleEnter
 import com.example.ui.components.mengiPopScaleExit
 import com.example.ui.components.oneUiGroupedItemShape
-import androidx.compose.ui.graphics.luminance
+import com.example.ui.theme.LocalIsDarkTheme
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.AtelierAcidLime
 import com.example.ui.theme.AtelierInk
@@ -519,7 +515,7 @@ fun InboxAndReportsScreen(
     }
 
     val totalMatches = conversations.size + matchedNewContacts.size
-    val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val isDarkTheme = LocalIsDarkTheme.current
 
     Box(
         modifier = Modifier
@@ -556,20 +552,15 @@ fun InboxAndReportsScreen(
                                     .padding(vertical = 2.dp)
                             ) {
                                 Box(modifier = Modifier.size(58.dp)) {
-                                    // Crisp matte ring for unread contacts
+                                    // Solid matte ring for quick contacts (no wireframe border)
                                     Box(
                                         modifier = Modifier
                                             .size(56.dp)
                                             .align(Alignment.Center)
                                             .clip(CircleShape)
-                                            .border(
-                                                width = if (quick.unreadCount > 0) 1.8.dp else 1.dp,
-                                                color = if (quick.unreadCount > 0) {
-                                                    unreadRingColor
-                                                } else {
-                                                    MaterialTheme.colorScheme.outlineVariant
-                                                },
-                                                shape = CircleShape
+                                            .background(
+                                                if (quick.unreadCount > 0) unreadRingColor
+                                                else MaterialTheme.colorScheme.surfaceContainerHigh
                                             )
                                             .padding(3.dp)
                                     ) {
@@ -592,38 +583,44 @@ fun InboxAndReportsScreen(
                                         Box(
                                             modifier = Modifier
                                                 .align(Alignment.BottomEnd)
-                                                .clip(CircleShape)
-                                                .background(MaterialTheme.colorScheme.primary)
-                                                .border(
-                                                    1.8.dp,
-                                                    MaterialTheme.colorScheme.background,
-                                                    CircleShape
-                                                )
-                                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                                                .background(MaterialTheme.colorScheme.background, CircleShape)
+                                                .padding(1.8.dp)
                                         ) {
-                                            Text(
-                                                text = if (quick.unreadCount > 9) "9+" else "${quick.unreadCount}",
-                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onPrimary
-                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.primary)
+                                                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                                            ) {
+                                                Text(
+                                                    text = if (quick.unreadCount > 9) "9+" else "${quick.unreadCount}",
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onPrimary
+                                                )
+                                            }
                                         }
                                     } else if (quick.isPinned) {
                                         Box(
                                             modifier = Modifier
                                                 .align(Alignment.BottomEnd)
-                                                .size(18.dp)
-                                                .clip(CircleShape)
-                                                .background(MaterialTheme.colorScheme.tertiaryContainer)
-                                                .border(1.5.dp, MaterialTheme.colorScheme.background, CircleShape),
-                                            contentAlignment = Alignment.Center
+                                                .background(MaterialTheme.colorScheme.background, CircleShape)
+                                                .padding(1.5.dp)
                                         ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.PushPin,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.tertiary,
-                                                modifier = Modifier.size(10.dp).rotate(45f)
-                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(16.dp)
+                                                    .clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.tertiaryContainer),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.PushPin,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.tertiary,
+                                                    modifier = Modifier.size(10.dp).rotate(45f)
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -653,7 +650,6 @@ fun InboxAndReportsScreen(
                             .height(46.dp)
                             .clip(ribbonShape)
                             .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                            .border(0.85.dp, MaterialTheme.colorScheme.outlineVariant, ribbonShape)
                     ) {
                         BoxWithConstraints(
                             modifier = Modifier
@@ -693,15 +689,11 @@ fun InboxAndReportsScreen(
                                         InboxFilter.UNKNOWN_SILENT -> s.filterUnknownSilent
                                         InboxFilter.SECRET -> s.filterSecret
                                     }
-                                    val tabTextColor by animateColorAsState(
-                                        targetValue = if (isSel) {
-                                            MaterialTheme.colorScheme.onPrimary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                        animationSpec = tween(180, easing = MengiStandardEasing),
-                                        label = "inbox_seg_text_${entry.name}"
-                                    )
+                                    val tabTextColor = if (isSel) {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
@@ -736,11 +728,9 @@ fun InboxAndReportsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(searchShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .border(
-                            width = if (isSearching) 1.3.dp else 0.85.dp,
-                            color = if (isSearching) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                            shape = searchShape
+                        .background(
+                            if (isSearching) MaterialTheme.colorScheme.surfaceContainerHigh
+                            else MaterialTheme.colorScheme.surfaceContainerLowest
                         )
                 ) {
                     Row(
@@ -1007,22 +997,11 @@ fun InboxAndReportsScreen(
 
             // 6. Conversation List / Animated Shimmer Skeleton / Empty State
             if (isMessagesLoading && conversations.isEmpty() && matchedNewContacts.isEmpty()) {
-                items(count = 6, key = { idx -> "inbox_skeleton_$idx" }) { idx ->
-                    val shimmerTransition = rememberInfiniteTransition(label = "inbox_sk_$idx")
-                    val pulseAlpha by shimmerTransition.animateFloat(
-                        initialValue = 0.42f,
-                        targetValue = 0.92f,
-                        animationSpec = infiniteRepeatable(
-                            animation = tween(850, easing = MengiStandardEasing),
-                            repeatMode = RepeatMode.Reverse
-                        ),
-                        label = "inbox_sk_alpha_$idx"
-                    )
+                items(count = 6, key = { idx -> "inbox_skeleton_$idx" }) { _ ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 4.dp, vertical = 12.dp)
-                            .graphicsLayer { alpha = pulseAlpha },
+                            .padding(horizontal = 4.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
@@ -1096,12 +1075,21 @@ fun InboxAndReportsScreen(
                                     )
                                 }
                             } else {
-                                MengiTexLogoMark(
-                                    size = 72.dp,
-                                    cornerRadius = 20.dp,
-                                    showGlow = false,
-                                    modifier = Modifier.testTag("inbox_empty_brand_logo")
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(72.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primaryContainer)
+                                        .testTag("inbox_empty_brand_logo"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Sms,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.size(32.dp)
+                                    )
+                                }
                             }
                             Text(
                                 text = when (activeFilter) {
@@ -1520,32 +1508,15 @@ private fun PremiumConversationRow(
             hasUnread = true,
             isDark = isDark
         )
-        isDark -> MaterialTheme.colorScheme.surfaceContainerLow
         else -> MaterialTheme.colorScheme.surfaceContainerLowest
     }
-    val rowBg by animateColorAsState(
-        targetValue = targetRowBg,
-        animationSpec = tween(200, easing = MengiStandardEasing),
-        label = "conv_row_bg"
-    )
-    val rowBorderColor = when {
-        isSelected -> MaterialTheme.colorScheme.primary
-        thread.isBlockedAdThread -> MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
-        hasUnread -> MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)
-        isDark -> MaterialTheme.colorScheme.outline.copy(alpha = 0.36f)
-        else -> MaterialTheme.colorScheme.outlineVariant
-    }
+    val rowBg = targetRowBg
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .clip(cardShape)
             .background(rowBg)
-            .border(
-                width = if (isSelected) 1.3.dp else 0.95.dp,
-                color = rowBorderColor,
-                shape = cardShape
-            )
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
@@ -1582,16 +1553,7 @@ private fun PremiumConversationRow(
                         modifier = Modifier
                             .size(52.dp)
                             .clip(avatarShape)
-                            .background(if (selected) MaterialTheme.colorScheme.primary else avatarBg)
-                            .border(
-                                width = if (hasUnread || selected) 1.5.dp else 0.75.dp,
-                                color = if (hasUnread || selected) {
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
-                                } else {
-                                    MaterialTheme.colorScheme.outlineVariant
-                                },
-                                shape = avatarShape
-                            ),
+                            .background(if (selected) MaterialTheme.colorScheme.primary else avatarBg),
                         contentAlignment = Alignment.Center
                     ) {
                         if (selected) {
@@ -1624,18 +1586,23 @@ private fun PremiumConversationRow(
                 if (thread.hasSecretMessage && !isSelected) {
                     Box(
                         modifier = Modifier
-                            .size(18.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.tertiaryContainer)
-                            .border(1.5.dp, rowBg, CircleShape),
-                        contentAlignment = Alignment.Center
+                            .background(rowBg, CircleShape)
+                            .padding(1.5.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.LocalFireDepartment,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.tertiary,
-                            modifier = Modifier.size(11.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(16.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.tertiaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.LocalFireDepartment,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier.size(11.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -1726,12 +1693,12 @@ private fun PremiumConversationRow(
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontWeight = FontWeight.SemiBold,
-                                fontSize = 11.5.sp
+                                fontSize = 12.sp
                             ),
                             color = if (hasUnread) {
                                 MaterialTheme.colorScheme.primary
                             } else {
-                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.76f)
+                                MaterialTheme.colorScheme.onSurfaceVariant
                             }
                         )
                     }
@@ -1745,10 +1712,10 @@ private fun PremiumConversationRow(
                     if (previewMsg.direction == MessageDirection.OUTGOING) {
                         val (tickIcon, tickColor) = when (previewMsg.status) {
                             MessageStatus.DELIVERED -> Icons.Filled.DoneAll to MaterialTheme.colorScheme.primary
-                            MessageStatus.SENT -> Icons.Filled.Done to MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
+                            MessageStatus.SENT -> Icons.Filled.Done to MaterialTheme.colorScheme.onSurfaceVariant
                             MessageStatus.SENDING -> Icons.Filled.Schedule to MaterialTheme.colorScheme.tertiary
                             MessageStatus.FAILED -> Icons.Filled.ErrorOutline to MaterialTheme.colorScheme.error
-                            else -> Icons.Filled.Done to MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
+                            else -> Icons.Filled.Done to MaterialTheme.colorScheme.onSurfaceVariant
                         }
                         Icon(
                             imageVector = tickIcon,
@@ -1800,7 +1767,7 @@ private fun PremiumConversationRow(
                             color = if (hasUnread) {
                                 MaterialTheme.colorScheme.onSurface
                             } else {
-                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.80f)
+                                MaterialTheme.colorScheme.onSurfaceVariant
                             },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -1821,7 +1788,7 @@ private fun PremiumConversationRow(
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = OutfitFontFamily,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 11.5.sp
+                                    fontSize = 12.sp
                                 ),
                                 color = MaterialTheme.colorScheme.onPrimary
                             )
@@ -1830,7 +1797,7 @@ private fun PremiumConversationRow(
                         Icon(
                             imageVector = Icons.Filled.NotificationsOff,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(15.dp)
                         )
                     }
@@ -1904,6 +1871,8 @@ fun SecretBurnReaderDialog(
 
     AlertDialog(
         onDismissRequest = { onClose(autoBurnOnClose) },
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
         icon = {
             Icon(
                 imageVector = if (autoBurnOnClose) Icons.Filled.LocalFireDepartment else Icons.Filled.Shield,

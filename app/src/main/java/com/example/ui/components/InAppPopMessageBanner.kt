@@ -8,9 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,7 +49,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -60,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.DecryptedSmsMessage
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.screens.extractInitials
+import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.android17AvatarColors
 import kotlinx.coroutines.delay
 
@@ -118,7 +116,7 @@ fun InAppPopMessageOverlay(
     ) {
         val msg = message ?: return@AnimatedVisibility
         val displaySender = msg.contactName.ifBlank { msg.phoneNumber }
-        val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+        val isDark = LocalIsDarkTheme.current
         val (avatarBg, avatarFg) = remember(msg.phoneNumber, isDark) {
             android17AvatarColors(msg.phoneNumber, isDark)
         }
@@ -127,9 +125,8 @@ fun InAppPopMessageOverlay(
         Surface(
             shape = shape,
             color = MaterialTheme.colorScheme.surfaceContainerLowest,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             tonalElevation = 0.dp,
-            shadowElevation = 4.dp,
+            shadowElevation = 0.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(shape)
@@ -169,10 +166,12 @@ fun InAppPopMessageOverlay(
                         }
                         Box(
                             modifier = Modifier
-                                .size(22.dp)
+                                .size(24.dp)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary)
-                                .border(2.dp, MaterialTheme.colorScheme.surfaceContainerLowest, CircleShape),
+                                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                                .padding(2.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(

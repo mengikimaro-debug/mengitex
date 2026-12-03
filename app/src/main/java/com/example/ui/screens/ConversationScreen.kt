@@ -10,15 +10,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -127,7 +124,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -165,6 +161,10 @@ import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.AuraMintOnline
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.LocalIsDarkTheme
+import com.example.ui.theme.MatteDeliveredAccentDark
+import com.example.ui.theme.MatteDeliveredAccentLight
+import com.example.ui.theme.MatteDeliveredAccentOnPrimary
 import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.PlusJakartaSansFontFamily
 import com.example.ui.theme.android17AvatarColors
@@ -549,7 +549,7 @@ fun ConversationScreen(
         else SmsDispatchManager.estimateSmsPartsFast(draftText)
     }
 
-    val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val isDarkTheme = LocalIsDarkTheme.current
     val chatCanvasBg = MaterialTheme.colorScheme.background
     val (convAvatarBg, convAvatarFg) = remember(normPhone, isDarkTheme) {
         android17AvatarColors(normPhone, isDarkTheme)
@@ -560,12 +560,12 @@ fun ConversationScreen(
             .fillMaxSize()
             .imePadding()
     ) {
-        // 1. Signature Sculpted Top Bar over Oceanic Teal Aurora Canvas
+        // 1. Solid Flat Matte Top Bar (zero transparent background)
         Surface(
             color = if (isSelectionMode) {
                 MaterialTheme.colorScheme.primaryContainer
             } else {
-                Color.Transparent
+                MaterialTheme.colorScheme.surface
             },
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
@@ -668,15 +668,10 @@ fun ConversationScreen(
                 } else {
                     val headerCapsuleShape = RoundedCornerShape(24.dp)
                     val headerAvatarShape = CircleShape
-                    val headerSurfaceBg = if (isDarkTheme) {
-                        MaterialTheme.colorScheme.surfaceContainerLow
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerLowest
-                    }
+                    val headerSurfaceBg = MaterialTheme.colorScheme.surfaceContainerLowest
                     Surface(
                         shape = headerCapsuleShape,
                         color = headerSurfaceBg,
-                        border = BorderStroke(0.95.dp, MaterialTheme.colorScheme.outlineVariant),
                         tonalElevation = 0.dp,
                         shadowElevation = 0.dp,
                         modifier = Modifier
@@ -716,8 +711,7 @@ fun ConversationScreen(
                                             .size(42.dp)
                                             .align(Alignment.Center)
                                             .clip(headerAvatarShape)
-                                            .background(convAvatarBg)
-                                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, headerAvatarShape),
+                                            .background(convAvatarBg),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
@@ -777,7 +771,7 @@ fun ConversationScreen(
                                                     fontWeight = FontWeight.Medium,
                                                     fontSize = 11.5.sp
                                                 ),
-                                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.weight(1f, fill = false)
@@ -786,8 +780,7 @@ fun ConversationScreen(
                                         if (rcsSession.isRcsActiveForRecipient) {
                                             Surface(
                                                 shape = RoundedCornerShape(50),
-                                                color = AuraMintOnline.copy(alpha = 0.16f),
-                                                border = BorderStroke(0.65.dp, AuraMintOnline.copy(alpha = 0.50f)),
+                                                color = MaterialTheme.colorScheme.secondaryContainer,
                                                 modifier = Modifier.testTag("conversation_rcs_status_badge")
                                             ) {
                                                 Text(
@@ -795,9 +788,9 @@ fun ConversationScreen(
                                                     style = MaterialTheme.typography.labelSmall.copy(
                                                         fontFamily = OutfitFontFamily,
                                                         fontWeight = FontWeight.Bold,
-                                                        fontSize = 10.sp
+                                                        fontSize = 11.sp
                                                     ),
-                                                    color = if (isDarkTheme) Color(0xFF34D399) else Color(0xFF047857),
+                                                    color = if (isDarkTheme) MatteDeliveredAccentDark else MatteDeliveredAccentLight,
                                                     maxLines = 1,
                                                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                                 )
@@ -807,7 +800,6 @@ fun ConversationScreen(
                                                 Surface(
                                                     shape = RoundedCornerShape(50),
                                                     color = MaterialTheme.colorScheme.primaryContainer,
-                                                    border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
                                                     modifier = Modifier
                                                         .clip(RoundedCornerShape(50))
                                                         .clickable(enabled = detectedSims.size > 1) {
@@ -898,8 +890,7 @@ fun ConversationScreen(
                 }
                 Surface(
                     shape = RoundedCornerShape(18.dp),
-                    color = if (isDarkTheme) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainerLowest,
-                    border = BorderStroke(0.95.dp, MaterialTheme.colorScheme.outlineVariant),
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 14.dp, vertical = 5.dp)
@@ -990,7 +981,7 @@ fun ConversationScreen(
                             Icon(
                                 imageVector = Icons.Filled.Close,
                                 contentDescription = if (isSw) "Ondoa Bandiko la SMS" else "Unpin SMS",
-                                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(17.dp)
                             )
                         }
@@ -1007,8 +998,7 @@ fun ConversationScreen(
         ) {
             Surface(
                 shape = RoundedCornerShape(50),
-                color = if (isDarkTheme) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainerLowest,
-                border = BorderStroke(0.95.dp, MaterialTheme.colorScheme.outlineVariant),
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 6.dp)
@@ -1034,7 +1024,7 @@ fun ConversationScreen(
                                     fontFamily = PlusJakartaSansFontFamily,
                                     fontWeight = FontWeight.Medium
                                 ),
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         BasicTextField(
@@ -1092,8 +1082,7 @@ fun ConversationScreen(
             if (timelineItems.isEmpty()) {
                 Surface(
                     shape = RoundedCornerShape(26.dp),
-                    color = if (isDarkTheme) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainerLowest,
-                    border = BorderStroke(0.95.dp, MaterialTheme.colorScheme.outlineVariant),
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
                     tonalElevation = 0.dp,
                     shadowElevation = 0.dp,
                     modifier = Modifier
@@ -1113,7 +1102,6 @@ fun ConversationScreen(
                                 .size(70.dp)
                                 .clip(CircleShape)
                                 .background(convAvatarBg)
-                                .border(1.5.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
                                 .clickable { showContactProfile = true },
                             contentAlignment = Alignment.Center
                         ) {
@@ -1152,7 +1140,7 @@ fun ConversationScreen(
                                             fontWeight = FontWeight.SemiBold,
                                             fontSize = 11.5.sp
                                         ),
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.84f),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                     )
                                 }
@@ -1165,13 +1153,12 @@ fun ConversationScreen(
                                 fontWeight = FontWeight.Medium,
                                 fontSize = 14.5.sp
                             ),
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.80f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
                         )
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+                            color = MaterialTheme.colorScheme.primaryContainer
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -1232,12 +1219,11 @@ fun ConversationScreen(
                                     HorizontalDivider(
                                         modifier = Modifier.weight(1f),
                                         thickness = 0.75.dp,
-                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)
+                                        color = MaterialTheme.colorScheme.outlineVariant
                                     )
                                     Surface(
                                         shape = RoundedCornerShape(50),
-                                        color = if (isDarkTheme) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainerLowest,
-                                        border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outlineVariant)
+                                        color = MaterialTheme.colorScheme.surfaceContainerLowest
                                     ) {
                                         Text(
                                             text = item.label,
@@ -1247,14 +1233,14 @@ fun ConversationScreen(
                                                 fontSize = 11.5.sp,
                                                 letterSpacing = 0.4.sp
                                             ),
-                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
+                                            color = MaterialTheme.colorScheme.onSurface,
                                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                                         )
                                     }
                                     HorizontalDivider(
                                         modifier = Modifier.weight(1f),
                                         thickness = 0.75.dp,
-                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)
+                                        color = MaterialTheme.colorScheme.outlineVariant
                                     )
                                 }
                             }
@@ -1418,8 +1404,7 @@ fun ConversationScreen(
                             showTemplatesTray = false
                         },
                         shape = RoundedCornerShape(18.dp),
-                        color = if (isDarkTheme) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainerLowest,
-                        border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outlineVariant)
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest
                     ) {
                         Column(
                             modifier = Modifier
@@ -1445,7 +1430,7 @@ fun ConversationScreen(
                                     fontWeight = FontWeight.Medium,
                                     fontSize = 12.sp
                                 ),
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -1529,17 +1514,8 @@ fun ConversationScreen(
             shape = RoundedCornerShape(26.dp),
             color = when {
                 isSecretBurnArmed -> MaterialTheme.colorScheme.tertiaryContainer
-                isDarkTheme -> MaterialTheme.colorScheme.surfaceContainerLow
                 else -> MaterialTheme.colorScheme.surfaceContainerLowest
             },
-            border = BorderStroke(
-                width = 0.95.dp,
-                color = if (isSecretBurnArmed) {
-                    MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)
-                } else {
-                    MaterialTheme.colorScheme.outlineVariant
-                }
-            ),
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
             modifier = Modifier
@@ -1558,7 +1534,7 @@ fun ConversationScreen(
                 MaterialTheme.colorScheme.surfaceContainerLow
             }
             val composerPillFg = MaterialTheme.colorScheme.onSurface
-            val composerPillHint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+            val composerPillHint = MaterialTheme.colorScheme.onSurfaceVariant
             val actionChipShape = RoundedCornerShape(11.dp)
 
             Column(
@@ -1573,31 +1549,19 @@ fun ConversationScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    val secretBg by animateColorAsState(
-                        targetValue = if (isSecretBurnArmed) {
-                            MaterialTheme.colorScheme.tertiary
-                        } else {
-                            dockChipInactiveBg
-                        },
-                        animationSpec = tween(180, easing = MengiStandardEasing),
-                        label = "dock_secret_bg"
-                    )
-                    val secretFg by animateColorAsState(
-                        targetValue = if (isSecretBurnArmed) {
-                            MaterialTheme.colorScheme.onTertiary
-                        } else {
-                            dockChipInactiveFg
-                        },
-                        animationSpec = tween(180, easing = MengiStandardEasing),
-                        label = "dock_secret_fg"
-                    )
+                    val secretBg = if (isSecretBurnArmed) {
+                        MaterialTheme.colorScheme.tertiary
+                    } else {
+                        dockChipInactiveBg
+                    }
+                    val secretFg = if (isSecretBurnArmed) {
+                        MaterialTheme.colorScheme.onTertiary
+                    } else {
+                        dockChipInactiveFg
+                    }
                     Surface(
                         shape = actionChipShape,
                         color = secretBg,
-                        border = BorderStroke(
-                            0.7.dp,
-                            if (isSecretBurnArmed) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outlineVariant
-                        ),
                         modifier = Modifier
                             .size(32.dp)
                             .clip(actionChipShape)
@@ -1614,31 +1578,19 @@ fun ConversationScreen(
                         }
                     }
 
-                    val tmplBg by animateColorAsState(
-                        targetValue = if (showTemplatesTray) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            dockChipInactiveBg
-                        },
-                        animationSpec = tween(180, easing = MengiStandardEasing),
-                        label = "dock_tmpl_bg"
-                    )
-                    val tmplFg by animateColorAsState(
-                        targetValue = if (showTemplatesTray) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            dockChipInactiveFg
-                        },
-                        animationSpec = tween(180, easing = MengiStandardEasing),
-                        label = "dock_tmpl_fg"
-                    )
+                    val tmplBg = if (showTemplatesTray) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        dockChipInactiveBg
+                    }
+                    val tmplFg = if (showTemplatesTray) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        dockChipInactiveFg
+                    }
                     Surface(
                         shape = actionChipShape,
                         color = tmplBg,
-                        border = BorderStroke(
-                            0.7.dp,
-                            if (showTemplatesTray) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outlineVariant
-                        ),
                         modifier = Modifier
                             .size(32.dp)
                             .clip(actionChipShape)
@@ -1655,31 +1607,19 @@ fun ConversationScreen(
                         }
                     }
 
-                    val micBg by animateColorAsState(
-                        targetValue = if (isListeningVoice) {
-                            MaterialTheme.colorScheme.errorContainer
-                        } else {
-                            dockChipInactiveBg
-                        },
-                        animationSpec = tween(180, easing = MengiStandardEasing),
-                        label = "dock_mic_bg"
-                    )
-                    val micFg by animateColorAsState(
-                        targetValue = if (isListeningVoice) {
-                            MaterialTheme.colorScheme.onErrorContainer
-                        } else {
-                            dockChipInactiveFg
-                        },
-                        animationSpec = tween(180, easing = MengiStandardEasing),
-                        label = "dock_mic_fg"
-                    )
+                    val micBg = if (isListeningVoice) {
+                        MaterialTheme.colorScheme.errorContainer
+                    } else {
+                        dockChipInactiveBg
+                    }
+                    val micFg = if (isListeningVoice) {
+                        MaterialTheme.colorScheme.onErrorContainer
+                    } else {
+                        dockChipInactiveFg
+                    }
                     Surface(
                         shape = actionChipShape,
                         color = micBg,
-                        border = BorderStroke(
-                            0.7.dp,
-                            if (isListeningVoice) MaterialTheme.colorScheme.error.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant
-                        ),
                         modifier = Modifier
                             .size(32.dp)
                             .clip(actionChipShape)
@@ -1706,31 +1646,19 @@ fun ConversationScreen(
                         }
                     }
 
-                    val reportBg by animateColorAsState(
-                        targetValue = if (settings.deliveryReportsEnabled) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            dockChipInactiveBg
-                        },
-                        animationSpec = tween(180, easing = MengiStandardEasing),
-                        label = "dock_report_bg"
-                    )
-                    val reportFg by animateColorAsState(
-                        targetValue = if (settings.deliveryReportsEnabled) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            dockChipInactiveFg
-                        },
-                        animationSpec = tween(180, easing = MengiStandardEasing),
-                        label = "dock_report_fg"
-                    )
+                    val reportBg = if (settings.deliveryReportsEnabled) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        dockChipInactiveBg
+                    }
+                    val reportFg = if (settings.deliveryReportsEnabled) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        dockChipInactiveFg
+                    }
                     Surface(
                         shape = actionChipShape,
                         color = reportBg,
-                        border = BorderStroke(
-                            0.7.dp,
-                            if (settings.deliveryReportsEnabled) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outlineVariant
-                        ),
                         modifier = Modifier
                             .size(32.dp)
                             .clip(actionChipShape)
@@ -1753,7 +1681,6 @@ fun ConversationScreen(
                     Surface(
                         shape = RoundedCornerShape(50),
                         color = dockChipInactiveBg,
-                        border = BorderStroke(0.7.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
                             .clickable {
@@ -1780,7 +1707,7 @@ fun ConversationScreen(
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = OutfitFontFamily,
                                     fontWeight = FontWeight.SemiBold,
-                                    fontSize = 10.5.sp
+                                    fontSize = 11.5.sp
                                 ),
                                 color = composerPillFg
                             )
@@ -1790,7 +1717,6 @@ fun ConversationScreen(
                     Surface(
                         shape = RoundedCornerShape(50),
                         color = dockChipInactiveBg,
-                        border = BorderStroke(0.7.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
                             .clickable { showKeystoreSecurityDialog = true }
@@ -1813,7 +1739,7 @@ fun ConversationScreen(
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontFamily = JetBrainsMonoFontFamily,
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 10.sp
+                                        fontSize = 11.5.sp
                                     ),
                                     color = composerPillFg,
                                     maxLines = 1
@@ -1834,7 +1760,6 @@ fun ConversationScreen(
                         Surface(
                             shape = RoundedCornerShape(16.dp),
                             color = composerPillBg,
-                            border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -1900,15 +1825,11 @@ fun ConversationScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Box {
-                        val attachBg by animateColorAsState(
-                            targetValue = if (showAttachmentSheet) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.primaryContainer
-                            },
-                            animationSpec = tween(180, easing = MengiStandardEasing),
-                            label = "composer_attach_bg"
-                        )
+                        val attachBg = if (showAttachmentSheet) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.primaryContainer
+                        }
                         val attachRotation by animateFloatAsState(
                             targetValue = if (showAttachmentSheet) 45f else 0f,
                             animationSpec = spring(
@@ -1964,27 +1885,12 @@ fun ConversationScreen(
                     }
 
                     val composerShape = RoundedCornerShape(22.dp)
-                    val isTypingDraft = draftText.isNotEmpty()
-                    val composerBorderColor by animateColorAsState(
-                        targetValue = if (isTypingDraft) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-                        } else {
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
-                        },
-                        animationSpec = tween(180, easing = MengiStandardEasing),
-                        label = "composer_border"
-                    )
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 44.dp)
                             .clip(composerShape)
                             .background(composerPillBg)
-                            .border(
-                                width = if (isTypingDraft) 1.1.dp else 0.85.dp,
-                                color = composerBorderColor,
-                                shape = composerShape
-                            )
                             .padding(horizontal = 15.dp, vertical = 10.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
@@ -2034,24 +1940,16 @@ fun ConversationScreen(
                         ),
                         label = "send_btn_scale"
                     )
-                    val sendFg by animateColorAsState(
-                        targetValue = if (canSend) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
-                        },
-                        animationSpec = tween(160, easing = MengiStandardEasing),
-                        label = "send_btn_fg"
-                    )
-                    val sendBg by animateColorAsState(
-                        targetValue = if (canSend) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            composerPillBg
-                        },
-                        animationSpec = tween(160, easing = MengiStandardEasing),
-                        label = "send_btn_bg"
-                    )
+                    val sendFg = if (canSend) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                    val sendBg = if (canSend) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        composerPillBg
+                    }
                     Box(
                         modifier = Modifier
                             .size(44.dp)
@@ -2061,13 +1959,6 @@ fun ConversationScreen(
                             }
                             .clip(RoundedCornerShape(16.dp))
                             .background(sendBg)
-                            .then(
-                                if (!canSend) {
-                                    Modifier.border(0.8.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
-                                } else {
-                                    Modifier
-                                }
-                            )
                             .combinedClickable(
                                 enabled = canSend,
                                 onClick = {
@@ -2118,6 +2009,8 @@ fun ConversationScreen(
     if (showDeleteSelectedConfirm && selectedMessages.isNotEmpty()) {
         AlertDialog(
             onDismissRequest = { showDeleteSelectedConfirm = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp,
             title = { Text(s.convDeleteSelectedTitle) },
             text = { Text(s.convDeleteSelectedBody(selectedMessages.size)) },
             confirmButton = {
@@ -2459,22 +2352,18 @@ private fun PremiumChatBubble(
     val scaledVerticalPad = (10.5f * chatSizeScale).coerceIn(7.5f, 15f).dp
     val scaledBodyFontSize = (15.2f * chatSizeScale).sp
     val scaledBodyLineHeight = (21.8f * chatSizeScale).sp
-    val scaledMetaFontSize = (11.0f * chatSizeScale).coerceIn(9.8f, 14f).sp
+    val scaledMetaFontSize = (11.5f * chatSizeScale).coerceIn(10.5f, 14f).sp
 
     val bubbleShape = sculptedBubbleShape(
         isOutgoing = isOutgoing,
         isFirstInGroup = isFirstInGroup,
         isLastInGroup = isLastInGroup
     )
-    val rowBgHighlight by animateColorAsState(
-        targetValue = when {
-            isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-            isJumpHighlighted -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.80f)
-            else -> Color.Transparent
-        },
-        animationSpec = tween(220, easing = MengiStandardEasing),
-        label = "bubble_row_highlight"
-    )
+    val rowBgHighlight = when {
+        isSelected -> MaterialTheme.colorScheme.primaryContainer
+        isJumpHighlighted -> MaterialTheme.colorScheme.primaryContainer
+        else -> MaterialTheme.colorScheme.background
+    }
 
     Row(
         modifier = Modifier
@@ -2507,7 +2396,6 @@ private fun PremiumChatBubble(
                 Surface(
                     shape = bubbleShape,
                     color = MaterialTheme.colorScheme.tertiaryContainer,
-                    border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f)),
                     modifier = Modifier
                         .padding(bottom = if (reaction != null) 14.dp else 0.dp)
                         .clip(bubbleShape)
@@ -2523,7 +2411,7 @@ private fun PremiumChatBubble(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.14f)
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -2569,7 +2457,7 @@ private fun PremiumChatBubble(
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = scaledMetaFontSize
                             ),
-                            color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.88f),
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
                             modifier = Modifier.align(Alignment.End)
                         )
                     }
@@ -2597,9 +2485,13 @@ private fun PremiumChatBubble(
             } else {
                 MaterialTheme.colorScheme.onPrimary
             }
-            val outMetaFg = outBubbleFg.copy(alpha = 0.88f)
+            val outMetaFg = outBubbleFg
             val outPhoneColor = outBubbleFg
-            val outPhoneBg = outBubbleFg.copy(alpha = 0.16f)
+            val outPhoneBg = if (isDarkTheme) {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            } else {
+                MaterialTheme.colorScheme.secondary
+            }
             val outHighlightColor = if (isDarkTheme) {
                 MaterialTheme.colorScheme.onPrimary
             } else {
@@ -2635,17 +2527,6 @@ private fun PremiumChatBubble(
                         .padding(bottom = if (reaction != null) 14.dp else 0.dp)
                         .clip(bubbleShape)
                         .background(outBubbleBg)
-                        .then(
-                            if (isDarkTheme) {
-                                Modifier.border(
-                                    width = 0.85.dp,
-                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.30f),
-                                    shape = bubbleShape
-                                )
-                            } else {
-                                Modifier
-                            }
-                        )
                         .combinedClickable(
                             onClick = { onTapNormal(bubbleYFraction) },
                             onLongClick = { onLongPress(bubbleYFraction) }
@@ -2684,9 +2565,9 @@ private fun PremiumChatBubble(
                         val isConfirmedDelivered = message.status == MessageStatus.DELIVERED ||
                             (message.status == MessageStatus.SENT && hasRepliedAfter)
                         val deliveredAccent = if (isDarkTheme) {
-                            Color(0xFF34D399)
+                            MatteDeliveredAccentDark
                         } else {
-                            Color(0xFF6EE7B7)
+                            MatteDeliveredAccentOnPrimary
                         }
                         val (tickIcon, tickTint, deliveryLabel) = when {
                             isConfirmedDelivered -> Triple(
@@ -2737,10 +2618,10 @@ private fun PremiumChatBubble(
                             )
                             Surface(
                                 shape = RoundedCornerShape(50),
-                                color = if (isConfirmedDelivered) {
-                                    deliveredAccent.copy(alpha = 0.16f)
+                                color = if (isDarkTheme) {
+                                    MaterialTheme.colorScheme.surfaceContainerHigh
                                 } else {
-                                    outBubbleFg.copy(alpha = 0.11f)
+                                    MaterialTheme.colorScheme.secondary
                                 }
                             ) {
                                 Row(
@@ -2753,7 +2634,7 @@ private fun PremiumChatBubble(
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             fontFamily = OutfitFontFamily,
                                             fontWeight = FontWeight.Bold,
-                                            fontSize = (scaledMetaFontSize.value - 0.5f).coerceAtLeast(10f).sp
+                                            fontSize = (scaledMetaFontSize.value - 0.5f).coerceAtLeast(11f).sp
                                         ),
                                         color = tickTint,
                                         maxLines = 1,
@@ -2783,9 +2664,9 @@ private fun PremiumChatBubble(
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             fontFamily = PlusJakartaSansFontFamily,
                                             fontWeight = FontWeight.Medium,
-                                            fontSize = 10.5.sp
+                                            fontSize = 11.5.sp
                                         ),
-                                        color = MaterialTheme.colorScheme.errorContainer,
+                                        color = if (isDarkTheme) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.errorContainer,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -2819,7 +2700,7 @@ private fun PremiumChatBubble(
                                                 style = MaterialTheme.typography.labelSmall.copy(
                                                     fontFamily = OutfitFontFamily,
                                                     fontWeight = FontWeight.Bold,
-                                                    fontSize = 10.5.sp
+                                                    fontSize = 11.5.sp
                                                 ),
                                                 color = MaterialTheme.colorScheme.onErrorContainer
                                             )
@@ -2828,8 +2709,7 @@ private fun PremiumChatBubble(
                                     if (isRcsMsg) {
                                         Surface(
                                             shape = RoundedCornerShape(50),
-                                            color = outBubbleFg.copy(alpha = 0.18f),
-                                            border = BorderStroke(0.75.dp, outBubbleFg.copy(alpha = 0.42f)),
+                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(50))
                                                 .clickable { onRetryMessage(message, true) }
@@ -2840,7 +2720,7 @@ private fun PremiumChatBubble(
                                                 style = MaterialTheme.typography.labelSmall.copy(
                                                     fontFamily = OutfitFontFamily,
                                                     fontWeight = FontWeight.Bold,
-                                                    fontSize = 10.5.sp
+                                                    fontSize = 11.5.sp
                                                 ),
                                                 color = outBubbleFg,
                                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
@@ -2864,19 +2744,10 @@ private fun PremiumChatBubble(
                 }
             }
         } else {
-            // Matte Android Vision Incoming Bubble: Crisp Tonal Card Surface + Visible Hairline Border
-            val inBubbleBg = if (isDarkTheme) {
-                MaterialTheme.colorScheme.surfaceContainerHigh
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerLowest
-            }
-            val inBubbleBorder = if (isDarkTheme) {
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-            } else {
-                MaterialTheme.colorScheme.outlineVariant
-            }
+            // Matte Android Vision Incoming Bubble: Crisp Tonal Gray Front Card Surface
+            val inBubbleBg = MaterialTheme.colorScheme.surfaceContainerLowest
             val inBubbleFg = MaterialTheme.colorScheme.onSurface
-            val inMetaFg = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.76f)
+            val inMetaFg = MaterialTheme.colorScheme.onSurfaceVariant
             val highlightColor = MaterialTheme.colorScheme.onPrimaryContainer
             val highlightBg = MaterialTheme.colorScheme.primaryContainer
             Box(modifier = Modifier.widthIn(max = scaledMaxWidth)) {
@@ -2885,11 +2756,6 @@ private fun PremiumChatBubble(
                         .padding(bottom = if (reaction != null) 14.dp else 0.dp)
                         .clip(bubbleShape)
                         .background(inBubbleBg)
-                        .border(
-                            width = 0.9.dp,
-                            color = inBubbleBorder,
-                            shape = bubbleShape
-                        )
                         .combinedClickable(
                             onClick = { onTapNormal(bubbleYFraction) },
                             onLongClick = { onLongPress(bubbleYFraction) }
@@ -3016,15 +2882,11 @@ private fun BubbleReactionBadge(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val isLight = !LocalIsDarkTheme.current
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(50),
         color = if (isLight) MaterialTheme.colorScheme.surfaceContainerLowest else MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(
-            0.95.dp,
-            if (isLight) MaterialTheme.colorScheme.outlineVariant else MaterialTheme.colorScheme.outline.copy(alpha = 0.50f)
-        ),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         modifier = modifier.testTag("bubble_reaction_badge_$messageId")
@@ -3071,7 +2933,6 @@ internal fun DetectedPhoneNumbersBubbleBar(
                 onClick = { onOpenOptions(phone) },
                 shape = RoundedCornerShape(12.dp),
                 color = containerBg,
-                border = BorderStroke(0.7.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.testTag("bubble_phone_pill_$phone")
             ) {
                 Row(

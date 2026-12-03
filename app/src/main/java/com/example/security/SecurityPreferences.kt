@@ -78,7 +78,7 @@ data class SecuritySettings(
     val lockOnScreenOff: Boolean = true,
     val hasPasscode: Boolean = false,
     val isDarkMode: Boolean = false,
-    val themeMode: AppThemeMode = AppThemeMode.LIGHT,
+    val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val dimLightEnabled: Boolean = false,
     val dimLightLevel: Float = 0.35f,
     val launcherIconMode: LauncherIconMode = LauncherIconMode.VISIBLE,
@@ -158,7 +158,7 @@ data class SecuritySettings(
     val rcsTypingIndicatorsEnabled: Boolean = true,
     val rcsAutoFallbackSms: Boolean = true
 ) {
-    fun resolveIsDarkTheme(systemIsDark: Boolean): Boolean = when (themeMode) {
+    fun resolveIsDarkTheme(systemIsDark: Boolean = false): Boolean = when (themeMode) {
         AppThemeMode.SYSTEM -> systemIsDark
         AppThemeMode.LIGHT -> false
         AppThemeMode.DARK -> true
@@ -277,10 +277,11 @@ class SecurityPreferences(private val context: Context) {
         }.getOrDefault(NotificationPreviewMode.SHOW_ALL)
 
         val savedThemeModeName = prefs[Keys.THEME_MODE_V2]
-        val themeMode = if (savedThemeModeName != null) {
-            runCatching { AppThemeMode.valueOf(savedThemeModeName) }.getOrDefault(AppThemeMode.LIGHT)
-        } else {
-            AppThemeMode.LIGHT
+        val themeMode = when (savedThemeModeName) {
+            AppThemeMode.DARK.name -> AppThemeMode.DARK
+            AppThemeMode.LIGHT.name -> AppThemeMode.LIGHT
+            AppThemeMode.SYSTEM.name -> AppThemeMode.SYSTEM
+            else -> AppThemeMode.SYSTEM
         }
 
         SecuritySettings(

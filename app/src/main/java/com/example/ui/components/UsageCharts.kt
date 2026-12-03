@@ -42,12 +42,12 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.android17AvatarColors
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -416,7 +416,7 @@ fun MostActiveContactsBarChart(
         reveal.animateTo(1f, tween(durationMillis = 480, easing = FastOutSlowInEasing))
     }
 
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val isDark = LocalIsDarkTheme.current
 
     Column(
         modifier = modifier.fillMaxWidth(),

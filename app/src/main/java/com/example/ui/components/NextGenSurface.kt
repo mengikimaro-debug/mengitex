@@ -1,7 +1,6 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -11,7 +10,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -43,11 +41,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -56,6 +52,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.LocalAuroraBrighterGlow
+import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.PlusJakartaSansFontFamily
 
@@ -65,9 +62,9 @@ import com.example.ui.theme.PlusJakartaSansFontFamily
 @Composable
 fun auraGlassBevelBrush(highlighted: Boolean = false, accent: Color = MaterialTheme.colorScheme.primary): Brush {
     return if (highlighted) {
-        SolidColor(accent.copy(alpha = 0.45f))
+        SolidColor(accent)
     } else {
-        SolidColor(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+        SolidColor(MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
@@ -79,7 +76,7 @@ fun Modifier.atelierHardShadow(
     cornerRadius: Dp = 24.dp,
     offsetX: Dp = 0.dp,
     offsetY: Dp = 0.dp,
-    shadowColor: Color = Color.Transparent
+    shadowColor: Color = Color.Unspecified
 ): Modifier = this
 
 /**
@@ -193,25 +190,16 @@ fun NextGenGlassSurface(
     tonalAlpha: Float = 1f,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val fillColor by animateColorAsState(
-        targetValue = if (highlighted) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLowest
-        },
-        animationSpec = tween(180, easing = MengiStandardEasing),
-        label = "matte_surface_fill"
-    )
+    val fillColor = if (highlighted) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLowest
+    }
 
     Box(
         modifier = modifier
             .clip(shape)
-            .background(fillColor)
-            .border(
-                width = if (highlighted) 1.dp else 0.75.dp,
-                color = if (highlighted) accentColor.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant,
-                shape = shape
-            ),
+            .background(fillColor),
         content = content
     )
 }
@@ -226,24 +214,16 @@ fun NextGenFilterPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val bgColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLow
-        },
-        animationSpec = tween(180, easing = MengiStandardEasing),
-        label = "matte_filter_bg"
-    )
-    val textColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.onPrimary
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        animationSpec = tween(180, easing = MengiStandardEasing),
-        label = "matte_filter_text"
-    )
+    val bgColor = if (selected) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    }
+    val textColor = if (selected) {
+        MaterialTheme.colorScheme.onPrimary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
     val pillShape = RoundedCornerShape(16.dp)
 
     Box(
@@ -300,37 +280,22 @@ fun ReferenceOutlinedCircleButton(
     active: Boolean = false,
     iconRotation: Float = 0f
 ) {
-    val bgColor by animateColorAsState(
-        targetValue = if (active) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLow
-        },
-        animationSpec = tween(180, easing = MengiStandardEasing),
-        label = "matte_orb_bg"
-    )
-    val fgColor by animateColorAsState(
-        targetValue = if (active) {
-            MaterialTheme.colorScheme.onPrimary
-        } else {
-            MaterialTheme.colorScheme.onSurface
-        },
-        animationSpec = tween(180, easing = MengiStandardEasing),
-        label = "matte_orb_fg"
-    )
+    val bgColor = if (active) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val fgColor = if (active) {
+        MaterialTheme.colorScheme.onPrimary
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
 
     Box(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
             .background(bgColor)
-            .then(
-                if (!active) {
-                    Modifier.border(0.85.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                } else {
-                    Modifier
-                }
-            )
             .premiumBounceClickable(pressedScale = 0.93f, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -372,7 +337,7 @@ fun NextGenGradientFab(
         color = MaterialTheme.colorScheme.primary,
         contentColor = MaterialTheme.colorScheme.onPrimary,
         tonalElevation = 0.dp,
-        shadowElevation = 2.dp,
+        shadowElevation = 0.dp,
         modifier = modifier
             .then(if (hasLabel) Modifier.heightIn(min = 56.dp) else Modifier.size(58.dp))
             .graphicsLayer {
@@ -444,25 +409,14 @@ fun OneUi85SubScreenHeader(
     modifier: Modifier = Modifier,
     trailingContent: (@Composable () -> Unit)? = null
 ) {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val capsuleShape = RoundedCornerShape(22.dp)
-    val headerBg = if (isDark) {
-        MaterialTheme.colorScheme.surfaceContainerLow
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerLowest
-    }
-    val headerBorder = if (isDark) {
-        MaterialTheme.colorScheme.outline.copy(alpha = 0.42f)
-    } else {
-        MaterialTheme.colorScheme.outlineVariant
-    }
+    val headerBg = MaterialTheme.colorScheme.surfaceContainerLowest
     Box(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 10.dp)
             .clip(capsuleShape)
             .background(headerBg)
-            .border(0.95.dp, headerBorder, capsuleShape)
     ) {
         Row(
             modifier = Modifier

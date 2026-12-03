@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -55,7 +56,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
@@ -566,9 +566,13 @@ private fun CloudBackupTabContent(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            OutlinedButton(
+                            FilledTonalButton(
                                 onClick = onSignOutClicked,
                                 enabled = !isAuthLoading,
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                ),
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                 modifier = Modifier.testTag("backup_google_sign_out_button")
                             ) {
@@ -858,10 +862,14 @@ private fun DeviceAllWaysBackupContent(
                 subtitle = s.backupSystemSmsSub,
                 accentColor = MaterialTheme.colorScheme.primary
             ) {
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = onImportPhoneSystemSms,
                     enabled = !isBusy,
                     shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("backup_import_system_sms_button")
@@ -883,9 +891,13 @@ private fun DeviceAllWaysBackupContent(
                 subtitle = s.backupTrashSub(trashCount),
                 accentColor = MaterialTheme.colorScheme.secondary
             ) {
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = onOpenTrash,
                     shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("backup_open_trash_button")
@@ -938,7 +950,7 @@ private fun BackupSegmentPill(
 ) {
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
             .premiumBounceClickable(onClick = onClick)
@@ -1197,6 +1209,8 @@ private fun CreateBackupDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
         icon = { Icon(Icons.Filled.EnhancedEncryption, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
         title = { Text(s.backupDialogCreateTitle) },
         text = {
@@ -1252,6 +1266,8 @@ private fun RestoreBackupDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
         icon = { Icon(Icons.Filled.Restore, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
         title = { Text("${s.backupDialogRestoreTitle} • $sourceLabel") },
         text = {
@@ -1337,6 +1353,8 @@ private fun RenameBackupDialog(
     var text by remember { mutableStateOf(currentLabel) }
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
         title = { Text(s.backupRenameTitle) },
         text = {
             OutlinedTextField(

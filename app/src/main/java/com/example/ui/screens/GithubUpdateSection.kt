@@ -5,7 +5,6 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -55,6 +54,7 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -706,7 +706,10 @@ fun GithubUpdateSectionContent(
                             )
                             DropdownMenu(
                                 expanded = showActionsMenu,
-                                onDismissRequest = { showActionsMenu = false }
+                                onDismissRequest = { showActionsMenu = false },
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                tonalElevation = 0.dp,
+                                shadowElevation = 0.dp
                             ) {
                                 DropdownMenuItem(
                                     text = { Text(if (isSw) "Hifadhi faili la programu" else "Save APK") },
@@ -1107,16 +1110,12 @@ fun GithubUpdateSectionContent(
                                     val stepNum = idx + 1
                                     val reached = activeStage >= stepNum
                                     val current = activeStage == stepNum && selfInstallCompletedTag == null
-                                    val barColor by animateColorAsState(
-                                        targetValue = when {
-                                            selfInstallCompletedTag != null -> primaryColor
-                                            current -> tertiaryColor
-                                            reached -> primaryColor
-                                            else -> MaterialTheme.colorScheme.surfaceContainerHighest
-                                        },
-                                        animationSpec = tween(200, easing = com.example.ui.components.MengiStandardEasing),
-                                        label = "stage_bar_$idx"
-                                    )
+                                    val barColor = when {
+                                        selfInstallCompletedTag != null -> primaryColor
+                                        current -> tertiaryColor
+                                        reached -> primaryColor
+                                        else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                                    }
                                     Column(
                                         modifier = Modifier.weight(1f),
                                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1271,16 +1270,8 @@ fun GithubUpdateSectionContent(
                                 )
                                 channels.forEach { (ch, label) ->
                                     val selected = settings.githubUpdateChannel == ch
-                                    val bg by animateColorAsState(
-                                        targetValue = if (selected) primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-                                        animationSpec = tween(180, easing = com.example.ui.components.MengiStandardEasing),
-                                        label = "ch_bg"
-                                    )
-                                    val fg by animateColorAsState(
-                                        targetValue = if (selected) onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        animationSpec = tween(180, easing = com.example.ui.components.MengiStandardEasing),
-                                        label = "ch_fg"
-                                    )
+                                    val bg = if (selected) primaryContainer else MaterialTheme.colorScheme.surfaceContainer
+                                    val fg = if (selected) onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
                                     Box(
                                         modifier = Modifier
                                             .heightIn(min = 30.dp)
@@ -1544,6 +1535,11 @@ fun GithubUpdateSectionContent(
                             onUpdateRepoChange(repoName)
                             runLiveCheck(repoName, settings.githubUpdateChannel)
                         },
+                        border = null,
+                        colors = AssistChipDefaults.assistChipColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            labelColor = MaterialTheme.colorScheme.onSurface
+                        ),
                         label = {
                             Text(
                                 text = repoName,
@@ -1561,7 +1557,8 @@ fun GithubUpdateSectionContent(
     if (showEditRepoDialog) {
         AlertDialog(
             onDismissRequest = { showEditRepoDialog = false },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            containerColor = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp,
             icon = {
                 Icon(
                     imageVector = Icons.Filled.SystemUpdate,
@@ -1670,7 +1667,8 @@ fun GithubUpdateSectionContent(
         val recentList = (checkResult as? GithubUpdateCheckResult.Success)?.recentReleases.orEmpty()
         AlertDialog(
             onDismissRequest = { showHistoryDialog = false },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            containerColor = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp,
             icon = {
                 Icon(
                     imageVector = Icons.Filled.History,

@@ -2,7 +2,6 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -44,12 +43,13 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SimCard
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -66,7 +66,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -78,7 +77,7 @@ import com.example.security.VaultFolderStats
 import com.example.service.DetectedSimCard
 import com.example.ui.components.PulsingStatusDot
 import com.example.ui.i18n.LocalAppStrings
-import com.example.ui.theme.securityLevelColor
+import com.example.ui.theme.matteSwitchColors
 import kotlin.math.roundToInt
 
 @Composable
@@ -124,12 +123,7 @@ fun SecurityCenterScreen(
         settings.clipboardAutoClearEnabled
     ).count { it }
 
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val levelColor by animateColorAsState(
-        targetValue = securityLevelColor(settings.securityLevel, isDark),
-        animationSpec = tween(220),
-        label = "fortress_level_color"
-    )
+    val levelColor = MaterialTheme.colorScheme.primary
 
     val fortressScore = remember(settings) {
         var score = 25 // AES-256-GCM hardware vault always active
@@ -350,9 +344,13 @@ fun SecurityCenterScreen(
                     )
 
                     Spacer(modifier = Modifier.height(6.dp))
-                    OutlinedButton(
+                    FilledTonalButton(
                         onClick = onAutoSweepAdsNow,
                         shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("security_sweep_ads_button")
@@ -551,9 +549,13 @@ fun SecurityCenterScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        OutlinedButton(
+                        FilledTonalButton(
                             onClick = onOpenHiddenLogs,
                             shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            ),
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("security_open_hidden_logs_button")
@@ -562,9 +564,13 @@ fun SecurityCenterScreen(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(s.btnHiddenFolderShort)
                         }
-                        OutlinedButton(
+                        FilledTonalButton(
                             onClick = onOpenTrash,
                             shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            ),
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("security_open_trash_button")
@@ -577,9 +583,13 @@ fun SecurityCenterScreen(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    OutlinedButton(
+                    FilledTonalButton(
                         onClick = onOpenIconStealthDialog,
                         shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("security_icon_stealth_button")
@@ -737,6 +747,7 @@ private fun SecurityToggleRow(
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
+            colors = matteSwitchColors(),
             modifier = Modifier.testTag(testTag)
         )
     }

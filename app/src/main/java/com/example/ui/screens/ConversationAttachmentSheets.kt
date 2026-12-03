@@ -6,8 +6,6 @@ import android.provider.OpenableColumns
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -59,7 +57,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -76,6 +73,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.example.data.ContactItem
 import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.android17AvatarColors
 
 data class PendingAttachment(
@@ -172,28 +170,20 @@ fun ConversationAttachmentPopView(
     val density = LocalDensity.current
     val verticalOffsetPx = remember(density) { with(density) { 56.dp.roundToPx() } }
 
-    val scaleAnim = remember { Animatable(0.88f) }
-    val alphaAnim = remember { Animatable(0f) }
+    val scaleAnim = remember { Animatable(0.92f) }
     LaunchedEffect(Unit) {
         scaleAnim.animateTo(
             targetValue = 1f,
             animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium)
         )
     }
-    LaunchedEffect(Unit) {
-        alphaAnim.animateTo(1f, animationSpec = tween(120))
-    }
 
-    val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val isLightSurface = !LocalIsDarkTheme.current
     val popBg = if (isLightSurface) {
         MaterialTheme.colorScheme.surface
     } else {
         MaterialTheme.colorScheme.surfaceContainerHigh
     }
-    val popBorder = BorderStroke(
-        0.75.dp,
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isLightSurface) 0.9f else 0.7f)
-    )
 
     Popup(
         alignment = Alignment.BottomStart,
@@ -204,15 +194,13 @@ fun ConversationAttachmentPopView(
         Surface(
             shape = RoundedCornerShape(20.dp),
             color = popBg,
-            border = popBorder,
             tonalElevation = 0.dp,
-            shadowElevation = 10.dp,
+            shadowElevation = 0.dp,
             modifier = Modifier
                 .width(228.dp)
                 .graphicsLayer {
                     scaleX = scaleAnim.value
                     scaleY = scaleAnim.value
-                    alpha = alphaAnim.value
                     transformOrigin = TransformOrigin(0.12f, 1f)
                 }
                 .testTag("attach_left_pop_view")
@@ -374,6 +362,7 @@ fun ContactNumberPickerSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         Column(
@@ -484,7 +473,7 @@ fun ContactNumberPickerSheet(
                     key = { it.id },
                     contentType = { "pick_number_contact" }
                 ) { contact ->
-                    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                    val isDark = LocalIsDarkTheme.current
                     val (avatarBg, avatarFg) = remember(contact.phoneNumber, isDark) {
                         android17AvatarColors(contact.phoneNumber, isDark)
                     }

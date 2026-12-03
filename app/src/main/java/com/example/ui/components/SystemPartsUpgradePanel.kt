@@ -1,6 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -323,26 +322,18 @@ private fun SystemPartTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val tileBg by animateColorAsState(
-        targetValue = when (part.stage) {
-            SystemPartUpgradeStage.UPGRADED -> MaterialTheme.colorScheme.primaryContainer
-            SystemPartUpgradeStage.UPGRADING -> MaterialTheme.colorScheme.tertiaryContainer
-            SystemPartUpgradeStage.ATTENTION -> MaterialTheme.colorScheme.secondaryContainer
-            SystemPartUpgradeStage.IDLE -> MaterialTheme.colorScheme.surfaceContainer
-        },
-        animationSpec = tween(140),
-        label = "part_tile_bg_${part.id.name}"
-    )
-    val contentTint by animateColorAsState(
-        targetValue = when (part.stage) {
-            SystemPartUpgradeStage.UPGRADED -> MaterialTheme.colorScheme.onPrimaryContainer
-            SystemPartUpgradeStage.UPGRADING -> MaterialTheme.colorScheme.onTertiaryContainer
-            SystemPartUpgradeStage.ATTENTION -> MaterialTheme.colorScheme.onSecondaryContainer
-            SystemPartUpgradeStage.IDLE -> MaterialTheme.colorScheme.onSurface
-        },
-        animationSpec = tween(140),
-        label = "part_tile_fg_${part.id.name}"
-    )
+    val tileBg = when (part.stage) {
+        SystemPartUpgradeStage.UPGRADED -> MaterialTheme.colorScheme.primaryContainer
+        SystemPartUpgradeStage.UPGRADING -> MaterialTheme.colorScheme.tertiaryContainer
+        SystemPartUpgradeStage.ATTENTION -> MaterialTheme.colorScheme.secondaryContainer
+        SystemPartUpgradeStage.IDLE -> MaterialTheme.colorScheme.surfaceContainer
+    }
+    val contentTint = when (part.stage) {
+        SystemPartUpgradeStage.UPGRADED -> MaterialTheme.colorScheme.onPrimaryContainer
+        SystemPartUpgradeStage.UPGRADING -> MaterialTheme.colorScheme.onTertiaryContainer
+        SystemPartUpgradeStage.ATTENTION -> MaterialTheme.colorScheme.onSecondaryContainer
+        SystemPartUpgradeStage.IDLE -> MaterialTheme.colorScheme.onSurface
+    }
 
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -422,7 +413,7 @@ private fun SystemPartTile(
                     text = detail,
                     style = MaterialTheme.typography.labelSmall,
                     fontSize = 10.sp,
-                    color = contentTint.copy(alpha = 0.82f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

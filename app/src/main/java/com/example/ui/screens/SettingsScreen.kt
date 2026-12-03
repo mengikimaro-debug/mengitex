@@ -2,14 +2,11 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,13 +52,14 @@ import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -79,7 +77,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
+import com.example.ui.theme.LocalIsDarkTheme
+import com.example.ui.theme.matteSwitchColors
 import androidx.compose.ui.graphics.vector.ImageVector
 import android.content.Intent
 import androidx.compose.ui.platform.LocalContext
@@ -117,7 +116,7 @@ import com.example.ui.theme.PlusJakartaSansFontFamily
 import kotlin.math.roundToInt
 
 /**
- * Organized Matte Android Vision Settings Hub with crisp typography and clean category grouping.
+ * Organized Solid Matte Settings Hub with crisp typography and clean category grouping.
  */
 @Composable
 fun SettingsScreen(
@@ -184,7 +183,7 @@ fun SettingsScreen(
             }
         )
         if (settings.dimLightEnabled) {
-            append(if (isSwLang) " • $dimPercent%" else " • $dimPercent%")
+            append(" • $dimPercent%")
         }
     }
     val stealthModeBadge = when (settings.launcherIconMode) {
@@ -208,9 +207,7 @@ fun SettingsScreen(
             onBack = onBack
         )
 
-        val isDarkScreen = MaterialTheme.colorScheme.background.luminance() < 0.5f
-        val overviewCardBg = if (isDarkScreen) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainerLowest
-        val overviewBorder = if (isDarkScreen) MaterialTheme.colorScheme.outline.copy(alpha = 0.42f) else MaterialTheme.colorScheme.outlineVariant
+        val overviewCardBg = MaterialTheme.colorScheme.surfaceContainerLowest
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -222,7 +219,6 @@ fun SettingsScreen(
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = overviewCardBg,
-                    border = BorderStroke(0.95.dp, overviewBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -242,7 +238,7 @@ fun SettingsScreen(
                             Icon(
                                 imageVector = Icons.Filled.VerifiedUser,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -268,15 +264,14 @@ fun SettingsScreen(
                                     fontWeight = FontWeight.Medium,
                                     fontSize = 12.5.sp
                                 ),
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f))
+                            color = MaterialTheme.colorScheme.primary
                         ) {
                             Text(
                                 text = "v${BuildConfig.VERSION_NAME}",
@@ -285,7 +280,7 @@ fun SettingsScreen(
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 11.5.sp
                                 ),
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                color = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                             )
                         }
@@ -313,7 +308,8 @@ fun SettingsScreen(
                         statusBadgeColor = MaterialTheme.colorScheme.primary,
                         headerTestTag = "settings_appearance_header"
                     ) {
-                        // Color Theme Selector (Sleek Matte Segmented Bar)
+                        val wellBg = MaterialTheme.colorScheme.surfaceContainer
+
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -333,7 +329,7 @@ fun SettingsScreen(
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Text(
-                                    text = if (isSwLang) "Mandhari" else "Theme",
+                                    text = if (isSwLang) "Mfumo / Mwanga / Giza" else "System / Light / Dark",
                                     fontFamily = OutfitFontFamily,
                                     fontSize = 15.sp,
                                     lineHeight = 20.sp,
@@ -359,55 +355,32 @@ fun SettingsScreen(
                                     "settings_theme_dark"
                                 )
                             )
-                            val isDarkThemeNow = MaterialTheme.colorScheme.background.luminance() < 0.5f
-                            val wellBg = if (isDarkThemeNow) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow
-                            val wellBorder = if (isDarkThemeNow) MaterialTheme.colorScheme.outline.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outlineVariant
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(16.dp))
                                     .background(wellBg)
-                                    .border(
-                                        width = 0.85.dp,
-                                        color = wellBorder,
-                                        shape = RoundedCornerShape(16.dp)
-                                    )
                                     .padding(4.dp),
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 themeOptions.forEach { (mode, label, tag) ->
                                     val selected = settings.themeMode == mode
-                                    val pillBg by animateColorAsState(
-                                        targetValue = if (selected) {
-                                            if (isDarkThemeNow) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.primary
-                                        } else {
-                                            Color.Transparent
-                                        },
-                                        animationSpec = tween(180, easing = MengiStandardEasing),
-                                        label = "theme_pill_bg_${mode.name}"
-                                    )
-                                    val pillFg by animateColorAsState(
-                                        targetValue = if (selected) {
-                                            if (isDarkThemeNow) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onPrimary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.84f)
-                                        },
-                                        animationSpec = tween(180, easing = MengiStandardEasing),
-                                        label = "theme_pill_fg_${mode.name}"
-                                    )
+                                    val pillBg = if (selected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        wellBg
+                                    }
+                                    val pillFg = if (selected) {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(42.dp)
+                                            .heightIn(min = 48.dp)
                                             .clip(RoundedCornerShape(12.dp))
                                             .background(pillBg)
-                                            .then(
-                                                if (selected && isDarkThemeNow) {
-                                                    Modifier.border(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-                                                } else {
-                                                    Modifier
-                                                }
-                                            )
                                             .clickable { onThemeModeChange(mode) }
                                             .testTag(tag),
                                         contentAlignment = Alignment.Center
@@ -430,7 +403,7 @@ fun SettingsScreen(
 
                         HorizontalDivider(
                             modifier = Modifier.padding(vertical = 14.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+                            color = MaterialTheme.colorScheme.outlineVariant
                         )
 
                         // Dim Light Row
@@ -462,6 +435,7 @@ fun SettingsScreen(
                             Switch(
                                 checked = settings.dimLightEnabled,
                                 onCheckedChange = onDimLightChange,
+                                colors = matteSwitchColors(),
                                 modifier = Modifier.testTag("settings_dim_light_switch")
                             )
                         }
@@ -471,16 +445,13 @@ fun SettingsScreen(
                             enter = mengiExpandEnter(),
                             exit = mengiExpandExit()
                         ) {
-                            val isDarkDim = MaterialTheme.colorScheme.background.luminance() < 0.5f
-                            val dimWellBg = if (isDarkDim) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow
-                            val dimWellBorder = if (isDarkDim) MaterialTheme.colorScheme.outline.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outlineVariant
+                            val dimWellBg = MaterialTheme.colorScheme.surfaceContainer
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(top = 12.dp)
                                     .clip(RoundedCornerShape(18.dp))
                                     .background(dimWellBg)
-                                    .border(0.9.dp, dimWellBorder, RoundedCornerShape(18.dp))
                                     .padding(horizontal = 14.dp, vertical = 12.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
@@ -523,14 +494,9 @@ fun SettingsScreen(
                                             onClick = { onDimLightLevelChange(preset) },
                                             shape = RoundedCornerShape(12.dp),
                                             color = if (selected) {
-                                                if (isDarkDim) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.primary
+                                                MaterialTheme.colorScheme.primary
                                             } else {
-                                                if (isDarkDim) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainerLowest
-                                            },
-                                            border = if (selected) {
-                                                BorderStroke(0.85.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
-                                            } else {
-                                                BorderStroke(0.85.dp, dimWellBorder)
+                                                MaterialTheme.colorScheme.surfaceContainerHigh
                                             },
                                             modifier = Modifier
                                                 .weight(1f)
@@ -544,7 +510,7 @@ fun SettingsScreen(
                                                     fontSize = 13.sp,
                                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                                                     color = if (selected) {
-                                                        if (isDarkDim) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onPrimary
+                                                        MaterialTheme.colorScheme.onPrimary
                                                     } else {
                                                         MaterialTheme.colorScheme.onSurface
                                                     }
@@ -589,7 +555,7 @@ fun SettingsScreen(
 
                         HorizontalDivider(
                             modifier = Modifier.padding(vertical = 14.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+                            color = MaterialTheme.colorScheme.outlineVariant
                         )
 
                         // Text Size ("Ukubwa wa Maandishi")
@@ -652,40 +618,17 @@ fun SettingsScreen(
                                 }
                             }
 
-                            // Live preview bubble container matching the matte Android Vision chat theme
-                            val isDarkPreview = MaterialTheme.colorScheme.background.luminance() < 0.5f
-                            val previewCanvasBg = if (isDarkPreview) {
-                                MaterialTheme.colorScheme.background
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerLow
-                            }
-                            val previewIncomingBg = if (isDarkPreview) {
-                                MaterialTheme.colorScheme.surfaceContainerHigh
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerLowest
-                            }
-                            val previewIncomingBorder = if (isDarkPreview) {
-                                MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-                            } else {
-                                MaterialTheme.colorScheme.outlineVariant
-                            }
+                            // Live preview bubble container using pure solid matte blocks
+                            val previewCanvasBg = MaterialTheme.colorScheme.surfaceContainer
+                            val previewIncomingBg = MaterialTheme.colorScheme.surfaceContainerHigh
                             val previewIncomingFg = MaterialTheme.colorScheme.onSurface
-                            val previewOutgoingBg = if (isDarkPreview) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.primary
-                            }
-                            val previewOutgoingFg = if (isDarkPreview) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onPrimary
-                            }
+                            val previewOutgoingBg = MaterialTheme.colorScheme.primary
+                            val previewOutgoingFg = MaterialTheme.colorScheme.onPrimary
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(20.dp))
                                     .background(previewCanvasBg)
-                                    .border(0.9.dp, previewIncomingBorder, RoundedCornerShape(20.dp))
                                     .padding(horizontal = 14.dp, vertical = 14.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
@@ -698,7 +641,6 @@ fun SettingsScreen(
                                         bottomStart = 6.dp
                                     ),
                                     color = previewIncomingBg,
-                                    border = BorderStroke(0.9.dp, previewIncomingBorder),
                                     tonalElevation = 0.dp
                                 ) {
                                     Text(
@@ -727,10 +669,7 @@ fun SettingsScreen(
                                             bottomStart = (18f * chatScale).coerceIn(14f, 24f).dp,
                                             bottomEnd = 6.dp
                                         ),
-                                        color = previewOutgoingBg,
-                                        border = if (isDarkPreview) {
-                                            BorderStroke(0.85.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.30f))
-                                        } else null
+                                        color = previewOutgoingBg
                                     ) {
                                         Text(
                                             text = if (isSwLang) "Sawa, inaonekana vizuri!" else "Looks great!",
@@ -760,8 +699,7 @@ fun SettingsScreen(
                                             onChatSizeScaleChange((chatScale - 0.05f).coerceIn(0.75f, 1.45f))
                                         },
                                         shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                         modifier = Modifier
                                             .size(38.dp)
                                             .testTag("settings_chat_size_decrease_button")
@@ -832,21 +770,15 @@ fun SettingsScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            val isDarkLang = MaterialTheme.colorScheme.background.luminance() < 0.5f
                             AppLanguage.entries.forEach { lang ->
                                 val selected = settings.language == lang
                                 Surface(
                                     onClick = { onLanguageChange(lang) },
                                     shape = RoundedCornerShape(14.dp),
                                     color = if (selected) {
-                                        if (isDarkLang) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.primary
+                                        MaterialTheme.colorScheme.primary
                                     } else {
-                                        if (isDarkLang) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow
-                                    },
-                                    border = if (selected) {
-                                        BorderStroke(0.9.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
-                                    } else {
-                                        BorderStroke(0.85.dp, if (isDarkLang) MaterialTheme.colorScheme.outline.copy(alpha = 0.38f) else MaterialTheme.colorScheme.outlineVariant)
+                                        MaterialTheme.colorScheme.surfaceContainerHigh
                                     },
                                     modifier = Modifier
                                         .weight(1f)
@@ -859,7 +791,7 @@ fun SettingsScreen(
                                         horizontalArrangement = Arrangement.Center
                                     ) {
                                         val langFg = if (selected) {
-                                            if (isDarkLang) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onPrimary
+                                            MaterialTheme.colorScheme.onPrimary
                                         } else {
                                             MaterialTheme.colorScheme.onSurface
                                         }
@@ -932,6 +864,7 @@ fun SettingsScreen(
                                 Switch(
                                     checked = settings.mengiCallBridgeEnabled,
                                     onCheckedChange = onMengiCallBridgeChange,
+                                    colors = matteSwitchColors(),
                                     modifier = Modifier.testTag("settings_mengicall_bridge_switch")
                                 )
                             }
@@ -953,9 +886,12 @@ fun SettingsScreen(
                                                 fontWeight = FontWeight.SemiBold
                                             )
                                         },
+                                        border = null,
                                         colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            labelColor = MaterialTheme.colorScheme.onSurface,
+                                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                                         )
                                     )
                                     discovery.dialers.take(2).forEach { dialer ->
@@ -971,18 +907,25 @@ fun SettingsScreen(
                                                     fontWeight = FontWeight.SemiBold
                                                 )
                                             },
+                                            border = null,
                                             colors = FilterChipDefaults.filterChipColors(
-                                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                labelColor = MaterialTheme.colorScheme.onSurface,
+                                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                                             )
                                         )
                                     }
                                 }
                             }
 
-                            OutlinedButton(
+                            FilledTonalButton(
                                 onClick = { MengiCallBridge.openPreferredDialerOrMengiCall(context) },
                                 shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                ),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 46.dp)
@@ -1009,9 +952,7 @@ fun SettingsScreen(
             // 2c. Auto Android System RCS Chat & Delivery Ticks (✓✓)
             item(key = "settings_rcs_delivery_card") {
                 StaggeredEntrance(index = 2) {
-                    val isDarkRcs = MaterialTheme.colorScheme.background.luminance() < 0.5f
-                    val rcsWellBg = if (isDarkRcs) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow
-                    val rcsWellBorder = if (isDarkRcs) MaterialTheme.colorScheme.outline.copy(alpha = 0.36f) else MaterialTheme.colorScheme.outlineVariant
+                    val rcsWellBg = MaterialTheme.colorScheme.surfaceContainer
                     val rcsBadge = if (settings.rcsChatEnabled) "Auto" else s.settingsOffShort
 
                     SettingsSectionCard(
@@ -1033,7 +974,6 @@ fun SettingsScreen(
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(rcsWellBg)
-                                    .border(0.8.dp, rcsWellBorder, RoundedCornerShape(14.dp))
                                     .padding(horizontal = 14.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
@@ -1049,6 +989,7 @@ fun SettingsScreen(
                                 Switch(
                                     checked = settings.rcsChatEnabled,
                                     onCheckedChange = onRcsChatEnabledChange,
+                                    colors = matteSwitchColors(),
                                     modifier = Modifier.testTag("settings_rcs_chat_switch")
                                 )
                             }
@@ -1058,7 +999,6 @@ fun SettingsScreen(
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(rcsWellBg)
-                                    .border(0.8.dp, rcsWellBorder, RoundedCornerShape(14.dp))
                                     .padding(horizontal = 14.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
@@ -1074,6 +1014,7 @@ fun SettingsScreen(
                                 Switch(
                                     checked = settings.deliveryReportsEnabled,
                                     onCheckedChange = onDeliveryReportsChange,
+                                    colors = matteSwitchColors(),
                                     modifier = Modifier.testTag("settings_delivery_reports_switch")
                                 )
                             }
@@ -1083,7 +1024,6 @@ fun SettingsScreen(
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(rcsWellBg)
-                                    .border(0.8.dp, rcsWellBorder, RoundedCornerShape(14.dp))
                                     .padding(horizontal = 14.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
@@ -1099,6 +1039,7 @@ fun SettingsScreen(
                                 Switch(
                                     checked = settings.rcsReadReceiptsEnabled,
                                     onCheckedChange = onRcsReadReceiptsChange,
+                                    colors = matteSwitchColors(),
                                     modifier = Modifier.testTag("settings_rcs_read_receipts_switch")
                                 )
                             }
@@ -1146,13 +1087,18 @@ fun SettingsScreen(
                             Switch(
                                 checked = settings.autoBlockAdsEnabled,
                                 onCheckedChange = onAutoBlockAdsChange,
+                                colors = matteSwitchColors(),
                                 modifier = Modifier.testTag("settings_auto_block_ads_switch")
                             )
                         }
                         Spacer(modifier = Modifier.height(12.dp))
-                        OutlinedButton(
+                        FilledTonalButton(
                             onClick = onAutoSweepAdsNow,
                             shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
@@ -1184,9 +1130,13 @@ fun SettingsScreen(
                         statusBadgeColor = MaterialTheme.colorScheme.primary,
                         headerTestTag = "settings_stealth_header"
                     ) {
-                        OutlinedButton(
+                        FilledTonalButton(
                             onClick = onOpenIconStealthDialog,
                             shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
@@ -1237,9 +1187,12 @@ fun SettingsScreen(
                                                 fontWeight = FontWeight.SemiBold
                                             )
                                         },
+                                        border = null,
                                         colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            labelColor = MaterialTheme.colorScheme.onSurface,
+                                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                                         )
                                     )
                                 }
@@ -1251,9 +1204,13 @@ fun SettingsScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            OutlinedButton(
+                            FilledTonalButton(
                                 onClick = onRefreshSims,
                                 shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                ),
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
@@ -1361,15 +1318,12 @@ fun SettingsScreen(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            val isDarkEngine = MaterialTheme.colorScheme.background.luminance() < 0.5f
-                            val engineWellBg = if (isDarkEngine) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow
-                            val engineWellBorder = if (isDarkEngine) MaterialTheme.colorScheme.outline.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outlineVariant
+                            val engineWellBg = MaterialTheme.colorScheme.surfaceContainer
 
                             // Hardware Capability Banner
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
                                 color = engineWellBg,
-                                border = BorderStroke(0.9.dp, engineWellBorder),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(
@@ -1425,7 +1379,7 @@ fun SettingsScreen(
                                         fontSize = 12.sp,
                                         lineHeight = 17.sp,
                                         fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.80f)
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
@@ -1480,9 +1434,13 @@ fun SettingsScreen(
                             )
 
                             if (!backgroundStatus.isBatteryUnrestricted) {
-                                OutlinedButton(
+                                FilledTonalButton(
                                     onClick = onOpenBatterySettings,
                                     shape = RoundedCornerShape(14.dp),
+                                    colors = ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                    ),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .heightIn(min = 48.dp)
@@ -1588,11 +1546,9 @@ private fun SettingsMetricTile(
     label: String,
     modifier: Modifier = Modifier
 ) {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     Surface(
         shape = RoundedCornerShape(15.dp),
-        color = if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(0.9.dp, if (isDark) MaterialTheme.colorScheme.outline.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outlineVariant),
+        color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = modifier
     ) {
         Column(
@@ -1615,7 +1571,7 @@ private fun SettingsMetricTile(
                 fontSize = 12.sp,
                 lineHeight = 15.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1629,13 +1585,11 @@ private fun SettingsStatusRow(
     title: String,
     statusText: String
 ) {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow)
-            .border(0.9.dp, if (isDark) MaterialTheme.colorScheme.outline.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
@@ -1665,14 +1619,14 @@ private fun SettingsStatusRow(
         Spacer(modifier = Modifier.width(8.dp))
         Surface(
             shape = RoundedCornerShape(50),
-            color = MaterialTheme.colorScheme.primaryContainer
+            color = MaterialTheme.colorScheme.primary
         ) {
             Text(
                 text = statusText,
                 fontFamily = OutfitFontFamily,
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                color = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.5.dp)
             )
         }
@@ -1691,10 +1645,8 @@ private fun SettingsSectionCard(
     headerTestTag: String? = null,
     content: @Composable () -> Unit
 ) {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val cardShape = RoundedCornerShape(24.dp)
-    val cardBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainerLowest
-    val defaultBorder = if (isDark) MaterialTheme.colorScheme.outline.copy(alpha = 0.40f) else MaterialTheme.colorScheme.outlineVariant
+    val cardBg = MaterialTheme.colorScheme.surfaceContainerLowest
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
         animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
@@ -1705,11 +1657,6 @@ private fun SettingsSectionCard(
             .fillMaxWidth()
             .clip(cardShape)
             .background(cardBg)
-            .border(
-                width = if (expanded) 1.25.dp else 0.95.dp,
-                color = if (expanded) accent.copy(alpha = 0.55f) else defaultBorder,
-                shape = cardShape
-            )
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -1726,11 +1673,18 @@ private fun SettingsSectionCard(
                     modifier = Modifier
                         .size(42.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(accent.copy(alpha = 0.14f))
-                        .border(0.8.dp, accent.copy(alpha = 0.25f), RoundedCornerShape(14.dp)),
+                        .background(
+                            if (expanded) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceContainerHigh
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(21.dp))
+                    Icon(
+                        icon,
+                        contentDescription = null,
+                        tint = if (expanded) MaterialTheme.colorScheme.onPrimaryContainer else accent,
+                        modifier = Modifier.size(21.dp)
+                    )
                 }
                 Text(
                     text = title,
@@ -1746,8 +1700,7 @@ private fun SettingsSectionCard(
                 if (!expanded && !statusBadge.isNullOrBlank()) {
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = statusBadgeColor.copy(alpha = 0.15f),
-                        border = BorderStroke(0.7.dp, statusBadgeColor.copy(alpha = 0.30f))
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh
                     ) {
                         Text(
                             text = statusBadge,
@@ -1765,7 +1718,7 @@ private fun SettingsSectionCard(
                 Icon(
                     imageVector = Icons.Filled.ExpandMore,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .size(21.dp)
                         .rotate(chevronRotation)
@@ -1784,7 +1737,7 @@ private fun SettingsSectionCard(
                 ) {
                     HorizontalDivider(
                         modifier = Modifier.padding(bottom = 14.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)
+                        color = MaterialTheme.colorScheme.outlineVariant
                     )
                     content()
                 }

@@ -8,7 +8,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -70,7 +69,6 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -86,6 +84,7 @@ import com.example.service.ContactsLoader
 import com.example.service.MengiTexNotificationManager
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.PlusJakartaSansFontFamily
 import java.text.SimpleDateFormat
@@ -136,18 +135,13 @@ fun MessageReactionPopView(
     val isSecret = message.isSecretBurnAfterRead
     val isOutgoing = message.direction == MessageDirection.OUTGOING
 
-    val scaleAnim = remember { Animatable(0.93f) }
-    val alphaAnim = remember { Animatable(0f) }
+    val scaleAnim = remember { Animatable(0.95f) }
     LaunchedEffect(message.id) {
-        scaleAnim.snapTo(0.93f)
-        alphaAnim.snapTo(0f)
+        scaleAnim.snapTo(0.95f)
         scaleAnim.animateTo(
             targetValue = 1f,
             animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMedium)
         )
-    }
-    LaunchedEffect(message.id) {
-        alphaAnim.animateTo(1f, animationSpec = tween(120))
     }
 
     var showMoreEmojis by remember { mutableStateOf(false) }
@@ -162,7 +156,7 @@ fun MessageReactionPopView(
         SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(message.timestamp))
     }
 
-    val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val isLightSurface = !LocalIsDarkTheme.current
     val popShellBg = MaterialTheme.colorScheme.background
     val popCardBg = if (isLightSurface) {
         MaterialTheme.colorScheme.surfaceContainerLowest
@@ -179,12 +173,6 @@ fun MessageReactionPopView(
     } else {
         MaterialTheme.colorScheme.surfaceContainerHigh
     }
-    val popBorderColor = if (isLightSurface) {
-        MaterialTheme.colorScheme.outlineVariant
-    } else {
-        MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-    }
-    val popCardBorder = BorderStroke(0.95.dp, popBorderColor)
 
     val verticalBias = remember(anchorYFraction) {
         ((anchorYFraction - 0.5f) * 2f).coerceIn(-0.68f, 0.68f)
@@ -199,7 +187,6 @@ fun MessageReactionPopView(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = if (isLightSurface) 0.24f else 0.50f))
                 .systemBarsPadding()
                 .clickable(
                     interactionSource = backdropInteraction,
@@ -229,7 +216,6 @@ fun MessageReactionPopView(
                     .graphicsLayer {
                         scaleX = scaleAnim.value
                         scaleY = scaleAnim.value
-                        alpha = alphaAnim.value
                         transformOrigin = TransformOrigin(
                             pivotFractionX = if (isOutgoing) 1f else 0f,
                             pivotFractionY = anchorYFraction.coerceIn(0.15f, 0.85f)
@@ -242,7 +228,6 @@ fun MessageReactionPopView(
                 Surface(
                     shape = RoundedCornerShape(28.dp),
                     color = popCardBg,
-                    border = popCardBorder,
                     tonalElevation = 0.dp,
                     shadowElevation = 0.dp,
                     modifier = Modifier
@@ -278,7 +263,6 @@ fun MessageReactionPopView(
                                     },
                                     shape = CircleShape,
                                     color = popControlBg,
-                                    border = BorderStroke(0.75.dp, popBorderColor),
                                     modifier = Modifier
                                         .size(34.dp)
                                         .testTag("reaction_clear_pill")
@@ -297,7 +281,6 @@ fun MessageReactionPopView(
                                 onClick = { showMoreEmojis = !showMoreEmojis },
                                 shape = CircleShape,
                                 color = if (showMoreEmojis) MaterialTheme.colorScheme.primaryContainer else popControlBg,
-                                border = BorderStroke(0.75.dp, popBorderColor),
                                 modifier = Modifier
                                     .size(34.dp)
                                     .testTag("reaction_more_emojis_button")
@@ -346,7 +329,6 @@ fun MessageReactionPopView(
                 Surface(
                     shape = RoundedCornerShape(24.dp),
                     color = popShellBg,
-                    border = popCardBorder,
                     tonalElevation = 0.dp,
                     shadowElevation = 0.dp,
                     modifier = Modifier
@@ -370,7 +352,6 @@ fun MessageReactionPopView(
                         Surface(
                             shape = RoundedCornerShape(16.dp),
                             color = popHeaderBg,
-                            border = BorderStroke(0.85.dp, popBorderColor),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -432,7 +413,7 @@ fun MessageReactionPopView(
                                                 fontWeight = FontWeight.SemiBold,
                                                 fontSize = 11.sp
                                             ),
-                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                     Text(
@@ -457,7 +438,6 @@ fun MessageReactionPopView(
                                 onClick = { onCopySpecificText(detectedOtp) },
                                 shape = RoundedCornerShape(14.dp),
                                 color = MaterialTheme.colorScheme.primaryContainer,
-                                border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("pop_copy_otp_button")
@@ -508,7 +488,6 @@ fun MessageReactionPopView(
                                 onClick = { onCallPhoneNumber(num) },
                                 shape = RoundedCornerShape(14.dp),
                                 color = MaterialTheme.colorScheme.secondaryContainer,
-                                border = BorderStroke(0.85.dp, popBorderColor),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("pop_call_number_button")
@@ -522,7 +501,7 @@ fun MessageReactionPopView(
                                         modifier = Modifier
                                             .size(30.dp)
                                             .clip(RoundedCornerShape(9.dp))
-                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                                            .background(MaterialTheme.colorScheme.primaryContainer),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
@@ -547,7 +526,7 @@ fun MessageReactionPopView(
                                     Icon(
                                         imageVector = Icons.Filled.ChevronRight,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.72f),
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                         modifier = Modifier.size(17.dp)
                                     )
                                 }
@@ -565,7 +544,6 @@ fun MessageReactionPopView(
                                     label = if (isSw) "Jibu" else "Reply",
                                     accentColor = MaterialTheme.colorScheme.primary,
                                     cardBg = popCardBg,
-                                    borderColor = popBorderColor,
                                     testTag = "hold_action_quote_reply",
                                     onClick = onQuoteReply,
                                     modifier = Modifier.weight(1f)
@@ -575,7 +553,6 @@ fun MessageReactionPopView(
                                     label = if (isSw) "Nakili" else "Copy",
                                     accentColor = MaterialTheme.colorScheme.primary,
                                     cardBg = popCardBg,
-                                    borderColor = popBorderColor,
                                     testTag = "hold_action_copy",
                                     onClick = onCopy,
                                     modifier = Modifier.weight(1f)
@@ -585,7 +562,6 @@ fun MessageReactionPopView(
                                     label = if (isSw) "Tuma" else "Forward",
                                     accentColor = MaterialTheme.colorScheme.secondary,
                                     cardBg = popCardBg,
-                                    borderColor = popBorderColor,
                                     testTag = "hold_action_forward",
                                     onClick = onForward,
                                     modifier = Modifier.weight(1f)
@@ -595,7 +571,6 @@ fun MessageReactionPopView(
                                     label = if (isSw) "Shiriki" else "Share",
                                     accentColor = MaterialTheme.colorScheme.tertiary,
                                     cardBg = popCardBg,
-                                    borderColor = popBorderColor,
                                     testTag = "hold_action_share",
                                     onClick = onShare,
                                     modifier = Modifier.weight(1f)
@@ -607,7 +582,6 @@ fun MessageReactionPopView(
                         Surface(
                             shape = RoundedCornerShape(18.dp),
                             color = popCardBg,
-                            border = popCardBorder,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.fillMaxWidth()) {
@@ -669,8 +643,7 @@ fun MessageReactionPopView(
                         Surface(
                             onClick = onMoveToTrash,
                             shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = if (isLightSurface) 0.65f else 0.45f),
-                            border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
+                            color = MaterialTheme.colorScheme.errorContainer,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
@@ -713,7 +686,7 @@ private fun PopSectionDivider() {
     HorizontalDivider(
         modifier = Modifier.padding(start = 56.dp, end = 14.dp),
         thickness = 0.75.dp,
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+        color = MaterialTheme.colorScheme.outlineVariant
     )
 }
 
@@ -723,7 +696,6 @@ private fun PopQuickActionTile(
     label: String,
     accentColor: Color,
     cardBg: Color,
-    borderColor: Color,
     testTag: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -732,7 +704,6 @@ private fun PopQuickActionTile(
         onClick = onClick,
         shape = RoundedCornerShape(16.dp),
         color = cardBg,
-        border = BorderStroke(0.9.dp, borderColor),
         modifier = modifier
             .heightIn(min = 66.dp)
             .testTag(testTag)
@@ -746,7 +717,7 @@ private fun PopQuickActionTile(
                 modifier = Modifier
                     .size(32.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(accentColor.copy(alpha = 0.14f)),
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -781,8 +752,7 @@ private fun EmojiReactionChip(
     Surface(
         onClick = onClick,
         shape = CircleShape,
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-        border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = modifier.size(38.dp)
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -815,7 +785,7 @@ private fun PopMenuRow(
             modifier = Modifier
                 .size(32.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(tint.copy(alpha = 0.13f)),
+                .background(MaterialTheme.colorScheme.surfaceContainerLow),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -844,7 +814,7 @@ private fun PopMenuRow(
         Icon(
             imageVector = Icons.Filled.ChevronRight,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(16.dp)
         )
     }

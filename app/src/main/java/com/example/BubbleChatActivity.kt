@@ -12,11 +12,11 @@ import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,11 +59,12 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SimCard
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -81,7 +82,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -105,6 +105,7 @@ import com.example.service.SmsDispatchManager
 import com.example.service.SmsStealthReceiver
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.screens.extractInitials
+import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.SiriSmsTheme
 import com.example.ui.theme.android17AvatarColors
 import kotlinx.coroutines.Dispatchers
@@ -255,8 +256,9 @@ class BubbleChatActivity : ComponentActivity() {
             }
 
             val allMessages by repository.activeMessages.collectAsState(initial = emptyList())
+            val systemIsDark = isSystemInDarkTheme()
 
-            val resolvedBubbleDark = settings.resolveIsDarkTheme(androidx.compose.foundation.isSystemInDarkTheme())
+            val resolvedBubbleDark = settings.resolveIsDarkTheme(systemIsDark)
             SiriSmsTheme(
                 darkTheme = resolvedBubbleDark,
                 securityLevel = settings.securityLevel,
@@ -549,7 +551,7 @@ private fun BubbleChatContent(
         }
     }
 
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val isDark = LocalIsDarkTheme.current
     val (avatarBg, avatarFg) = remember(activeCanonicalKey, activeSenderName, isDark) {
         android17AvatarColors(activeCanonicalKey.ifBlank { activeSenderName.ifBlank { "MengiTex" } }, isDark)
     }
@@ -852,8 +854,7 @@ private fun BubbleChatContent(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         modifier = Modifier.weight(1f)
                     ) {
                         Row(
@@ -948,15 +949,6 @@ private fun BubbleChatContent(
                                 isSelected = false,
                                 hasUnread = thread.unreadCount > 0,
                                 isBlockedAd = thread.isBlockedAdThread
-                            ),
-                            border = androidx.compose.foundation.BorderStroke(
-                                1.dp,
-                                com.example.ui.theme.conversationRowBorderColor(
-                                    isDark = isDark,
-                                    isSelected = false,
-                                    hasUnread = thread.unreadCount > 0,
-                                    isBlockedAd = thread.isBlockedAdThread
-                                )
                             ),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -1218,7 +1210,7 @@ private fun BubbleChatContent(
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontSize = 10.sp
+                                        fontSize = 11.5.sp
                                     )
                                 }
                             }
@@ -1451,25 +1443,33 @@ private fun BubbleChatContent(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        OutlinedButton(
+                        FilledTonalButton(
                             onClick = {
                                 copyBubbleText(heldMsg.body)
                                 heldBubbleMessage = null
                             },
                             shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            ),
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("Copy")
                         }
-                        OutlinedButton(
+                        FilledTonalButton(
                             onClick = {
                                 val snippet = heldMsg.body.replace("\n", " ").take(45)
                                 replyText = "❝ $snippet ❞\n$replyText"
                                 heldBubbleMessage = null
                             },
                             shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            ),
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = null, modifier = Modifier.size(15.dp))
@@ -1482,7 +1482,7 @@ private fun BubbleChatContent(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        OutlinedButton(
+                        FilledTonalButton(
                             onClick = {
                                 val bodyToShare = heldMsg.body
                                 heldBubbleMessage = null
@@ -1495,6 +1495,10 @@ private fun BubbleChatContent(
                                 }
                             },
                             shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            ),
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(15.dp))
@@ -1670,7 +1674,6 @@ private fun BubbleMessageRow(
             Surface(
                 shape = bubbleShape,
                 color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier
                     .widthIn(max = 285.dp)
                     .clip(bubbleShape)

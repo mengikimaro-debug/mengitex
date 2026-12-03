@@ -26,10 +26,11 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -130,9 +131,13 @@ fun HiddenLogsScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            OutlinedButton(
+                            FilledTonalButton(
                                 onClick = onImportStorageFile,
                                 shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                ),
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                 modifier = Modifier
                                     .weight(1f)
@@ -142,9 +147,13 @@ fun HiddenLogsScreen(
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Text(s.vaultImportFileBtn, style = MaterialTheme.typography.labelSmall)
                             }
-                            OutlinedButton(
+                            FilledTonalButton(
                                 onClick = onImportPhotoMedia,
                                 shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                ),
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                 modifier = Modifier
                                     .weight(1f)
@@ -213,9 +222,13 @@ fun HiddenLogsScreen(
                 ) {
                     Text(s.activityLogsHeader(logs.size), style = MaterialTheme.typography.titleMedium)
                     if (logs.isNotEmpty()) {
-                        OutlinedButton(
+                        FilledTonalButton(
                             onClick = onClearLogs,
                             shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer
+                            ),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                         ) {
                             Text(s.btnClearLogs, style = MaterialTheme.typography.labelSmall)
@@ -295,6 +308,8 @@ fun HiddenLogsScreen(
         var body by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showCreateFileDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp,
             title = { Text(s.encryptDialogTitle) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -335,6 +350,8 @@ fun HiddenLogsScreen(
     openedFilePair?.let { (fileName, decrypted) ->
         AlertDialog(
             onDismissRequest = { openedFilePair = null },
+            containerColor = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp,
             icon = { Icon(Icons.Filled.EnhancedEncryption, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
             title = { Text(fileName, style = MaterialTheme.typography.titleMedium) },
             text = {

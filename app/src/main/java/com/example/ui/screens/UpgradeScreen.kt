@@ -6,7 +6,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -59,6 +58,7 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -112,6 +112,7 @@ import com.example.ui.components.SystemPartsUpgradePanel
 import com.example.ui.components.SystemUpgradeAllState
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.theme.matteSwitchColors
 import kotlinx.coroutines.launch
 import java.io.File
 import java.text.SimpleDateFormat
@@ -946,16 +947,12 @@ fun UpgradeScreen(
                                     val stepNum = idx + 1
                                     val reached = activeStage >= stepNum
                                     val current = activeStage == stepNum && selfInstallCompletedTag == null
-                                    val barColor by animateColorAsState(
-                                        targetValue = when {
-                                            selfInstallCompletedTag != null -> primaryColor
-                                            current -> tertiaryColor
-                                            reached -> primaryColor
-                                            else -> MaterialTheme.colorScheme.surfaceContainerHighest
-                                        },
-                                        animationSpec = tween(200, easing = com.example.ui.components.MengiStandardEasing),
-                                        label = "upgrade_stage_$idx"
-                                    )
+                                    val barColor = when {
+                                        selfInstallCompletedTag != null -> primaryColor
+                                        current -> tertiaryColor
+                                        reached -> primaryColor
+                                        else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                                    }
                                     Column(
                                         modifier = Modifier.weight(1f),
                                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1267,16 +1264,8 @@ fun UpgradeScreen(
                                     )
                                     channels.forEach { (ch, label) ->
                                         val selected = settings.githubUpdateChannel == ch
-                                        val bg by animateColorAsState(
-                                            targetValue = if (selected) primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-                                            animationSpec = tween(180, easing = com.example.ui.components.MengiStandardEasing),
-                                            label = "hub_ch_bg"
-                                        )
-                                        val fg by animateColorAsState(
-                                            targetValue = if (selected) onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            animationSpec = tween(180, easing = com.example.ui.components.MengiStandardEasing),
-                                            label = "hub_ch_fg"
-                                        )
+                                        val bg = if (selected) primaryContainer else MaterialTheme.colorScheme.surfaceContainer
+                                        val fg = if (selected) onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
                                         Box(
                                             modifier = Modifier
                                                 .weight(1f)
@@ -1319,6 +1308,7 @@ fun UpgradeScreen(
                                 Switch(
                                     checked = settings.githubAutoCheckUpdates,
                                     onCheckedChange = onAutoCheckChange,
+                                    colors = matteSwitchColors(),
                                     modifier = Modifier.testTag("upgrade_hub_auto_check_switch")
                                 )
                             }
@@ -1373,6 +1363,11 @@ fun UpgradeScreen(
                                                 onUpdateRepoChange(repoName)
                                                 runLiveCheck(repoName, settings.githubUpdateChannel)
                                             },
+                                            border = null,
+                                            colors = AssistChipDefaults.assistChipColors(
+                                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                labelColor = MaterialTheme.colorScheme.onSurface
+                                            ),
                                             label = {
                                                 Text(
                                                     text = repoName,
@@ -1608,7 +1603,8 @@ fun UpgradeScreen(
     if (showEditRepoDialog) {
         AlertDialog(
             onDismissRequest = { showEditRepoDialog = false },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            containerColor = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp,
             icon = {
                 Icon(
                     imageVector = Icons.Filled.SystemUpdate,

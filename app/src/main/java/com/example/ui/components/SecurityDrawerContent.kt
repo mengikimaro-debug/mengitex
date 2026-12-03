@@ -1,15 +1,12 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -64,7 +61,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -77,7 +73,6 @@ import com.example.ui.DrawerDestination
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.PlusJakartaSansFontFamily
-import com.example.ui.theme.securityLevelColor
 import kotlin.math.roundToInt
 
 /**
@@ -99,13 +94,7 @@ fun SecurityDrawerContent(
     onClose: (() -> Unit)? = null
 ) {
     val s = LocalAppStrings.current
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val targetLevelColor = securityLevelColor(settings.securityLevel, isDark)
-    val levelAccent by animateColorAsState(
-        targetValue = targetLevelColor,
-        animationSpec = tween(260, easing = MengiStandardEasing),
-        label = "drawer_level_accent"
-    )
+    val levelAccent = MaterialTheme.colorScheme.primary
 
     val drawerSolidBg = MaterialTheme.colorScheme.background
     val drawerCardBg = MaterialTheme.colorScheme.surfaceContainerLowest
@@ -129,9 +118,8 @@ fun SecurityDrawerContent(
         shape = popShape,
         color = drawerSolidBg,
         contentColor = drawerTitleColor,
-        border = BorderStroke(1.dp, drawerCardBorder),
         tonalElevation = 0.dp,
-        shadowElevation = 6.dp
+        shadowElevation = 0.dp
     ) {
         Column(
             modifier = Modifier
@@ -148,11 +136,6 @@ fun SecurityDrawerContent(
                     .padding(horizontal = 12.dp)
                     .clip(heroShape)
                     .background(MaterialTheme.colorScheme.primaryContainer)
-                    .border(
-                        width = 1.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                        shape = heroShape
-                    )
             ) {
                 Row(
                     modifier = Modifier
@@ -161,12 +144,6 @@ fun SecurityDrawerContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    MengiTexLogoMark(
-                        size = 42.dp,
-                        cornerRadius = 13.dp,
-                        showGlow = false,
-                        modifier = Modifier.testTag("drawer_brand_logo")
-                    )
                     Column(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -213,7 +190,7 @@ fun SecurityDrawerContent(
                                     Icon(
                                         imageVector = Icons.Filled.SimCard,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                         modifier = Modifier.size(12.dp)
                                     )
                                     Text(
@@ -222,7 +199,7 @@ fun SecurityDrawerContent(
                                         fontSize = 12.sp,
                                         lineHeight = 15.sp,
                                         fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -257,7 +234,6 @@ fun SecurityDrawerContent(
                     .padding(horizontal = 12.dp),
                 shape = RoundedCornerShape(22.dp),
                 color = drawerCardBg,
-                border = BorderStroke(0.85.dp, drawerCardBorder),
                 tonalElevation = 0.dp,
                 shadowElevation = 0.dp
             ) {
@@ -281,7 +257,7 @@ fun SecurityDrawerContent(
                                 modifier = Modifier
                                     .size(38.dp)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(levelAccent.copy(alpha = 0.14f)),
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
@@ -320,7 +296,7 @@ fun SecurityDrawerContent(
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(50),
-                                color = levelAccent.copy(alpha = 0.15f)
+                                color = MaterialTheme.colorScheme.primaryContainer
                             ) {
                                 Text(
                                     text = "${settings.securityLevel}/5",
@@ -357,11 +333,7 @@ fun SecurityDrawerContent(
                             ) {
                                 for (seg in 1..5) {
                                     val active = seg <= settings.securityLevel
-                                    val segColor by animateColorAsState(
-                                        targetValue = if (active) securityLevelColor(seg, isDark) else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        animationSpec = tween(220, easing = MengiStandardEasing),
-                                        label = "seg_color_$seg"
-                                    )
+                                    val segColor = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh
                                     val segHeight by animateDpAsState(
                                         targetValue = if (active) 5.5.dp else 3.5.dp,
                                         animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium),
@@ -531,7 +503,6 @@ private fun DrawerGroupCard(
                 .fillMaxWidth()
                 .clip(groupShape)
                 .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                .border(0.85.dp, MaterialTheme.colorScheme.outlineVariant, groupShape)
         ) {
             Column(content = content)
         }
@@ -543,7 +514,7 @@ private fun DrawerSubtleDivider(borderColor: Color) {
     HorizontalDivider(
         modifier = Modifier.padding(start = 60.dp, end = 14.dp),
         thickness = 0.7.dp,
-        color = borderColor.copy(alpha = 0.75f)
+        color = borderColor
     )
 }
 
@@ -561,7 +532,7 @@ private fun DrawerActionTile(
 ) {
     Surface(
         onClick = onClick,
-        color = Color.Transparent,
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         modifier = Modifier
@@ -579,7 +550,7 @@ private fun DrawerActionTile(
                 modifier = Modifier
                     .size(36.dp)
                     .clip(RoundedCornerShape(11.dp))
-                    .background(accentColor.copy(alpha = 0.14f)),
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -635,7 +606,7 @@ private fun DrawerActionTile(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = null,
-                    tint = subColor.copy(alpha = 0.80f),
+                    tint = subColor,
                     modifier = Modifier.size(19.dp)
                 )
             }

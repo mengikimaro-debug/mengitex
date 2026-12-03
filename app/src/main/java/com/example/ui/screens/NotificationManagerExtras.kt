@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -28,11 +27,12 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -59,6 +59,8 @@ import com.example.security.NotificationPreviewMode
 import com.example.security.NotificationPriorityLevel
 import com.example.security.SecuritySettings
 import com.example.security.SmsAdBlockerEngine
+import com.example.ui.theme.MatteLightOnPrimary
+import com.example.ui.theme.MatteLightTextPrimary
 
 /**
  * Quick 1-Tap Notification Profile selector inside the Hero Master Card.
@@ -125,6 +127,7 @@ internal fun NotificationQuickProfilesRow(
                 FilterChip(
                     selected = isSelected,
                     onClick = { onApplyPreset(preset) },
+                    border = null,
                     leadingIcon = {
                         Icon(
                             imageVector = icon,
@@ -134,9 +137,12 @@ internal fun NotificationQuickProfilesRow(
                     },
                     label = { Text(label) },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                        selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
                     ),
                     modifier = Modifier.testTag("notif_preset_${preset.name.lowercase()}")
                 )
@@ -161,7 +167,7 @@ internal fun NotificationLedColorPicker(
             0xFF4F5D75L to (if (isSw) "Kijivu Tulivu" else "Slate Grey"),
             0xFF7D5342L to (if (isSw) "Udongo Tulivu" else "Muted Terracotta"),
             0xFF8C3B38L to (if (isSw) "Nyekundu Tulivu" else "Dusty Crimson"),
-            0xFFD6D3CBL to (if (isSw) "Off-White" else "Off-White")
+            0xFFA8A59DL to (if (isSw) "Jiwe Tulivu" else "Muted Stone")
         )
     }
 
@@ -185,7 +191,7 @@ internal fun NotificationLedColorPicker(
             swatches.forEach { (argb, name) ->
                 val swatchColor = Color(argb)
                 val isSelected = selectedColorArgb == argb
-                val checkTint = if (swatchColor.luminance() > 0.55f) Color(0xFF1F2421) else Color(0xFFFAF8F4)
+                val checkTint = if (swatchColor.luminance() > 0.35f) MatteLightTextPrimary else MatteLightOnPrimary
                 Box(
                     modifier = Modifier
                         .size(48.dp)
@@ -197,27 +203,30 @@ internal fun NotificationLedColorPicker(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
+                            .size(38.dp)
                             .clip(CircleShape)
-                            .background(if (enabled) swatchColor else swatchColor.copy(alpha = 0.4f))
-                            .border(
-                                width = if (isSelected) 2.5.dp else 1.dp,
-                                color = if (isSelected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-                                },
-                                shape = CircleShape
-                            ),
+                            .background(
+                                if (isSelected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.surfaceContainerHigh
+                            )
+                            .padding(3.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        if (isSelected) {
-                            Icon(
-                                imageVector = Icons.Filled.Check,
-                                contentDescription = null,
-                                tint = checkTint,
-                                modifier = Modifier.size(16.dp)
-                            )
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(if (enabled) swatchColor else MaterialTheme.colorScheme.surfaceContainerHigh),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = null,
+                                    tint = checkTint,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -269,10 +278,13 @@ internal fun NotificationPrioritySelector(
                     selected = selectedLevel == level,
                     enabled = enabled,
                     onClick = { onSelectPriority(level) },
+                    border = null,
                     label = { Text(label) },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                     ),
                     modifier = Modifier.testTag("notif_priority_${level.name.lowercase()}")
                 )
@@ -344,10 +356,13 @@ internal fun NotificationSmartRemindersCard(
                     selected = settings.notifRepeatCount == count,
                     enabled = settings.notificationsMasterEnabled,
                     onClick = { onRepeatSettingsChange(count, settings.notifRepeatIntervalMinutes) },
+                    border = null,
                     label = { Text(label) },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                     ),
                     modifier = Modifier.testTag("notif_repeat_count_$count")
                 )
@@ -374,10 +389,13 @@ internal fun NotificationSmartRemindersCard(
                         selected = settings.notifRepeatIntervalMinutes == mins,
                         enabled = settings.notificationsMasterEnabled,
                         onClick = { onRepeatSettingsChange(settings.notifRepeatCount, mins) },
+                        border = null,
                         label = { Text(if (isSw) "Dak $mins" else "$mins min") },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                         ),
                         modifier = Modifier.testTag("notif_repeat_interval_$mins")
                     )
@@ -416,10 +434,13 @@ internal fun NotificationSmartRemindersCard(
                     selected = settings.inAppPopDurationSeconds == secs,
                     enabled = settings.notificationsMasterEnabled && settings.inAppPopBannerEnabled,
                     onClick = { onInAppPopDurationChange(secs) },
+                    border = null,
                     label = { Text(if (isSw) "Sek $secs" else "${secs}s") },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                     ),
                     modifier = Modifier.testTag("notif_pop_duration_$secs")
                 )
@@ -531,6 +552,12 @@ internal fun NotificationVipSendersCard(
                     FilterChip(
                         selected = false,
                         onClick = { onAddVipSender(addr) },
+                        border = null,
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.primary
+                        ),
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Filled.Star,
@@ -567,7 +594,7 @@ internal fun NotificationVipSendersCard(
                 settings.vipNotificationSenders.sorted().forEach { senderKey ->
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -603,9 +630,13 @@ internal fun NotificationVipSendersCard(
                         }
                     }
                 }
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = onClearAllVipSenders,
                     shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("notif_vip_clear_all_btn")

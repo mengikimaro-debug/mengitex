@@ -8,8 +8,12 @@ import com.example.ui.theme.LightBg
 import com.example.ui.theme.LightConvRowBg
 import com.example.ui.theme.LightSurface
 import com.example.ui.theme.LightSurfaceLow
+import com.example.ui.theme.MatteDarkSelectedRow
+import com.example.ui.theme.MatteDarkSurface
+import com.example.ui.theme.MatteDarkUnreadRow
+import com.example.ui.theme.MatteLightSelectedRow
+import com.example.ui.theme.MatteLightUnreadRow
 import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.securityLevelPalette
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import org.junit.Assert.assertEquals
@@ -67,27 +71,29 @@ class ExampleUnitTest {
     @Test
     fun lightThemeOffWhiteAndConversationListColorsAreDistinct() {
         assertNotEquals(Color.White, LightBg)
-        assertTrue(LightBg.luminance() > 0.85f)
+        assertTrue(LightBg.luminance() in 0.30f..0.50f)
 
-        val palette = securityLevelPalette(4)
-        val lightNormal = LightConvRowBg
-        val lightUnread = palette.lightUnreadRowBg
-        val lightSelected = palette.lightSelectedRowBg
+        val lightNormal = LightSurface
+        val lightUnread = MatteLightUnreadRow
+        val lightSelected = MatteLightSelectedRow
         assertNotEquals(LightBg, lightNormal)
         assertNotEquals(LightSurfaceLow, lightNormal)
         assertNotEquals(lightNormal, lightUnread)
         assertNotEquals(lightUnread, lightSelected)
 
-        val darkNormal = palette.darkSurfaceLowest
-        val darkUnread = palette.darkUnreadRowBg
-        val darkSelected = palette.darkSelectedRowBg
+        val darkNormal = MatteDarkSurface
+        val darkUnread = MatteDarkUnreadRow
+        val darkSelected = MatteDarkSelectedRow
         assertNotEquals(ObsidianBg, darkNormal)
         assertNotEquals(darkNormal, darkUnread)
         assertNotEquals(darkUnread, darkSelected)
 
         val defaultSettings = SecuritySettings()
-        assertEquals(AppThemeMode.LIGHT, defaultSettings.themeMode)
-        assertFalse(defaultSettings.resolveIsDarkTheme(systemIsDark = true))
+        assertEquals(AppThemeMode.SYSTEM, defaultSettings.themeMode)
+        assertTrue(defaultSettings.resolveIsDarkTheme(systemIsDark = true))
+        assertFalse(defaultSettings.resolveIsDarkTheme(systemIsDark = false))
+        assertFalse(defaultSettings.copy(themeMode = AppThemeMode.LIGHT).resolveIsDarkTheme(systemIsDark = true))
+        assertTrue(defaultSettings.copy(themeMode = AppThemeMode.DARK).resolveIsDarkTheme(systemIsDark = false))
     }
 
     @Test

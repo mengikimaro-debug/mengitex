@@ -249,6 +249,7 @@ fun UsageDashboardScreen(
                             FilterChip(
                                 selected = selectedDays == days,
                                 onClick = { selectedDays = days },
+                                border = null,
                                 label = {
                                     Text(
                                         text = label,
@@ -257,8 +258,10 @@ fun UsageDashboardScreen(
                                     )
                                 },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                                 ),
                                 modifier = Modifier.testTag("dashboard_range_${days}d")
                             )
@@ -326,12 +329,26 @@ fun UsageDashboardScreen(
                                 FilterChip(
                                     selected = !isBarMode,
                                     onClick = { isBarMode = false },
+                                    border = null,
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                    ),
                                     label = { Text(s.dashboardChartArea, style = MaterialTheme.typography.labelSmall) },
                                     modifier = Modifier.testTag("dashboard_mode_area")
                                 )
                                 FilterChip(
                                     selected = isBarMode,
                                     onClick = { isBarMode = true },
+                                    border = null,
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                    ),
                                     label = { Text(s.dashboardChartBar, style = MaterialTheme.typography.labelSmall) },
                                     modifier = Modifier.testTag("dashboard_mode_bar")
                                 )

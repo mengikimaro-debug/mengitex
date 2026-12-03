@@ -12,10 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -89,7 +86,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -123,8 +119,10 @@ import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.i18n.stringsFor
 import com.example.ui.screens.extractInitials
-import com.example.ui.theme.AuraMintOnline
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.LocalIsDarkTheme
+import com.example.ui.theme.MatteDeliveredAccentDark
+import com.example.ui.theme.MatteDeliveredAccentLight
 import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.PlusJakartaSansFontFamily
 import com.example.ui.theme.SiriSmsTheme
@@ -165,7 +163,8 @@ class QuickSmsPopActivity : ComponentActivity() {
                 initial = LiveSmsEventBus.cachedSettings ?: SecuritySettings()
             )
             val allMessages by repository.activeMessages.collectAsState(initial = emptyList())
-            val resolvedDark = settings.resolveIsDarkTheme(isSystemInDarkTheme())
+            val systemIsDark = isSystemInDarkTheme()
+            val resolvedDark = settings.resolveIsDarkTheme(systemIsDark)
             val appStrings = remember(settings.language) { stringsFor(settings.language) }
 
             androidx.compose.runtime.CompositionLocalProvider(LocalAppStrings provides appStrings) {
@@ -244,7 +243,7 @@ private fun QuickSmsPopViewContent(
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val isSw = settings.language == AppLanguage.SW
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val isDark = LocalIsDarkTheme.current
     val isImeVisible = WindowInsets.ime.getBottom(density) > 0
 
     var activePhone by remember(intentVersion) { mutableStateOf(initialPhone) }
@@ -491,10 +490,9 @@ private fun QuickSmsPopViewContent(
     }
 
     val cardBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainerLowest
-    val wellBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow
-    val cardBorder = if (isDark) MaterialTheme.colorScheme.outline.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant
-    val wellBorder = if (isDark) MaterialTheme.colorScheme.outline.copy(alpha = 0.34f) else MaterialTheme.colorScheme.outlineVariant
-    val deliveredAccent = if (isDark) Color(0xFF34D399) else Color(0xFF047857)
+    val wellBg = MaterialTheme.colorScheme.surfaceContainerHigh
+    val dividerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val deliveredAccent = if (isDark) MatteDeliveredAccentDark else MatteDeliveredAccentLight
     val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
 
     val quickReplies = remember(isSw) {
@@ -508,6 +506,7 @@ private fun QuickSmsPopViewContent(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -536,12 +535,11 @@ private fun QuickSmsPopViewContent(
             enter = slideInVertically(
                 animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMedium),
                 initialOffsetY = { it / 4 }
-            ) + fadeIn(tween(150))
+            )
         ) {
             Surface(
                 shape = RoundedCornerShape(24.dp),
                 color = cardBg,
-                border = BorderStroke(1.dp, cardBorder),
                 tonalElevation = 0.dp,
                 shadowElevation = 0.dp,
                 modifier = Modifier
@@ -622,15 +620,15 @@ private fun QuickSmsPopViewContent(
                                 if (activePhone.isNotBlank() && rcsSession.isRcsActiveForRecipient) {
                                     Surface(
                                         shape = RoundedCornerShape(50),
-                                        color = AuraMintOnline.copy(alpha = 0.16f)
+                                        color = MaterialTheme.colorScheme.secondaryContainer
                                     ) {
                                         Text(
                                             text = "RCS",
                                             fontFamily = OutfitFontFamily,
-                                            fontSize = 10.sp,
+                                            fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = deliveredAccent,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                         )
                                     }
                                 }
@@ -640,7 +638,7 @@ private fun QuickSmsPopViewContent(
                                     text = activePhone,
                                     fontFamily = JetBrainsMonoFontFamily,
                                     fontSize = 11.5.sp,
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -702,20 +700,19 @@ private fun QuickSmsPopViewContent(
                             Icon(
                                 imageVector = Icons.Filled.Close,
                                 contentDescription = if (isSw) "Funga" else "Close",
-                                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
                     }
 
-                    HorizontalDivider(color = cardBorder.copy(alpha = 0.55f))
+                    HorizontalDivider(color = dividerColor)
 
                     // 2. Recipient Picker (only when opened without a target phone number)
                     if (activePhone.isBlank()) {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = wellBg,
-                            border = BorderStroke(0.85.dp, wellBorder),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -737,7 +734,7 @@ private fun QuickSmsPopViewContent(
                                             text = if (isSw) "Namba au jina..." else "Number or name...",
                                             fontFamily = PlusJakartaSansFontFamily,
                                             fontSize = 14.sp,
-                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                     BasicTextField(
@@ -799,8 +796,7 @@ private fun QuickSmsPopViewContent(
                                             manualRecipientInput = cPhone
                                         },
                                         shape = RoundedCornerShape(14.dp),
-                                        color = wellBg,
-                                        border = BorderStroke(0.8.dp, wellBorder)
+                                        color = wellBg
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
@@ -818,7 +814,7 @@ private fun QuickSmsPopViewContent(
                                                 Text(
                                                     text = extractInitials(cName),
                                                     fontFamily = OutfitFontFamily,
-                                                    fontSize = 9.5.sp,
+                                                    fontSize = 10.5.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = sFg
                                                 )
@@ -877,10 +873,6 @@ private fun QuickSmsPopViewContent(
                                         } else {
                                             wellBg
                                         },
-                                        border = BorderStroke(
-                                            0.75.dp,
-                                            if (isOut) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f) else wellBorder
-                                        ),
                                         modifier = Modifier.widthIn(max = 286.dp)
                                     ) {
                                         Column(
@@ -903,15 +895,15 @@ private fun QuickSmsPopViewContent(
                                                 Text(
                                                     text = timeFmt.format(Date(msg.timestamp)),
                                                     fontFamily = JetBrainsMonoFontFamily,
-                                                    fontSize = 10.sp,
-                                                    color = (if (isOut) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface).copy(alpha = 0.68f)
+                                                    fontSize = 11.sp,
+                                                    color = if (isOut) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                                 if (isOut) {
                                                     val (icon, tint) = when (effectiveStatus) {
                                                         MessageStatus.DELIVERED -> Icons.Filled.DoneAll to deliveredAccent
-                                                        MessageStatus.SENDING -> Icons.Filled.Schedule to MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.65f)
+                                                        MessageStatus.SENDING -> Icons.Filled.Schedule to MaterialTheme.colorScheme.onPrimaryContainer
                                                         MessageStatus.FAILED -> Icons.Filled.ErrorOutline to MaterialTheme.colorScheme.error
-                                                        else -> Icons.Filled.Done to MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                                                        else -> Icons.Filled.Done to MaterialTheme.colorScheme.onPrimaryContainer
                                                     }
                                                     Icon(
                                                         imageVector = icon,
@@ -941,8 +933,7 @@ private fun QuickSmsPopViewContent(
                                         runCatching { focusRequester.requestFocus() }
                                     },
                                     shape = RoundedCornerShape(50),
-                                    color = wellBg,
-                                    border = BorderStroke(0.8.dp, wellBorder)
+                                    color = wellBg
                                 ) {
                                     Text(
                                         text = chipText,
@@ -986,7 +977,6 @@ private fun QuickSmsPopViewContent(
                                 },
                                 shape = RoundedCornerShape(14.dp),
                                 color = wellBg,
-                                border = BorderStroke(0.8.dp, wellBorder),
                                 modifier = Modifier.height(44.dp)
                             ) {
                                 Row(
@@ -1015,10 +1005,6 @@ private fun QuickSmsPopViewContent(
                             onClick = { isSecretBurn = !isSecretBurn },
                             shape = RoundedCornerShape(14.dp),
                             color = if (isSecretBurn) MaterialTheme.colorScheme.primaryContainer else wellBg,
-                            border = BorderStroke(
-                                0.8.dp,
-                                if (isSecretBurn) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f) else wellBorder
-                            ),
                             modifier = Modifier
                                 .size(44.dp)
                                 .testTag("quick_pop_secret_toggle")
@@ -1027,7 +1013,7 @@ private fun QuickSmsPopViewContent(
                                 Icon(
                                     imageVector = Icons.Filled.EnhancedEncryption,
                                     contentDescription = if (isSw) "Siri" else "Secret",
-                                    tint = if (isSecretBurn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
+                                    tint = if (isSecretBurn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -1036,7 +1022,6 @@ private fun QuickSmsPopViewContent(
                         Surface(
                             shape = RoundedCornerShape(18.dp),
                             color = wellBg,
-                            border = BorderStroke(0.9.dp, wellBorder),
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 44.dp, max = 104.dp)
@@ -1052,7 +1037,7 @@ private fun QuickSmsPopViewContent(
                                         text = if (isSw) rcsSession.composerHintSw else rcsSession.composerHintEn,
                                         fontFamily = PlusJakartaSansFontFamily,
                                         fontSize = 14.5.sp,
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -1084,7 +1069,6 @@ private fun QuickSmsPopViewContent(
                             onClick = { if (canSend) triggerSend() },
                             shape = RoundedCornerShape(16.dp),
                             color = if (canSend) MaterialTheme.colorScheme.primary else wellBg,
-                            border = if (canSend) null else BorderStroke(0.85.dp, wellBorder),
                             modifier = Modifier
                                 .size(44.dp)
                                 .testTag("quick_pop_send_button")
@@ -1093,7 +1077,7 @@ private fun QuickSmsPopViewContent(
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.Send,
                                     contentDescription = if (isSw) "Tuma" else "Send",
-                                    tint = if (canSend) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                                    tint = if (canSend) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(19.dp)
                                 )
                             }

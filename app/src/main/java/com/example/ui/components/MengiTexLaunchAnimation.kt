@@ -5,7 +5,6 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -58,7 +56,6 @@ fun MengiTexLaunchAnimationOverlay(
     val onBgColor = MaterialTheme.colorScheme.onBackground
     val subColor = MaterialTheme.colorScheme.onSurfaceVariant
     val trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
-    val outlineColor = MaterialTheme.colorScheme.outlineVariant
 
     val logoScale = remember(sessionKey) { Animatable(0.80f) }
     val logoAlpha = remember(sessionKey) { Animatable(0f) }
@@ -120,44 +117,6 @@ fun MengiTexLaunchAnimationOverlay(
             verticalArrangement = Arrangement.Center,
             modifier = Modifier.padding(32.dp)
         ) {
-            Box(
-                modifier = Modifier.size(148.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(134.dp)
-                        .graphicsLayer {
-                            scaleX = haloScaleValue
-                            scaleY = haloScaleValue
-                            alpha = logoAlpha.value
-                        }
-                        .clip(CircleShape)
-                        .background(containerColor)
-                        .border(1.dp, outlineColor.copy(alpha = 0.6f), CircleShape)
-                )
-
-                Box(
-                    modifier = Modifier
-                        .size(96.dp)
-                        .graphicsLayer {
-                            scaleX = logoScale.value
-                            scaleY = logoScale.value
-                            alpha = logoAlpha.value
-                        }
-                        .clip(RoundedCornerShape(26.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    MengiTexLogoMark(
-                        size = 96.dp,
-                        cornerRadius = 26.dp,
-                        showGlow = false
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(18.dp))
-
             Text(
                 text = "MengiTex",
                 style = MaterialTheme.typography.headlineMedium.copy(

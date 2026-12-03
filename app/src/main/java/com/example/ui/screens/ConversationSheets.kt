@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.ContactsContract
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -76,7 +75,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -94,6 +92,7 @@ import com.example.service.ContactsLoader
 import com.example.service.DetectedSimCard
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.PlusJakartaSansFontFamily
 import com.example.ui.theme.android17AvatarColors
@@ -126,7 +125,7 @@ fun ContactProfileModalSheet(
     val contactKeystoreFingerprint = remember(normPhone, contactName) {
         VaultCryptoManager.computeKeystoreFingerprint("CONTACT_${normPhone}_$contactName")
     }
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val isDark = LocalIsDarkTheme.current
     val (avatarBg, avatarFg) = remember(normPhone, isDark) {
         android17AvatarColors(normPhone, isDark)
     }
@@ -134,7 +133,6 @@ fun ContactProfileModalSheet(
 
     val cardBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainerLowest
     val innerWellBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow
-    val cardBorder = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outlineVariant)
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -143,7 +141,6 @@ fun ContactProfileModalSheet(
         Surface(
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.background,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
             modifier = Modifier
@@ -195,7 +192,6 @@ fun ContactProfileModalSheet(
                         onClick = onDismiss,
                         shape = CircleShape,
                         color = cardBg,
-                        border = cardBorder,
                         modifier = Modifier.size(36.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -213,7 +209,6 @@ fun ContactProfileModalSheet(
                 Surface(
                     shape = RoundedCornerShape(24.dp),
                     color = cardBg,
-                    border = cardBorder,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -240,19 +235,24 @@ fun ContactProfileModalSheet(
                                     color = avatarFg
                                 )
                             }
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primary,
-                                border = BorderStroke(1.5.dp, cardBg),
-                                modifier = Modifier.size(26.dp)
+                            Box(
+                                modifier = Modifier
+                                    .background(cardBg, CircleShape)
+                                    .padding(1.5.dp)
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Lock,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onPrimary,
-                                        modifier = Modifier.size(13.dp)
-                                    )
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(24.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Lock,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onPrimary,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -273,8 +273,7 @@ fun ContactProfileModalSheet(
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(50),
-                                color = innerWellBg,
-                                border = BorderStroke(0.7.dp, MaterialTheme.colorScheme.outlineVariant)
+                                color = innerWellBg
                             ) {
                                 Text(
                                     text = phoneNumber,
@@ -289,8 +288,7 @@ fun ContactProfileModalSheet(
                             if (activeSim != null) {
                                 Surface(
                                     shape = RoundedCornerShape(50),
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                    border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+                                    color = MaterialTheme.colorScheme.primaryContainer
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -328,7 +326,6 @@ fun ContactProfileModalSheet(
                         label = s.convProfileCall,
                         accentColor = MaterialTheme.colorScheme.primary,
                         cardBg = cardBg,
-                        cardBorder = cardBorder,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("profile_action_call"),
@@ -342,7 +339,6 @@ fun ContactProfileModalSheet(
                         label = s.convProfileSearch,
                         accentColor = MaterialTheme.colorScheme.secondary,
                         cardBg = cardBg,
-                        cardBorder = cardBorder,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("profile_action_search"),
@@ -356,7 +352,6 @@ fun ContactProfileModalSheet(
                         label = s.convProfileSchedule,
                         accentColor = MaterialTheme.colorScheme.tertiary,
                         cardBg = cardBg,
-                        cardBorder = cardBorder,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("profile_action_schedule"),
@@ -370,7 +365,6 @@ fun ContactProfileModalSheet(
                         label = s.convProfileCopyNumber,
                         accentColor = MaterialTheme.colorScheme.primary,
                         cardBg = cardBg,
-                        cardBorder = cardBorder,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("profile_action_copy_number"),
@@ -392,7 +386,6 @@ fun ContactProfileModalSheet(
                     Surface(
                         shape = RoundedCornerShape(18.dp),
                         color = cardBg,
-                        border = cardBorder,
                         modifier = Modifier.weight(1f)
                     ) {
                         Column(
@@ -421,7 +414,6 @@ fun ContactProfileModalSheet(
                     Surface(
                         shape = RoundedCornerShape(18.dp),
                         color = cardBg,
-                        border = cardBorder,
                         modifier = Modifier.weight(1f)
                     ) {
                         Column(
@@ -453,7 +445,6 @@ fun ContactProfileModalSheet(
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.primaryContainer,
-                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -503,7 +494,6 @@ fun ContactProfileModalSheet(
                     onClick = { showRenameDialog = true },
                     shape = RoundedCornerShape(18.dp),
                     color = cardBg,
-                    border = cardBorder,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("profile_save_contact_button")
@@ -542,6 +532,8 @@ fun ContactProfileModalSheet(
         }
         AlertDialog(
             onDismissRequest = { showRenameDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp,
             title = {
                 Text(
                     text = s.convProfileSaveContact,
@@ -586,7 +578,6 @@ private fun ProfileQuickActionTile(
     label: String,
     accentColor: Color,
     cardBg: Color = MaterialTheme.colorScheme.surfaceContainerLowest,
-    cardBorder: BorderStroke = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outlineVariant),
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -595,7 +586,6 @@ private fun ProfileQuickActionTile(
         onClick = onClick,
         shape = shape,
         color = cardBg,
-        border = cardBorder,
         modifier = modifier
     ) {
         Column(
@@ -607,7 +597,7 @@ private fun ProfileQuickActionTile(
                 modifier = Modifier
                     .size(36.dp)
                     .clip(CircleShape)
-                    .background(accentColor.copy(alpha = 0.14f)),
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -1032,7 +1022,7 @@ private fun HoldSheetActionRow(
             modifier = Modifier
                 .size(32.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(tint.copy(alpha = 0.12f)),
+                .background(MaterialTheme.colorScheme.surfaceContainerLow),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -1075,7 +1065,7 @@ fun PhoneNumberQuickActionSheet(
     val context = LocalContext.current
     val isSw = s.btnCancel == "Ghairi"
 
-    val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val isLightSurface = !LocalIsDarkTheme.current
     val popBg = if (isLightSurface) {
         MaterialTheme.colorScheme.surfaceContainerLowest
     } else {
@@ -1086,15 +1076,6 @@ fun PhoneNumberQuickActionSheet(
     } else {
         MaterialTheme.colorScheme.surfaceContainerHigh
     }
-    val popBorder = BorderStroke(
-        0.95.dp,
-        if (isLightSurface) {
-            MaterialTheme.colorScheme.outlineVariant
-        } else {
-            MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-        }
-    )
-
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -1102,7 +1083,6 @@ fun PhoneNumberQuickActionSheet(
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = popBg,
-            border = popBorder,
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
             modifier = Modifier
@@ -1149,7 +1129,7 @@ fun PhoneNumberQuickActionSheet(
                     }
                 }
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                 HoldSheetActionRow(
                     icon = Icons.Filled.Call,
@@ -1239,7 +1219,8 @@ fun SelectAndCopyPartialTextDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
         title = {
             Text(
                 text = if (isSw) "Chagua & Nakili Maandishi au Namba" else "Select & Copy Text or Numbers",
@@ -1267,13 +1248,12 @@ fun SelectAndCopyPartialTextDialog(
                         fontFamily = PlusJakartaSansFontFamily,
                         fontWeight = FontWeight.Medium
                     ),
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.80f)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     SelectionContainer(
@@ -1449,6 +1429,7 @@ fun ForwardMessageModalSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         Column(
@@ -1599,7 +1580,7 @@ fun ForwardMessageModalSheet(
                 ) { contact ->
                     val norm = ContactsLoader.normalizePhone(contact.phoneNumber)
                     val isSelected = selected.any { ContactsLoader.normalizePhone(it.phoneNumber) == norm }
-                    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                    val isDark = LocalIsDarkTheme.current
                     val (avatarBg, avatarFg) = remember(contact.phoneNumber, isDark) {
                         android17AvatarColors(contact.phoneNumber, isDark)
                     }
@@ -1750,6 +1731,8 @@ fun KeystoreChatSecurityDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
         icon = {
             Icon(
                 imageVector = Icons.Filled.EnhancedEncryption,

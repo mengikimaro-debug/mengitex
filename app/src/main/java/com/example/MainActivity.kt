@@ -41,9 +41,9 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -85,7 +85,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -129,7 +128,6 @@ import com.example.ui.components.InAppPopMessageOverlay
 import com.example.ui.components.MengiEmphasizedAccelerate
 import com.example.ui.components.MengiEmphasizedDecelerate
 import com.example.ui.components.MengiTexLaunchAnimationOverlay
-import com.example.ui.components.MengiTexLogoMark
 import com.example.ui.components.NextGenAmbientBackdrop
 import com.example.ui.components.NextGenIconOrb
 import com.example.ui.components.OceanicAuroraBackground
@@ -252,7 +250,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun persistFastBootPrefs(isDark: Boolean, language: AppLanguage, hasPasscode: Boolean, securityLevel: Int) {
+    private fun persistFastBootPrefs(
+        isDark: Boolean,
+        language: AppLanguage,
+        hasPasscode: Boolean,
+        securityLevel: Int
+    ) {
         val clampedLevel = securityLevel.coerceIn(1, 5)
         fastBootDarkState.value = isDark
         fastBootLanguageState.value = language
@@ -453,11 +456,11 @@ private fun MengiTexAppRoot(
 
     val effectiveLanguage = if (uiState.hasLoadedSettings) uiState.settings.language else fastBootLanguage
     val appStrings = remember(effectiveLanguage) { stringsFor(effectiveLanguage) }
-    val systemIsDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val systemIsDark = isSystemInDarkTheme()
     val resolvedDarkTheme = if (uiState.hasLoadedSettings) {
         uiState.settings.resolveIsDarkTheme(systemIsDark)
     } else {
-        fastBootDark ?: false
+        fastBootDark ?: systemIsDark
     }
     val effectiveLocked = false
     val effectiveSecurityLevel = if (uiState.hasLoadedSettings) uiState.settings.securityLevel else fastBootSecurityLevel
@@ -787,7 +790,7 @@ private fun MengiTexAppRoot(
 
                     Scaffold(
                             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-                            containerColor = Color.Transparent,
+                            containerColor = MaterialTheme.colorScheme.background,
                             contentWindowInsets = WindowInsets.safeDrawing
                         ) { innerPadding ->
                             Box(
@@ -1348,17 +1351,11 @@ private fun MengiTexAppRoot(
                             }
                         }
 
-                    // Right-Side Floating Pop View Scrim
-                    AnimatedVisibility(
-                        visible = isRightPopMenuOpen,
-                        enter = fadeIn(tween(180)),
-                        exit = fadeOut(tween(150)),
-                        modifier = Modifier.fillMaxSize()
-                    ) {
+                    // Right-Side Floating Pop View Touch Dismiss Layer (no transparent tinted scrim)
+                    if (isRightPopMenuOpen) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.30f))
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null,
@@ -1482,6 +1479,8 @@ private fun IconStealthDialog(
     val s = LocalAppStrings.current
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
         icon = { Icon(Icons.Filled.VisibilityOff, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
         title = { Text(s.iconDialogTitle) },
         text = {
