@@ -46,7 +46,7 @@ val MatteLightTextSecondary = Color(0xFF38454D)
 val MatteLightUnreadRow = Color(0xFFB3CBD1)
 val MatteLightSelectedRow = Color(0xFF98BBC4)
 
-// Dark Matte — Strict Two-Tone Palette: Deep Dark App Background + Neutral Gray Front Surfaces (zero glare)
+// Dark Matte — Deep Dark App Background + Neutral Gray Front Surfaces + Mixed Low-Glare Matte Accents
 val MatteDarkBg = Color(0xFF0A0B0D)
 val MatteDarkSurface = Color(0xFF383B40)
 val MatteDarkSurfaceLow = Color(0xFF383B40)
@@ -56,35 +56,35 @@ val MatteDarkSurfaceHighest = Color(0xFF555B63)
 val MatteDarkOutline = Color(0xFF6B717A)
 val MatteDarkOutlineVariant = Color(0xFF4A4E55)
 
-val MatteDarkPrimary = Color(0xFFC2C7CE)
-val MatteDarkOnPrimary = Color(0xFF121417)
-val MatteDarkPrimaryContainer = Color(0xFF4B5057)
-val MatteDarkOnPrimaryContainer = Color(0xFFE6E9EE)
+val MatteDarkPrimary = Color(0xFF72B7CB)
+val MatteDarkOnPrimary = Color(0xFF081B21)
+val MatteDarkPrimaryContainer = Color(0xFF265564)
+val MatteDarkOnPrimaryContainer = Color(0xFFDCEEF3)
 
-val MatteDarkSecondary = Color(0xFFA9AFB8)
-val MatteDarkOnSecondary = Color(0xFF141619)
-val MatteDarkSecondaryContainer = Color(0xFF42464C)
-val MatteDarkOnSecondaryContainer = Color(0xFFE2E5EA)
+val MatteDarkSecondary = Color(0xFF78B79D)
+val MatteDarkOnSecondary = Color(0xFF091F16)
+val MatteDarkSecondaryContainer = Color(0xFF285041)
+val MatteDarkOnSecondaryContainer = Color(0xFFD4EAE0)
 
-val MatteDarkTertiary = Color(0xFFB4BAC2)
-val MatteDarkOnTertiary = Color(0xFF141619)
-val MatteDarkTertiaryContainer = Color(0xFF454950)
-val MatteDarkOnTertiaryContainer = Color(0xFFE4E7EC)
+val MatteDarkTertiary = Color(0xFFD6A57D)
+val MatteDarkOnTertiary = Color(0xFF271608)
+val MatteDarkTertiaryContainer = Color(0xFF543D2B)
+val MatteDarkOnTertiaryContainer = Color(0xFFF2E2D5)
 
-val MatteDarkError = Color(0xFFD08A8A)
-val MatteDarkOnError = Color(0xFF261010)
-val MatteDarkErrorContainer = Color(0xFF484C53)
-val MatteDarkOnErrorContainer = Color(0xFFEAECEF)
+val MatteDarkError = Color(0xFFDC8989)
+val MatteDarkOnError = Color(0xFF2B0E0E)
+val MatteDarkErrorContainer = Color(0xFF5E3336)
+val MatteDarkOnErrorContainer = Color(0xFFF3D9DA)
 
-val MatteDarkTextPrimary = Color(0xFFE4E7EC)
-val MatteDarkTextSecondary = Color(0xFFB4BAC3)
-val MatteDarkUnreadRow = Color(0xFF44484F)
-val MatteDarkSelectedRow = Color(0xFF525760)
+val MatteDarkTextPrimary = Color(0xFFE6E9EE)
+val MatteDarkTextSecondary = Color(0xFFBAC3CC)
+val MatteDarkUnreadRow = Color(0xFF314D5A)
+val MatteDarkSelectedRow = Color(0xFF2C5D6F)
 
 // Solid Matte Delivered / RCS Accents (zero bright neon/white)
 val MatteDeliveredAccentLight = Color(0xFF245946)
 val MatteDeliveredAccentOnPrimary = Color(0xFFAED4C2)
-val MatteDeliveredAccentDark = Color(0xFFD0D5DC)
+val MatteDeliveredAccentDark = Color(0xFF79B89E)
 
 // ============================================================================
 // SOLID MATTE COMPATIBILITY TOKENS (mapped directly to fixed matte scheme)
@@ -265,10 +265,14 @@ fun android17AvatarColors(key: String, isDark: Boolean): Pair<Color, Color> {
         Color(0xFFD2C0BA) to Color(0xFF351F19)  // Matte Warm Rose-Clay
     )
     val darkPairs = listOf(
-        Color(0xFF4A4E55) to Color(0xFFE4E7EC),
-        Color(0xFF4F535A) to Color(0xFFE4E7EC),
-        Color(0xFF464A50) to Color(0xFFE4E7EC),
-        Color(0xFF535860) to Color(0xFFE4E7EC)
+        Color(0xFF253F4B) to Color(0xFF9ACCE0), // Dark Matte Ocean Slate
+        Color(0xFF254035) to Color(0xFF96CCB5), // Dark Matte Forest Sage
+        Color(0xFF473427) to Color(0xFFD8AF93), // Dark Matte Terracotta
+        Color(0xFF3F303E) to Color(0xFFCEAECC), // Dark Matte Dusty Plum
+        Color(0xFF224043) to Color(0xFF92CCD0), // Dark Matte Seafoam Teal
+        Color(0xFF2E354B) to Color(0xFFAAB4DA), // Dark Matte Slate Indigo
+        Color(0xFF3B3D2A) to Color(0xFFC2C696), // Dark Matte Moss Olive
+        Color(0xFF453330) to Color(0xFFD4ACA5)  // Dark Matte Rose-Clay
     )
     val list = if (isDark) darkPairs else lightPairs
     return list[abs(key.hashCode()) % list.size]
