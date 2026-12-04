@@ -27,8 +27,29 @@ class MengiTexApplication : Application() {
         }
         appScope.launch {
             runCatching {
-                DevicePerformanceEngine.profile(this@MengiTexApplication)
-                BackgroundEngineScheduler.ensureScheduled(this@MengiTexApplication)
+                val appCtx = this@MengiTexApplication
+                VaultCryptoManager.bindContext(appCtx)
+                com.example.security.SmsAdBlockerEngine.warmModel(appCtx)
+                com.example.data.PinnedItemsStore.ensureLoaded(appCtx)
+                com.example.data.DraftMessageStore.ensureLoaded(appCtx)
+                com.example.data.MessageReactionStore.ensureLoaded(appCtx)
+                val cached = com.example.data.SmsInstantCache.loadInstantSync(appCtx, VaultCryptoManager(appCtx))
+                if (cached.isNotEmpty()) {
+                    val replied = cached
+                        .asSequence()
+                        .filter { it.direction == com.example.data.MessageDirection.OUTGOING && it.canonicalThreadKey.isNotBlank() }
+                        .map { it.canonicalThreadKey }
+                        .toSet()
+                    com.example.security.SmsAdBlockerEngine.seedConversationBehavior(replied)
+                }
+                val prefs = com.example.security.SecurityPreferences(appCtx).getSnapshot()
+                com.example.data.LiveSmsEventBus.updateCachedSettings(prefs)
+                com.example.service.SimCardManager.detectSimCards(appCtx)
+                DevicePerformanceEngine.profile(appCtx)
+                BackgroundEngineScheduler.ensureScheduled(appCtx)
+                if (prefs.alwaysAwakeEngineEnabled) {
+                    com.example.service.AlwaysAwakeEngineService.startIfPermitted(appCtx)
+                }
             }
         }
     }

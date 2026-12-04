@@ -168,12 +168,12 @@ fun SecurityDrawerContent(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(50))
                                     .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
                             ) {
                                 Text(
-                                    text = "v${com.example.BuildConfig.VERSION_NAME}",
+                                    text = "New Vision • v${com.example.BuildConfig.VERSION_NAME}",
                                     fontFamily = PlusJakartaSansFontFamily,
-                                    fontSize = 11.5.sp,
+                                    fontSize = 11.sp,
                                     lineHeight = 14.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary,

@@ -28,8 +28,17 @@ object MessageStatus {
             name = "idx_sms_active_timestamp"
         ),
         Index(
+            value = ["isDeleted", "status", "phoneNumber", "timestamp"],
+            orders = [Index.Order.ASC, Index.Order.ASC, Index.Order.ASC, Index.Order.DESC],
+            name = "idx_sms_thread_latest"
+        ),
+        Index(
             value = ["phoneNumber"],
             name = "idx_sms_phone"
+        ),
+        Index(
+            value = ["contactName"],
+            name = "idx_sms_contact_name"
         ),
         Index(
             value = ["isDeleted", "deletedAt"],

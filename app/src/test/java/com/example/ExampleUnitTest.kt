@@ -126,4 +126,81 @@ class ExampleUnitTest {
         assertTrue(unicode.encodingLabel.contains("UCS-2"))
         assertEquals(3, unicode.wordCount)
     }
+
+    @Test
+    fun highSpeedEngineClassificationAndCachingWorkAtSubMillisecondLatency() {
+        // 1. System financial receipt detected purely from structural receipt hash + formatted amounts
+        val mpesaDecision = com.example.security.SmsAdBlockerEngine.evaluate(
+            senderAddress = "M-PESA",
+            body = "AB12CD34EF Confirmed. You have received TZS 50,000 from JUMA. New balance is TZS 120,000.",
+            isSavedContact = false
+        )
+        assertFalse(mpesaDecision.shouldBlock)
+        assertTrue(mpesaDecision.isProtectedTransaction)
+
+        // 2. Unfamiliar utility/system message with unseen sender & foreign words still protected via structure
+        val utilDecision = com.example.security.SmsAdBlockerEngine.evaluate(
+            senderAddress = "GRID-SYS",
+            body = "Ref: KQ88Z19M Token: 4812-9930-1120-8834 Date: 04/12/26 14:22",
+            isSavedContact = false
+        )
+        assertFalse(utilDecision.shouldBlock)
+        assertTrue(utilDecision.isProtectedTransaction)
+
+        // 3. Concise verification OTP shape detected without relying on memorized keywords
+        val otpDecision = com.example.security.SmsAdBlockerEngine.evaluate(
+            senderAddress = "VERIFY",
+            body = "739104 is your access code for login",
+            isSavedContact = false
+        )
+        assertFalse(otpDecision.shouldBlock)
+        assertTrue(otpDecision.isProtectedTransaction)
+
+        // 4. Unseen commercial promo caught without hardcoded number prefixes or word dictionaries
+        val promoShortcodeDecision = com.example.security.SmsAdBlockerEngine.evaluate(
+            senderAddress = "4422",
+            body = "Zorblax 50%!! Kliptorn NOW https://example.com/x *123*45#",
+            isSavedContact = false
+        )
+        assertTrue(promoShortcodeDecision.shouldBlock)
+
+        // 5. Even an unsaved standard 10-digit SIM-farm spammer sending CTA/URL/USSD/hype is caught
+        val simFarmSpam = com.example.security.SmsAdBlockerEngine.evaluate(
+            senderAddress = "+447700900123",
+            body = "BLITZ SALE!! Get 70% BONUS NOW! Visit https://win.example/go or dial *150*99# 🔥",
+            isSavedContact = false
+        )
+        assertTrue(simFarmSpam.shouldBlock)
+
+        // 6. Real personal chat on any subscriber phone stays safely in Inbox
+        val friendDecision = com.example.security.SmsAdBlockerEngine.evaluate(
+            senderAddress = "0712345678",
+            body = "Tukutane saa 4 asubuhi",
+            isSavedContact = true
+        )
+        assertFalse(friendDecision.shouldBlock)
+
+        // 7. Two-way reply memory protects a previously replied sender automatically
+        val threadKey = com.example.service.ContactsLoader.resolveCanonicalThreadKey("ALERTBOT", "ALERTBOT")
+        com.example.security.SmsAdBlockerEngine.recordThreadActivity(threadKey, isOutgoingReply = true)
+        val repliedDecision = com.example.security.SmsAdBlockerEngine.evaluate(
+            senderAddress = "ALERTBOT",
+            body = "Asante kwa jibu lako!",
+            isSavedContact = false
+        )
+        assertFalse(repliedDecision.shouldBlock)
+
+        // 8. Warm JIT then verify 1,000 evaluations + thread key lookups stay strictly sub-millisecond per op
+        repeat(50) {
+            com.example.security.SmsAdBlockerEngine.evaluate("4422", "Zorblax 50%!! *123*45#", false)
+            com.example.service.ContactsLoader.resolveCanonicalThreadKey("+255712345678", "Amina")
+        }
+        val startNs = System.nanoTime()
+        repeat(1000) {
+            com.example.security.SmsAdBlockerEngine.evaluate("0712345678", "Tukutane saa 4 asubuhi", true)
+            com.example.service.ContactsLoader.resolveCanonicalThreadKey("0712 345 678", "Amina")
+        }
+        val elapsedMs = (System.nanoTime() - startNs) / 1_000_000.0
+        assertTrue("Expected < 1.0ms per op, total for 1000 was ${elapsedMs}ms", elapsedMs < 1000.0)
+    }
 }

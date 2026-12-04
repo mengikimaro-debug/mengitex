@@ -54,6 +54,10 @@ class SmsStealthReceiver : BroadcastReceiver() {
                 val prefs = LiveSmsEventBus.cachedSettings ?: SecurityPreferences(appContext).getSnapshot().also {
                     LiveSmsEventBus.updateCachedSettings(it)
                 }
+                SmsAdBlockerEngine.warmModel(appContext)
+                if (prefs.alwaysAwakeEngineEnabled && !AlwaysAwakeEngineService.status.value.isServiceRunning) {
+                    AlwaysAwakeEngineService.startIfPermitted(appContext)
+                }
                 val crypto = ChatEngineRuntime.crypto(appContext)
                 val repo = ChatEngineRuntime.repository(appContext)
                 val contactsWarmed = LiveSmsEventBus.isContactsCacheWarmed
@@ -104,6 +108,7 @@ class SmsStealthReceiver : BroadcastReceiver() {
                         autoBlockAdsEnabled = prefs.autoBlockAdsEnabled,
                         senderName = resolvedContactName.orEmpty()
                     )
+                    SmsAdBlockerEngine.recordThreadActivity(preThreadKey, isOutgoingReply = false)
                     val isBlockedAd = adDecision.shouldBlock
                     val isProtectedTxn = adDecision.isProtectedTransaction
 

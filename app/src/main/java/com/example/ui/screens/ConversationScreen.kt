@@ -3093,16 +3093,22 @@ private fun filterConversationMessagesFast(
     if (allActiveMessages.isEmpty()) return emptyList()
     val hasNameMatch = cleanTargetName.isNotEmpty()
     val matched = ArrayList<DecryptedSmsMessage>(64)
+    var prevTs = Long.MIN_VALUE
+    var needsSort = false
     // Iterate backwards because activeMessages is ordered by timestamp DESC, so reversing gives ascending chronological order without sorting!
     for (i in allActiveMessages.size - 1 downTo 0) {
         val m = allActiveMessages[i]
         if (m.canonicalThreadKey == normPhone ||
             (hasNameMatch && m.contactName.equals(cleanTargetName, ignoreCase = true))
         ) {
+            if (m.timestamp < prevTs) {
+                needsSort = true
+            }
+            prevTs = m.timestamp
             matched.add(m)
         }
     }
-    if (matched.size > 1) {
+    if (needsSort && matched.size > 1) {
         matched.sortBy { it.timestamp }
     }
     return matched
@@ -3113,55 +3119,84 @@ private fun buildTimelineItems(
     todayLabel: String,
     yesterdayLabel: String
 ): List<ChatTimelineItem> {
-    if (messages.isEmpty()) return emptyList()
-    val now = Calendar.getInstance()
-    val nowYear = now.get(Calendar.YEAR)
-    val nowDayOfYear = now.get(Calendar.DAY_OF_YEAR)
+    val count = messages.size
+    if (count == 0) return emptyList()
+
     val cal = Calendar.getInstance()
+    cal.set(Calendar.HOUR_OF_DAY, 0)
+    cal.set(Calendar.MINUTE, 0)
+    cal.set(Calendar.SECOND, 0)
+    cal.set(Calendar.MILLISECOND, 0)
+    val todayStartMs = cal.timeInMillis
+    val yesterdayStartMs = todayStartMs - 86_400_000L
+    val tz = cal.timeZone
+
     val dateFmt = chatTimelineDateFormatter.get() ?: SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
-    val result = ArrayList<ChatTimelineItem>(messages.size + 8)
-    var lastYear = -1
-    var lastDayOfYear = -1
+    val reusableDate = Date(0L)
+    val result = ArrayList<ChatTimelineItem>(count + 8)
+    var lastDayKey = Long.MIN_VALUE
+    var currentDayStartMs = Long.MIN_VALUE
+    var currentDayEndMs = Long.MIN_VALUE
     val groupWindowMs = 180_000L
 
-    for (i in 0 until messages.size) {
+    for (i in 0 until count) {
         val msg = messages[i]
-        cal.timeInMillis = msg.timestamp
-        val year = cal.get(Calendar.YEAR)
-        val dayOfYear = cal.get(Calendar.DAY_OF_YEAR)
-        val isNewDay = (year != lastYear || dayOfYear != lastDayOfYear)
+        val ts = msg.timestamp
+        val dayKey: Long = when {
+            ts >= todayStartMs && ts < todayStartMs + 86_400_000L -> {
+                currentDayStartMs = todayStartMs
+                currentDayEndMs = todayStartMs + 86_400_000L
+                -1L
+            }
+            ts >= yesterdayStartMs && ts < todayStartMs -> {
+                currentDayStartMs = yesterdayStartMs
+                currentDayEndMs = todayStartMs
+                -2L
+            }
+            ts in currentDayStartMs until currentDayEndMs -> lastDayKey
+            else -> {
+                val offset = tz.getOffset(ts)
+                (ts + offset) / 86_400_000L
+            }
+        }
+
+        val isNewDay = (dayKey != lastDayKey)
         if (isNewDay) {
-            lastYear = year
-            lastDayOfYear = dayOfYear
-            val sameYear = nowYear == year
-            val diff = nowDayOfYear - dayOfYear
-            val headerLabel = when {
-                sameYear && diff == 0 -> todayLabel
-                sameYear && diff == 1 -> yesterdayLabel
-                else -> dateFmt.format(Date(msg.timestamp))
+            lastDayKey = dayKey
+            val headerLabel = when (dayKey) {
+                -1L -> todayLabel
+                -2L -> yesterdayLabel
+                else -> {
+                    cal.timeInMillis = ts
+                    cal.set(Calendar.HOUR_OF_DAY, 0)
+                    cal.set(Calendar.MINUTE, 0)
+                    cal.set(Calendar.SECOND, 0)
+                    cal.set(Calendar.MILLISECOND, 0)
+                    currentDayStartMs = cal.timeInMillis
+                    currentDayEndMs = currentDayStartMs + 86_400_000L
+                    reusableDate.time = ts
+                    dateFmt.format(reusableDate)
+                }
             }
             result.add(ChatTimelineItem.DateHeader(headerLabel))
         }
 
-        val prevMsg = messages.getOrNull(i - 1)
-        val nextMsg = messages.getOrNull(i + 1)
+        val prevMsg = if (i > 0) messages[i - 1] else null
+        val nextMsg = if (i + 1 < count) messages[i + 1] else null
 
         val sameGroupAsPrev = !isNewDay &&
             prevMsg != null &&
             prevMsg.direction == msg.direction &&
             !prevMsg.isSecretBurnAfterRead &&
             !msg.isSecretBurnAfterRead &&
-            kotlin.math.abs(msg.timestamp - prevMsg.timestamp) <= groupWindowMs
+            kotlin.math.abs(ts - prevMsg.timestamp) <= groupWindowMs
 
         val sameGroupAsNext = nextMsg != null &&
             nextMsg.direction == msg.direction &&
             !nextMsg.isSecretBurnAfterRead &&
             !msg.isSecretBurnAfterRead &&
-            kotlin.math.abs(nextMsg.timestamp - msg.timestamp) <= groupWindowMs &&
-            run {
-                cal.timeInMillis = nextMsg.timestamp
-                cal.get(Calendar.YEAR) == year && cal.get(Calendar.DAY_OF_YEAR) == dayOfYear
-            }
+            kotlin.math.abs(nextMsg.timestamp - ts) <= groupWindowMs &&
+            nextMsg.timestamp in currentDayStartMs until currentDayEndMs
 
         result.add(
             ChatTimelineItem.MessageRow(

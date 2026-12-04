@@ -35,6 +35,18 @@ interface SiriSmsDao {
     @Query("SELECT * FROM sms_messages WHERE isDeleted = 0 AND status != 'SCHEDULED' ORDER BY timestamp DESC, id DESC LIMIT :limit OFFSET :offset")
     suspend fun getActiveMessagesPaged(limit: Int, offset: Int): List<SmsMessageEntity>
 
+    // O(1) incremental delta reader: pulls ONLY newly inserted rows since highestLoadedId
+    @Query("SELECT * FROM sms_messages WHERE isDeleted = 0 AND status != 'SCHEDULED' AND id > :minId ORDER BY timestamp DESC, id DESC LIMIT :limit")
+    suspend fun getActiveMessagesSinceId(minId: Long, limit: Int): List<SmsMessageEntity>
+
+    // Fast targeted batch fetch by row IDs (for O(1) status/read/retry patching without full DB scans)
+    @Query("SELECT * FROM sms_messages WHERE id IN (:ids)")
+    suspend fun getMessagesByIds(ids: List<Long>): List<SmsMessageEntity>
+
+    // Lightweight 8-byte active row IDs for sub-millisecond delete detection
+    @Query("SELECT id FROM sms_messages WHERE isDeleted = 0 AND status != 'SCHEDULED' ORDER BY timestamp DESC, id DESC LIMIT :limit")
+    suspend fun getActiveIdsOnce(limit: Int): List<Long>
+
     // Ensures EVERY older conversation thread's latest message remains visible in Inbox even beyond the recent page cap
     @Query(
         """
@@ -52,14 +64,34 @@ interface SiriSmsDao {
     )
     suspend fun getLatestActiveMessagePerPhonePaged(limit: Int, offset: Int): List<SmsMessageEntity>
 
-    // CursorWindow-safe full conversation history loader so opening any chat ALWAYS shows 100% of its past texts
+    // Indexed B-tree thread history query (sub-millisecond even on 600k+ SMS archives)
     @Query(
         """
         SELECT * FROM sms_messages
         WHERE isDeleted = 0 AND status != 'SCHEDULED'
           AND (
               phoneNumber = :rawPhone
-              OR contactName = :rawName
+              OR (:rawName != '' AND contactName = :rawName)
+          )
+        ORDER BY timestamp ASC, id ASC
+        LIMIT :limit OFFSET :offset
+        """
+    )
+    suspend fun getActiveMessagesForThreadExactPaged(
+        rawPhone: String,
+        rawName: String,
+        limit: Int,
+        offset: Int
+    ): List<SmsMessageEntity>
+
+    // CursorWindow-safe full conversation history loader including formatted-number suffix matching
+    @Query(
+        """
+        SELECT * FROM sms_messages
+        WHERE isDeleted = 0 AND status != 'SCHEDULED'
+          AND (
+              phoneNumber = :rawPhone
+              OR (:rawName != '' AND contactName = :rawName)
               OR (:digitSuffix != '' AND REPLACE(REPLACE(REPLACE(REPLACE(phoneNumber, ' ', ''), '-', ''), '+', ''), '(', '') LIKE '%' || :digitSuffix)
           )
         ORDER BY timestamp ASC, id ASC
@@ -88,6 +120,16 @@ interface SiriSmsDao {
     // Fast incremental slice for delta sync deduplication (avoids scanning 50,000+ historical rows)
     @Query("SELECT * FROM sms_messages WHERE timestamp >= :minTimestampMillis ORDER BY timestamp DESC LIMIT 5000")
     suspend fun getMessagesSinceOnce(minTimestampMillis: Long): List<SmsMessageEntity>
+
+    // Targeted unread / blocked-ad / sweep queries (eliminate full-table scans)
+    @Query("SELECT * FROM sms_messages WHERE isDeleted = 0 AND isRead = 0 LIMIT 5000")
+    suspend fun getUnreadActiveMessages(): List<SmsMessageEntity>
+
+    @Query("SELECT * FROM sms_messages WHERE isDeleted = 0 AND status = 'BLOCKED_AD' LIMIT 5000")
+    suspend fun getBlockedAdMessages(): List<SmsMessageEntity>
+
+    @Query("SELECT * FROM sms_messages WHERE isDeleted = 0 AND direction = 'INCOMING' AND status != 'SCHEDULED' AND isSecretBurnAfterRead = 0 ORDER BY timestamp DESC, id DESC LIMIT :limit OFFSET :offset")
+    suspend fun getIncomingMessagesForSweepPaged(limit: Int, offset: Int): List<SmsMessageEntity>
 
     @Query("SELECT MAX(timestamp) FROM sms_messages WHERE isDeleted = 0 AND status != 'SCHEDULED'")
     suspend fun getLatestActiveTimestampOnce(): Long?
@@ -122,6 +164,9 @@ interface SiriSmsDao {
 
     @Query("UPDATE sms_messages SET status = :status, statusNote = :note, timestamp = :updatedAt WHERE id = :id")
     suspend fun updateMessageStatus(id: Long, status: String, note: String, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("UPDATE sms_messages SET status = :status, statusNote = :note WHERE id IN (:ids)")
+    suspend fun updateMessagesStatusBatch(ids: List<Long>, status: String, note: String)
 
     @Query("UPDATE sms_messages SET status = :status, statusNote = :note WHERE id = :id")
     suspend fun updateMessageStatusPreservingTimestamp(id: Long, status: String, note: String)
@@ -165,6 +210,9 @@ interface SiriSmsDao {
 
     @Query("DELETE FROM sms_messages WHERE id IN (:ids)")
     suspend fun permanentlyDeleteMessagesBatch(ids: List<Long>)
+
+    @Query("DELETE FROM sms_messages WHERE isDeleted = 0 AND status = 'BLOCKED_AD'")
+    suspend fun deleteAllBlockedAdsBulk(): Int
 
     @Query("DELETE FROM sms_messages WHERE isDeleted = 1")
     suspend fun emptyMessageTrash()

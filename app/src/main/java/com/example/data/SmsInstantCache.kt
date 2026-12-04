@@ -13,6 +13,7 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
+import java.util.zip.Deflater
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
@@ -403,7 +404,11 @@ object SmsInstantCache {
 
     private fun serializeMessages(messages: List<DecryptedSmsMessage>): ByteArray {
         val baos = ByteArrayOutputStream(minOf(messages.size * 96 + 64, 512 * 1024))
-        GZIPOutputStream(baos, 16384).use { gzip ->
+        object : GZIPOutputStream(baos, 16384) {
+            init {
+                def.setLevel(Deflater.BEST_SPEED)
+            }
+        }.use { gzip ->
             BufferedOutputStream(gzip, 16384).use { bos ->
                 DataOutputStream(bos).use { out ->
                     out.writeInt(CACHE_MAGIC)

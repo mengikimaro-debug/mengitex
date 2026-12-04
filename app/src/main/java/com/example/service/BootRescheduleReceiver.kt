@@ -35,7 +35,12 @@ class BootRescheduleReceiver : BroadcastReceiver() {
             try {
                 val appContext = context.applicationContext
                 BackgroundEngineScheduler.ensureScheduled(appContext, forceReschedulePeriodic = true)
+                com.example.security.SmsAdBlockerEngine.warmModel(appContext)
                 val prefs = SecurityPreferences(appContext).getSnapshot()
+                LiveSmsEventBus.updateCachedSettings(prefs)
+                if (prefs.alwaysAwakeEngineEnabled) {
+                    AlwaysAwakeEngineService.startIfPermitted(appContext)
+                }
                 if (action == Intent.ACTION_MY_PACKAGE_REPLACED) {
                     runCatching {
                         java.io.File(appContext.cacheDir, "github_updates").listFiles()?.forEach { f ->

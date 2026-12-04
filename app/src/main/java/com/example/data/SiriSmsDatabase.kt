@@ -29,7 +29,7 @@ data class DbMaintenanceReport(
         SavedContactEntity::class,
         SystemSyncStateEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class SiriSmsDatabase : RoomDatabase() {
@@ -42,29 +42,47 @@ abstract class SiriSmsDatabase : RoomDatabase() {
         private var INSTANCE: SiriSmsDatabase? = null
 
         /**
-         * Non-destructive migration helpers (v1 -> v2 -> v3 and v1 -> v3):
+         * Non-destructive migration helpers (v1..v4):
          * Preserves 100% of existing messages, templates, and contacts while reconciling
-         * any legacy columns, the `system_sync_state` table, and Room-declared indexes.
+         * any legacy columns, the `system_sync_state` table, and covering Room indexes.
          */
         val MIGRATION_1_2: Migration = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                migrateSchemaToV3(db)
+                migrateSchemaToLatest(db)
             }
         }
 
         val MIGRATION_2_3: Migration = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                migrateSchemaToV3(db)
+                migrateSchemaToLatest(db)
             }
         }
 
         val MIGRATION_1_3: Migration = object : Migration(1, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                migrateSchemaToV3(db)
+                migrateSchemaToLatest(db)
             }
         }
 
-        private fun migrateSchemaToV3(db: SupportSQLiteDatabase) {
+        val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                migrateSchemaToLatest(db)
+            }
+        }
+
+        val MIGRATION_2_4: Migration = object : Migration(2, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                migrateSchemaToLatest(db)
+            }
+        }
+
+        val MIGRATION_1_4: Migration = object : Migration(1, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                migrateSchemaToLatest(db)
+            }
+        }
+
+        private fun migrateSchemaToLatest(db: SupportSQLiteDatabase) {
             db.execSQL(
                 """
                 CREATE TABLE IF NOT EXISTS `system_sync_state` (
@@ -135,7 +153,9 @@ abstract class SiriSmsDatabase : RoomDatabase() {
 
             // Recreate indexes so names, columns, and ASC/DESC orders match Room's @Entity metadata
             db.execSQL("DROP INDEX IF EXISTS `idx_sms_active_timestamp`")
+            db.execSQL("DROP INDEX IF EXISTS `idx_sms_thread_latest`")
             db.execSQL("DROP INDEX IF EXISTS `idx_sms_phone`")
+            db.execSQL("DROP INDEX IF EXISTS `idx_sms_contact_name`")
             db.execSQL("DROP INDEX IF EXISTS `idx_sms_deleted`")
             db.execSQL("DROP INDEX IF EXISTS `idx_contacts_phone`")
             db.execSQL("DROP INDEX IF EXISTS `idx_templates_active`")
@@ -169,7 +189,13 @@ abstract class SiriSmsDatabase : RoomDatabase() {
                 "CREATE INDEX IF NOT EXISTS `idx_sms_active_timestamp` ON `sms_messages` (`isDeleted` ASC, `status` ASC, `timestamp` DESC)"
             )
             db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `idx_sms_thread_latest` ON `sms_messages` (`isDeleted` ASC, `status` ASC, `phoneNumber` ASC, `timestamp` DESC)"
+            )
+            db.execSQL(
                 "CREATE INDEX IF NOT EXISTS `idx_sms_phone` ON `sms_messages` (`phoneNumber`)"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `idx_sms_contact_name` ON `sms_messages` (`contactName`)"
             )
             db.execSQL(
                 "CREATE INDEX IF NOT EXISTS `idx_sms_deleted` ON `sms_messages` (`isDeleted` ASC, `deletedAt` DESC)"
@@ -215,7 +241,14 @@ abstract class SiriSmsDatabase : RoomDatabase() {
                     DATABASE_NAME
                 )
                     .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_1_3)
+                    .addMigrations(
+                        MIGRATION_1_2,
+                        MIGRATION_2_3,
+                        MIGRATION_1_3,
+                        MIGRATION_3_4,
+                        MIGRATION_2_4,
+                        MIGRATION_1_4
+                    )
                     .addCallback(object : Callback() {
                         override fun onOpen(db: SupportSQLiteDatabase) {
                             super.onOpen(db)

@@ -148,6 +148,7 @@ fun SettingsScreen(
     isOptimizingDatabase: Boolean = false,
     onOptimizeDatabaseNow: () -> Unit = {},
     onOpenBatterySettings: () -> Unit = {},
+    onAlwaysAwakeEngineChange: (Boolean) -> Unit = {},
     onMengiCallBridgeChange: (Boolean) -> Unit = {},
     onPreferredDialerPackageChange: (String) -> Unit = {},
     onQuickSmsPopOnDialChange: (Boolean) -> Unit = {},
@@ -1421,17 +1422,46 @@ fun SettingsScreen(
                                 }
                             )
 
-                            // Background Engine Status
-                            val bgReady = backgroundStatus.isPeriodicJobScheduled || backgroundStatus.isContentTriggerArmed
+                            // Background & Always-Awake 24/7 Engine Status
+                            val bgReady = backgroundStatus.isAlwaysAwakeServiceRunning ||
+                                backgroundStatus.isPeriodicJobScheduled ||
+                                backgroundStatus.isContentTriggerArmed
                             SettingsStatusRow(
                                 icon = Icons.Filled.VerifiedUser,
-                                title = if (isSwLang) "Background" else "Background Engine",
-                                statusText = if (bgReady) {
-                                    if (isSwLang) "IMEWASHWA" else "ACTIVE"
-                                } else {
-                                    if (isSwLang) "TAYARI" else "READY"
+                                title = if (isSwLang) "Background & Ulinzi" else "Background Engine",
+                                statusText = when {
+                                    backgroundStatus.isAlwaysAwakeServiceRunning ->
+                                        if (isSwLang) "MACHO 24/7" else "AWAKE 24/7"
+                                    bgReady -> if (isSwLang) "IMEWASHWA" else "ACTIVE"
+                                    else -> if (isSwLang) "TAYARI" else "READY"
                                 }
                             )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = if (isSwLang) {
+                                        "Fanya Kazi Macho Muda Wote (24/7)"
+                                    } else {
+                                        "Always-Awake 24/7 Engine"
+                                    },
+                                    fontFamily = OutfitFontFamily,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Switch(
+                                    checked = settings.alwaysAwakeEngineEnabled,
+                                    onCheckedChange = onAlwaysAwakeEngineChange,
+                                    colors = matteSwitchColors(),
+                                    modifier = Modifier.testTag("settings_always_awake_switch")
+                                )
+                            }
 
                             if (!backgroundStatus.isBatteryUnrestricted) {
                                 FilledTonalButton(

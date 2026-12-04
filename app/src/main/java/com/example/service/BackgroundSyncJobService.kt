@@ -38,6 +38,7 @@ data class BackgroundEngineStatus(
     val isPeriodicJobScheduled: Boolean = false,
     val isContentTriggerArmed: Boolean = false,
     val isBatteryUnrestricted: Boolean = false,
+    val isAlwaysAwakeServiceRunning: Boolean = false,
     val periodicIntervalMinutes: Int = 30
 )
 
@@ -50,6 +51,7 @@ object BackgroundEngineScheduler {
 
     const val JOB_ID_PERIODIC_SYNC = 9101
     const val JOB_ID_CONTENT_TRIGGER = 9102
+    const val JOB_ID_EXPEDITED_WAKEUP = 9103
 
     fun getAdaptiveIntervalMinutes(context: Context): Int {
         return when (DevicePerformanceEngine.profile(context).tier) {
@@ -164,6 +166,20 @@ object BackgroundEngineScheduler {
         }
     }
 
+    fun scheduleExpeditedWakeup(context: Context) {
+        val appCtx = context.applicationContext
+        val js = appCtx.getSystemService(Context.JOB_SCHEDULER_SERVICE) as? JobScheduler ?: return
+        val component = ComponentName(appCtx, BackgroundSyncJobService::class.java)
+        val builder = JobInfo.Builder(JOB_ID_EXPEDITED_WAKEUP, component)
+            .setPersisted(true)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setExpedited(true)
+        } else {
+            builder.setOverrideDeadline(5_000L)
+        }
+        runCatching { js.schedule(builder.build()) }
+    }
+
     fun getStatus(context: Context): BackgroundEngineStatus {
         val appCtx = context.applicationContext
         val scheduler = appCtx.getSystemService(Context.JOB_SCHEDULER_SERVICE) as? JobScheduler
@@ -177,6 +193,7 @@ object BackgroundEngineScheduler {
             isPeriodicJobScheduled = periodicScheduled,
             isContentTriggerArmed = triggerArmed,
             isBatteryUnrestricted = isIgnoringBatteryOptimizations(appCtx),
+            isAlwaysAwakeServiceRunning = AlwaysAwakeEngineService.status.value.isServiceRunning,
             periodicIntervalMinutes = getAdaptiveIntervalMinutes(appCtx)
         )
     }
@@ -231,7 +248,12 @@ class BackgroundSyncJobService : JobService() {
     private suspend fun runBackgroundEngineCycle(appCtx: Context, isContentTrigger: Boolean) {
         val profile = DevicePerformanceEngine.refresh(appCtx)
         VaultCryptoManager.bindContext(appCtx)
+        com.example.security.SmsAdBlockerEngine.warmModel(appCtx)
         val prefs = SecurityPreferences(appCtx).getSnapshot()
+        LiveSmsEventBus.updateCachedSettings(prefs)
+        if (prefs.alwaysAwakeEngineEnabled && !AlwaysAwakeEngineService.status.value.isServiceRunning) {
+            AlwaysAwakeEngineService.startIfPermitted(appCtx)
+        }
         val crypto = VaultCryptoManager(appCtx)
         val logger = HiddenVaultLogger(appCtx, crypto)
         val dao = SiriSmsDatabase.getInstance(appCtx).dao()

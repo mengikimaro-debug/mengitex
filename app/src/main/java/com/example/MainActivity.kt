@@ -104,6 +104,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -436,13 +437,15 @@ private fun MengiTexAppRoot(
         val targetIncoming = newestIncoming ?: return@LaunchedEffect
 
         lastPoppedMessageId = targetIncoming.id
-        val isTxn = SmsAdBlockerEngine.evaluate(
-            senderAddress = targetIncoming.phoneNumber,
-            body = targetIncoming.body,
-            isSavedContact = false,
-            whitelistedSenders = emptySet(),
-            autoBlockAdsEnabled = true
-        ).isProtectedTransaction
+        val isTxn = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            SmsAdBlockerEngine.evaluate(
+                senderAddress = targetIncoming.phoneNumber,
+                body = targetIncoming.body,
+                isSavedContact = false,
+                whitelistedSenders = emptySet(),
+                autoBlockAdsEnabled = true
+            ).isProtectedTransaction
+        }
         if (MengiTexNotificationManager.shouldSuppressInAppPop(targetIncoming.phoneNumber, isTxn, uiState.settings)) {
             return@LaunchedEffect
         }
@@ -1175,6 +1178,7 @@ private fun MengiTexAppRoot(
                                                 onWillLaunchExternalSystemUi()
                                                 viewModel.openBackgroundBatterySettings()
                                             },
+                                            onAlwaysAwakeEngineChange = viewModel::setAlwaysAwakeEngineEnabled,
                                             onMengiCallBridgeChange = viewModel::setMengiCallBridgeEnabled,
                                             onPreferredDialerPackageChange = viewModel::setPreferredDialerPackage,
                                             onQuickSmsPopOnDialChange = viewModel::setQuickSmsPopOnDialEnabled,
@@ -1225,13 +1229,80 @@ private fun MengiTexAppRoot(
                                                         label = "top_bar_title_anim",
                                                         modifier = Modifier.weight(1f)
                                                     ) { tab ->
-                                                        Text(
-                                                            text = if (tab == MainTab.MESSAGES) "MengiTex" else s.contactsTitle,
-                                                            style = MaterialTheme.typography.displayMedium,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = MaterialTheme.colorScheme.onBackground,
-                                                            modifier = if (tab == MainTab.MESSAGES) Modifier.testTag("top_bar_brand_logo") else Modifier
-                                                        )
+                                                        if (tab == MainTab.MESSAGES) {
+                                                            val isSwLang = uiState.settings.language == AppLanguage.SW
+                                                            val isAwakeActive = uiState.backgroundStatus.isAlwaysAwakeServiceRunning
+                                                            Row(
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                            ) {
+                                                                Text(
+                                                                    text = "MengiTex",
+                                                                    style = MaterialTheme.typography.displayMedium,
+                                                                    fontWeight = FontWeight.Bold,
+                                                                    color = MaterialTheme.colorScheme.onBackground,
+                                                                    maxLines = 1,
+                                                                    overflow = TextOverflow.Ellipsis,
+                                                                    modifier = Modifier
+                                                                        .weight(1f, fill = false)
+                                                                        .testTag("top_bar_brand_logo")
+                                                                )
+                                                                Surface(
+                                                                    onClick = { viewModel.openDestination(DrawerDestination.UPGRADE) },
+                                                                    shape = RoundedCornerShape(50),
+                                                                    color = if (isAwakeActive) {
+                                                                        MaterialTheme.colorScheme.primaryContainer
+                                                                    } else {
+                                                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                                                    },
+                                                                    modifier = Modifier.testTag("top_bar_new_vision_badge")
+                                                                ) {
+                                                                    Row(
+                                                                        verticalAlignment = Alignment.CenterVertically,
+                                                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                                                    ) {
+                                                                        Box(
+                                                                            modifier = Modifier
+                                                                                .size(6.dp)
+                                                                                .clip(CircleShape)
+                                                                                .background(
+                                                                                    if (isAwakeActive) {
+                                                                                        MaterialTheme.colorScheme.primary
+                                                                                    } else {
+                                                                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                                                                    }
+                                                                                )
+                                                                        )
+                                                                        Text(
+                                                                            text = when {
+                                                                                isAwakeActive && isSwLang -> "v6 • MACHO"
+                                                                                isAwakeActive -> "v6 • 24/7"
+                                                                                else -> "v6.0"
+                                                                            },
+                                                                            style = MaterialTheme.typography.labelSmall,
+                                                                            fontWeight = FontWeight.Bold,
+                                                                            color = if (isAwakeActive) {
+                                                                                MaterialTheme.colorScheme.onPrimaryContainer
+                                                                            } else {
+                                                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                                                            },
+                                                                            maxLines = 1,
+                                                                            softWrap = false
+                                                                        )
+                                                                    }
+                                                                }
+                                                            }
+                                                        } else {
+                                                            Text(
+                                                                text = s.contactsTitle,
+                                                                style = MaterialTheme.typography.displayMedium,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = MaterialTheme.colorScheme.onBackground,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis
+                                                            )
+                                                        }
                                                     }
 
                                                     Row(

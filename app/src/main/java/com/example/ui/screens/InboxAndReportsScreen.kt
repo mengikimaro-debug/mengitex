@@ -1494,6 +1494,14 @@ private fun PremiumConversationRow(
     val formattedTime = remember(previewMsg.timestamp, s.convYesterday) {
         formatSmartConversationTime(previewMsg.timestamp, s.convYesterday)
     }
+    val isProtectedSystem = remember(previewMsg.id, previewMsg.phoneNumber, previewMsg.body, thread.isBlockedAdThread, thread.isSilentUnknownThread) {
+        !thread.isBlockedAdThread && SmsAdBlockerEngine.evaluate(
+            senderAddress = previewMsg.phoneNumber,
+            body = previewMsg.body,
+            isSavedContact = !thread.isSilentUnknownThread,
+            senderName = thread.displayName
+        ).isProtectedTransaction
+    }
     val highlightColor = MaterialTheme.colorScheme.primary
     val highlightBg = MaterialTheme.colorScheme.primaryContainer
 
@@ -1639,6 +1647,14 @@ private fun PremiumConversationRow(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
+                        if (isProtectedSystem) {
+                            Icon(
+                                imageVector = Icons.Filled.VerifiedUser,
+                                contentDescription = if (s.btnCancel == "Ghairi") "Mfumo Rasmi" else "Verified System",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
                         if (thread.isPinned) {
                             Icon(
                                 imageVector = Icons.Filled.PushPin,
@@ -1688,19 +1704,32 @@ private fun PremiumConversationRow(
                             )
                         }
                     } else {
-                        Text(
-                            text = formattedTime,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = JetBrainsMonoFontFamily,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 12.sp
-                            ),
-                            color = if (hasUnread) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            if (hasUnread) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary)
+                                )
                             }
-                        )
+                            Text(
+                                text = formattedTime,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.sp
+                                ),
+                                color = if (hasUnread) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                        }
                     }
                 }
 

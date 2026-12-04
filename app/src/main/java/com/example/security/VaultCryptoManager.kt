@@ -401,10 +401,9 @@ class VaultCryptoManager(context: Context? = null) {
             cipher.init(Cipher.ENCRYPT_MODE, getOrCreateFastEnvelopeKeyStatic(), GCMParameterSpec(GCM_TAG_BITS, iv))
             cipher.updateAAD(AAD_V3_BYTES)
             val cipherBytes = cipher.doFinal(plainBytes)
-            val out = ByteBuffer.allocate(GCM_IV_BYTES + cipherBytes.size)
-                .put(iv)
-                .put(cipherBytes)
-                .array()
+            val out = ByteArray(GCM_IV_BYTES + cipherBytes.size)
+            System.arraycopy(iv, 0, out, 0, GCM_IV_BYTES)
+            System.arraycopy(cipherBytes, 0, out, GCM_IV_BYTES, cipherBytes.size)
             lastOpLatencyMicros = ((System.nanoTime() - startNanos) / 1_000L).coerceAtLeast(1L)
             realtimeOpsCounter.incrementAndGet()
             return out

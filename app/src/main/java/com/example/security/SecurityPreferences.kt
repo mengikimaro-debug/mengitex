@@ -156,7 +156,8 @@ data class SecuritySettings(
     val rcsChatEnabled: Boolean = true,
     val rcsReadReceiptsEnabled: Boolean = true,
     val rcsTypingIndicatorsEnabled: Boolean = true,
-    val rcsAutoFallbackSms: Boolean = true
+    val rcsAutoFallbackSms: Boolean = true,
+    val alwaysAwakeEngineEnabled: Boolean = true
 ) {
     fun resolveIsDarkTheme(systemIsDark: Boolean = false): Boolean = when (themeMode) {
         AppThemeMode.SYSTEM -> systemIsDark
@@ -257,6 +258,7 @@ class SecurityPreferences(private val context: Context) {
         val RCS_READ_RECEIPTS = booleanPreferencesKey("rcs_read_receipts_enabled")
         val RCS_TYPING_INDICATORS = booleanPreferencesKey("rcs_typing_indicators_enabled")
         val RCS_AUTO_FALLBACK_SMS = booleanPreferencesKey("rcs_auto_fallback_sms")
+        val ALWAYS_AWAKE_ENGINE = booleanPreferencesKey("always_awake_engine_enabled")
     }
 
     val settingsFlow: Flow<SecuritySettings> = context.siriSecurityDataStore.data.map { prefs ->
@@ -373,7 +375,8 @@ class SecurityPreferences(private val context: Context) {
             rcsChatEnabled = prefs[Keys.RCS_CHAT_ENABLED] ?: true,
             rcsReadReceiptsEnabled = prefs[Keys.RCS_READ_RECEIPTS] ?: true,
             rcsTypingIndicatorsEnabled = prefs[Keys.RCS_TYPING_INDICATORS] ?: true,
-            rcsAutoFallbackSms = prefs[Keys.RCS_AUTO_FALLBACK_SMS] ?: true
+            rcsAutoFallbackSms = prefs[Keys.RCS_AUTO_FALLBACK_SMS] ?: true,
+            alwaysAwakeEngineEnabled = prefs[Keys.ALWAYS_AWAKE_ENGINE] ?: true
         )
     }
 
@@ -940,6 +943,10 @@ class SecurityPreferences(private val context: Context) {
 
     suspend fun setRcsAutoFallbackSms(enabled: Boolean) {
         context.siriSecurityDataStore.edit { it[Keys.RCS_AUTO_FALLBACK_SMS] = enabled }
+    }
+
+    suspend fun setAlwaysAwakeEngineEnabled(enabled: Boolean) {
+        context.siriSecurityDataStore.edit { it[Keys.ALWAYS_AWAKE_ENGINE] = enabled }
     }
 }
 

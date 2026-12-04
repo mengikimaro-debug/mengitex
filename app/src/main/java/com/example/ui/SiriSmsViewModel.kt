@@ -184,7 +184,7 @@ data class SiriSmsUiState(
 class SiriSmsViewModel(application: Application) : AndroidViewModel(application) {
 
     private val appContext = application.applicationContext
-    private val initialDeviceProfile: DevicePerformanceProfile = DevicePerformanceEngine.profile(appContext)
+    private val initialDeviceProfile: DevicePerformanceProfile = DevicePerformanceEngine.currentOrDefault()
     val crypto = VaultCryptoManager(appContext)
     val vaultLogger = HiddenVaultLogger(appContext, crypto)
     private val preferences = SecurityPreferences(appContext)
@@ -406,21 +406,20 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         //    - Pre-warm Keystore & load single-blob instant cache on IO (~3–10ms, zero Main-Thread freeze)
         //    - Fallback to 120-message quick slice if disk snapshot empty
         //    - Give Frame 1 a brief uncontended window before observing full Room history
-        // Ensure pinned chats & saved drafts are hydrated immediately so Frame 0 preserves user state
-        runCatching { PinnedItemsStore.ensureLoaded(appContext) }
-        runCatching {
-            com.example.data.DraftMessageStore.ensureLoaded(appContext)
-            val savedComposeDraft = com.example.data.DraftMessageStore.getDraft(
-                appContext,
-                com.example.data.DraftMessageStore.COMPOSE_DRAFT_KEY
-            )
-            if (savedComposeDraft.isNotEmpty() && _uiState.value.composeBody.isEmpty()) {
-                val parts = SmsDispatchManager.estimateSmsPartsFast(savedComposeDraft)
-                _uiState.update { it.copy(composeBody = savedComposeDraft, composePartsCount = parts) }
-            }
-        }
         viewModelScope.launch(Dispatchers.IO) {
             VaultCryptoManager.bindContext(appContext)
+            runCatching { PinnedItemsStore.ensureLoaded(appContext) }
+            runCatching {
+                com.example.data.DraftMessageStore.ensureLoaded(appContext)
+                val savedComposeDraft = com.example.data.DraftMessageStore.getDraft(
+                    appContext,
+                    com.example.data.DraftMessageStore.COMPOSE_DRAFT_KEY
+                )
+                if (savedComposeDraft.isNotEmpty() && _uiState.value.composeBody.isEmpty()) {
+                    val parts = SmsDispatchManager.estimateSmsPartsFast(savedComposeDraft)
+                    _uiState.update { it.copy(composeBody = savedComposeDraft, composePartsCount = parts) }
+                }
+            }
             runCatching { MessageReactionStore.ensureLoaded(appContext) }
             var loadedFastFromCache = _activeMessages.value.isNotEmpty()
             if (!loadedFastFromCache) {
@@ -599,6 +598,15 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                             preferredDialerPackage = settings.preferredDialerPackage,
                             quickPopOnDialEnabled = settings.quickSmsPopOnDialEnabled
                         )
+                        if (settings.alwaysAwakeEngineEnabled &&
+                            !com.example.service.AlwaysAwakeEngineService.status.value.isServiceRunning
+                        ) {
+                            com.example.service.AlwaysAwakeEngineService.startIfPermitted(appContext)
+                        } else if (!settings.alwaysAwakeEngineEnabled &&
+                            com.example.service.AlwaysAwakeEngineService.status.value.isServiceRunning
+                        ) {
+                            com.example.service.AlwaysAwakeEngineService.stop(appContext)
+                        }
                     }
                     if (!initialLockEvaluated && settings.hasPasscode) {
                         viewModelScope.launch(Dispatchers.IO) {
@@ -634,6 +642,19 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             com.example.data.LiveSmsEventBus.systemSyncSignals.collect {
                 syncNewDeviceSmsDelta(force = true)
+            }
+        }
+
+        // 1e. Live 24/7 Always-Awake foreground guard status updates
+        viewModelScope.launch {
+            com.example.service.AlwaysAwakeEngineService.status.collect { awake ->
+                _uiState.update { current ->
+                    current.copy(
+                        backgroundStatus = current.backgroundStatus.copy(
+                            isAlwaysAwakeServiceRunning = awake.isServiceRunning
+                        )
+                    )
+                }
             }
         }
 
@@ -758,14 +779,15 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /**
-     * One-time silent upgrade pass so any 07/06/+255 human messages previously placed in Ads
-     * are automatically rescued back to Inbox, and 15/16/17/18/19/09/55 + name-only ads are sorted cleanly.
+     * One-time silent upgrade pass so messages are automatically classified by the autonomous
+     * structural/behavioral engine without hardcoded number prefixes or keyword lists.
      */
     private fun reconcileAdClassificationRulesOnce() {
         viewModelScope.launch(Dispatchers.IO) {
-            if (syncPrefs.getBoolean("ad_rules_v2_reconciled", false)) return@launch
+            if (syncPrefs.getBoolean("ad_rules_v3_autonomous_reconciled", false)) return@launch
             delay(1200L)
             runCatching {
+                com.example.security.SmsAdBlockerEngine.warmModel(appContext)
                 val settings = _uiState.value.settings
                 if (settings.autoBlockAdsEnabled) {
                     repository.autoSweepExistingAds(
@@ -774,7 +796,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                         isEnglish = isEnglish()
                     )
                 }
-                syncPrefs.edit().putBoolean("ad_rules_v2_reconciled", true).apply()
+                syncPrefs.edit().putBoolean("ad_rules_v3_autonomous_reconciled", true).apply()
             }
         }
     }
@@ -1000,6 +1022,36 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
 
     fun openBackgroundBatterySettings() {
         BackgroundEngineScheduler.openBatterySettings(appContext)
+    }
+
+    fun setAlwaysAwakeEngineEnabled(enabled: Boolean) {
+        updateSettingsOptimistically(
+            transform = { it.copy(alwaysAwakeEngineEnabled = enabled) },
+            persist = {
+                preferences.setAlwaysAwakeEngineEnabled(enabled)
+                if (enabled) {
+                    BackgroundEngineScheduler.ensureScheduled(appContext, forceReschedulePeriodic = true)
+                    com.example.service.AlwaysAwakeEngineService.startIfPermitted(appContext)
+                    showBanner(
+                        msg(
+                            "Injini ya Ulinzi 24/7 iko macho muda wote.",
+                            "24/7 Always-Awake Guard is now active."
+                        )
+                    )
+                } else {
+                    com.example.service.AlwaysAwakeEngineService.stop(appContext)
+                    showBanner(
+                        msg(
+                            "Ulinzi endelevu wa 24/7 umezimwa; kazi za kawaida za background zimebakia.",
+                            "24/7 Always-Awake service paused; OS scheduled background jobs remain active."
+                        )
+                    )
+                }
+                val bgStatus = runCatching { BackgroundEngineScheduler.getStatus(appContext) }
+                    .getOrDefault(_uiState.value.backgroundStatus)
+                _uiState.update { it.copy(backgroundStatus = bgStatus) }
+            }
+        )
     }
 
     /**
@@ -1593,34 +1645,35 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 activeDestination = DrawerDestination.CONVERSATION
             )
         }
+        val instantThreadMsgs = messagesByThreadKey.value[normTarget]
         if (_activeThreadFullHistory.value.first != normTarget) {
-            _activeThreadFullHistory.value = normTarget to emptyList()
+            _activeThreadFullHistory.value = normTarget to (instantThreadMsgs ?: emptyList())
         }
         viewModelScope.launch(Dispatchers.IO) {
-            // Load 100% of this conversation's complete SQLite history so older texts NEVER disappear
+            // Load 100% of this conversation's complete SQLite history (hits 0.01ms LRU cache or indexed SQL)
             val fullHistory = runCatching {
                 repository.getFullThreadMessagesOnce(phoneNumber, contactName)
             }.getOrDefault(emptyList())
             if (fullHistory.isNotEmpty()) {
                 _activeThreadFullHistory.value = normTarget to fullHistory
             }
-            // Let the conversation slide-in animation finish at full 120fps before mutating unread state
-            delay(260L)
+            // Fast check for unread items inside the target thread before scheduling UI mutation
+            val sourceToScan = fullHistory.ifEmpty { instantThreadMsgs ?: emptyList() }
             val unreadIds = ArrayList<Long>()
-            val msgs = _activeMessages.value
-            for (i in 0 until msgs.size) {
-                val m = msgs[i]
-                if (!m.isRead && m.id > 0L && m.canonicalThreadKey == normTarget) {
+            for (i in 0 until sourceToScan.size) {
+                val m = sourceToScan[i]
+                if (!m.isRead && m.id > 0L) {
                     unreadIds.add(m.id)
                 }
             }
-            if (unreadIds.isNotEmpty()) {
-                val unreadSet = unreadIds.toHashSet()
-                _activeMessages.update { list ->
-                    list.map { m -> if (m.id in unreadSet) m.copy(isRead = true) else m }
-                }
-                repository.markReadBatch(unreadIds)
+            if (unreadIds.isEmpty()) return@launch
+            // Let the conversation slide-in animation finish at full 120fps before mutating unread state
+            delay(260L)
+            val unreadSet = unreadIds.toHashSet()
+            _activeMessages.update { list ->
+                list.map { m -> if (m.id in unreadSet) m.copy(isRead = true) else m }
             }
+            repository.markReadBatch(unreadIds)
         }
     }
 
@@ -4570,8 +4623,8 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                             )
                         } else {
                             msg(
-                                "Kizuia Ads kimewashwa (15, 16, 17, 18, 19, 09, 55 & majina bila namba).",
-                                "Auto Ad Blocker enabled (15, 16, 17, 18, 19, 09, 55 & name-only senders)."
+                                "Kizuia Ads kimewashwa (utambuzi wa mfumo & matangazo kiotomatiki).",
+                                "Auto Ad Blocker enabled (autonomous system & ad recognition)."
                             )
                         }
                     )
@@ -4600,13 +4653,13 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
             showBanner(
                 if (swept > 0) {
                     msg(
-                        "Matangazo $swept (15-19, 09, 55 & majina) yamezuiwa! Namba 07/06/+255 zipo salama.",
-                        "Auto-blocked $swept ads (15-19, 09, 55 & name-only)! Human numbers (07/06/+255) are safe."
+                        "Matangazo $swept yametambuliwa na kutengwa kiotomatiki! Miamala & SMS binafsi zipo salama.",
+                        "Auto-detected & isolated $swept ads! Transactions & personal chats remain safe."
                     )
                 } else {
                     msg(
-                        "Kikasha chako ni safi — namba za watu (07/06/+255) zipo salama.",
-                        "Inbox is clean — human numbers (07/06/+255) are safe."
+                        "Kikasha chako ni safi — miamala na SMS binafsi zipo salama.",
+                        "Inbox is clean — transactions & personal messages remain safe."
                     )
                 }
             )

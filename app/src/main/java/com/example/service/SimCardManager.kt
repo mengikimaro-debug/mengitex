@@ -54,8 +54,34 @@ object SimCardManager {
         return cleaned.ifBlank { fallback }
     }
 
+    private const val SIM_CACHE_TTL_MS = 10_000L
+
+    @Volatile
+    private var cachedSimsList: List<DetectedSimCard>? = null
+
+    @Volatile
+    private var cachedSimsAtMillis: Long = 0L
+
+    @Volatile
+    private var cachedSimSummaryText: String? = null
+
+    @Volatile
+    private var cachedSimSummaryAtMillis: Long = 0L
+
+    fun invalidateSimCache() {
+        cachedSimsAtMillis = 0L
+        cachedSimSummaryAtMillis = 0L
+    }
+
     @SuppressLint("MissingPermission")
-    fun detectSimCards(context: Context): List<DetectedSimCard> {
+    fun detectSimCards(context: Context, forceRefresh: Boolean = false): List<DetectedSimCard> {
+        val now = System.currentTimeMillis()
+        if (!forceRefresh) {
+            val cached = cachedSimsList
+            if (cached != null && (now - cachedSimsAtMillis) < SIM_CACHE_TTL_MS) {
+                return cached
+            }
+        }
         val hasPhoneState = ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.READ_PHONE_STATE
@@ -130,7 +156,10 @@ object SimCardManager {
             }
         }
 
-        return results
+        val frozen = results.toList()
+        cachedSimsList = frozen
+        cachedSimsAtMillis = now
+        return frozen
     }
 
     fun resolveEffectiveSim(context: Context, preferredSubId: Int): DetectedSimCard? {
@@ -177,14 +206,24 @@ object SimCardManager {
         return candidates.toList()
     }
 
-    fun getSimStateSummary(context: Context): String {
+    fun getSimStateSummary(context: Context, forceRefresh: Boolean = false): String {
+        val now = System.currentTimeMillis()
+        if (!forceRefresh) {
+            val cached = cachedSimSummaryText
+            if (cached != null && (now - cachedSimSummaryAtMillis) < SIM_CACHE_TTL_MS) {
+                return cached
+            }
+        }
         val tm = context.getSystemService(TelephonyManager::class.java)
-        return when (tm?.simState) {
+        val summary = when (tm?.simState) {
             TelephonyManager.SIM_STATE_READY -> "SIM Iko Tayari"
             TelephonyManager.SIM_STATE_ABSENT -> "Hakuna SIM Iliyoingizwa"
             TelephonyManager.SIM_STATE_PIN_REQUIRED -> "SIM Inahitaji PIN"
             TelephonyManager.SIM_STATE_NETWORK_LOCKED -> "Mtandao Umefungwa"
             else -> "Inachunguza SIM..."
         }
+        cachedSimSummaryText = summary
+        cachedSimSummaryAtMillis = now
+        return summary
     }
 }
