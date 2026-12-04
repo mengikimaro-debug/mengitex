@@ -236,6 +236,7 @@ fun ConversationScreen(
     onConsumeInitialDraft: () -> Unit = {},
     allActiveMessages: List<DecryptedSmsMessage>,
     preIndexedThreadMessages: List<DecryptedSmsMessage>? = null,
+    fullThreadHistoryMessages: List<DecryptedSmsMessage> = emptyList(),
     messageReactions: Map<Long, MessageReactionEntry> = emptyMap(),
     isChatPinned: Boolean = false,
     pinnedMessages: Map<Long, Long> = emptyMap(),
@@ -281,12 +282,21 @@ fun ConversationScreen(
         ContactsLoader.resolveCanonicalThreadKey(phoneNumber, contactName)
     }
 
-    var draftText by remember(phoneNumber) { mutableStateOf(initialDraft) }
-    LaunchedEffect(phoneNumber, initialDraft) {
+    var draftText by remember(normPhone) {
+        val persisted = initialDraft.ifBlank {
+            com.example.data.DraftMessageStore.getDraft(context, normPhone)
+        }
+        mutableStateOf(persisted)
+    }
+    LaunchedEffect(normPhone, initialDraft) {
         if (initialDraft.isNotBlank()) {
             draftText = initialDraft
             onConsumeInitialDraft()
         }
+    }
+    // Automatically remember typed draft text per conversation across navigation & app restarts
+    LaunchedEffect(normPhone, draftText) {
+        com.example.data.DraftMessageStore.saveDraft(context, normPhone, draftText)
     }
     var isSecretBurnArmed by remember { mutableStateOf(false) }
     var showTemplatesTray by remember { mutableStateOf(false) }
@@ -348,6 +358,9 @@ fun ConversationScreen(
 
     BackHandler {
         when {
+            activePopMessage != null -> {
+                activePopMessage = null
+            }
             isSelectionMode -> {
                 isSelectionMode = false
                 selectedMessageIds = emptySet()
@@ -365,9 +378,10 @@ fun ConversationScreen(
         if (cleaned.equals(normPhone, ignoreCase = true)) "" else cleaned
     }
 
-    // 6G O(1) Thread Resolution: when ViewModel provides the pre-indexed thread bucket, opening or
-    // updating a chat takes ~0.01ms even with 600,000+ SMS (zero linear scans, zero coroutine hops!).
-    val threadMessages = if (preIndexedThreadMessages != null) {
+    // 6G O(1) Thread Resolution + Full SQLite History Merge:
+    // Renders instantly from pre-indexed RAM bucket, AND seamlessly merges 100% of older
+    // SQLite messages from fullThreadHistoryMessages so NO past text ever disappears.
+    val liveThreadMessages = if (preIndexedThreadMessages != null) {
         remember(preIndexedThreadMessages, allActiveMessages, normPhone, cleanTargetName) {
             val optimisticInFlight = allActiveMessages.takeWhile { it.id < 0L }
             if (optimisticInFlight.isEmpty()) {
@@ -414,6 +428,34 @@ fun ConversationScreen(
                     if (extras.isEmpty()) asyncFiltered else asyncFiltered + extras
                 }
             }
+        }
+    }
+
+    val threadMessages = remember(liveThreadMessages, fullThreadHistoryMessages) {
+        if (fullThreadHistoryMessages.isEmpty()) {
+            liveThreadMessages
+        } else if (liveThreadMessages.isEmpty()) {
+            fullThreadHistoryMessages
+        } else {
+            val liveById = HashMap<Long, DecryptedSmsMessage>(liveThreadMessages.size * 2)
+            for (m in liveThreadMessages) {
+                if (m.id > 0L) liveById[m.id] = m
+            }
+            val merged = ArrayList<DecryptedSmsMessage>(maxOf(liveThreadMessages.size, fullThreadHistoryMessages.size) + 8)
+            val addedIds = HashSet<Long>(fullThreadHistoryMessages.size + liveThreadMessages.size)
+            for (hist in fullThreadHistoryMessages) {
+                val freshest = liveById[hist.id] ?: hist
+                if (addedIds.add(freshest.id)) {
+                    merged.add(freshest)
+                }
+            }
+            for (live in liveThreadMessages) {
+                if (live.id <= 0L || addedIds.add(live.id)) {
+                    merged.add(live)
+                }
+            }
+            merged.sortWith(compareBy<DecryptedSmsMessage> { it.timestamp }.thenBy { it.id })
+            merged
         }
     }
 
@@ -1250,7 +1292,8 @@ fun ConversationScreen(
                                 val isRowSelected = isSelectionMode && msgId in selectedMessageIds
                                 val isMsgPinned = msgId in pinnedMessages
                                 val isJumpHighlighted = highlightedPinnedMessageId == msgId
-                                Box(
+                                val isInlineBarOpen = !isSelectionMode && activePopMessage?.id == msgId
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(top = if (item.isFirstInGroup) 6.dp else 0.dp)
@@ -1269,48 +1312,48 @@ fun ConversationScreen(
                                         chatSizeScale = chatSizeScale,
                                         latestIncomingReplyTimestamp = latestIncomingReplyTimestamp,
                                         highlightQuery = inChatSearchQuery,
-                                    onTapSecret = {
-                                        if (isSelectionMode) {
-                                            selectedMessageIds = if (isRowSelected) {
-                                                selectedMessageIds - msgId
+                                        onTapSecret = {
+                                            if (isSelectionMode) {
+                                                selectedMessageIds = if (isRowSelected) {
+                                                    selectedMessageIds - msgId
+                                                } else {
+                                                    selectedMessageIds + msgId
+                                                }
                                             } else {
-                                                selectedMessageIds + msgId
+                                                onOpenSecretReader(item.message)
                                             }
-                                        } else {
-                                            onOpenSecretReader(item.message)
-                                        }
-                                    },
-                                    onTapNormal = { yFrac ->
-                                        if (isSelectionMode) {
-                                            selectedMessageIds = if (isRowSelected) {
-                                                selectedMessageIds - msgId
+                                        },
+                                        onTapNormal = { yFrac ->
+                                            if (isSelectionMode) {
+                                                selectedMessageIds = if (isRowSelected) {
+                                                    selectedMessageIds - msgId
+                                                } else {
+                                                    selectedMessageIds + msgId
+                                                }
                                             } else {
-                                                selectedMessageIds + msgId
+                                                activePopAnchorYFraction = yFrac
+                                                activePopMessage = if (activePopMessage?.id == msgId) null else item.message
                                             }
-                                        } else {
-                                            activePopAnchorYFraction = yFrac
-                                            activePopMessage = item.message
-                                        }
-                                    },
-                                    onLongPress = { yFrac ->
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        if (isSelectionMode) {
-                                            selectedMessageIds = if (isRowSelected) {
-                                                selectedMessageIds - msgId
+                                        },
+                                        onLongPress = { yFrac ->
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            if (isSelectionMode) {
+                                                selectedMessageIds = if (isRowSelected) {
+                                                    selectedMessageIds - msgId
+                                                } else {
+                                                    selectedMessageIds + msgId
+                                                }
                                             } else {
-                                                selectedMessageIds + msgId
+                                                activePopAnchorYFraction = yFrac
+                                                activePopMessage = if (activePopMessage?.id == msgId) null else item.message
                                             }
-                                        } else {
-                                            activePopAnchorYFraction = yFrac
-                                            activePopMessage = item.message
-                                        }
-                                    },
-                                    onCallPhoneNumber = { num ->
-                                        com.example.service.MengiCallBridge.launchCall(context, num, contactName)
-                                    },
-                                    onCopyPhoneNumber = { num ->
-                                        copyMessageBody(num)
-                                    },
+                                        },
+                                        onCallPhoneNumber = { num ->
+                                            com.example.service.MengiCallBridge.launchCall(context, num, contactName)
+                                        },
+                                        onCopyPhoneNumber = { num ->
+                                            copyMessageBody(num)
+                                        },
                                         onOpenPhoneNumberOptions = { num ->
                                             activePhoneSheetTarget = num
                                         },
@@ -1318,6 +1361,80 @@ fun ConversationScreen(
                                             onRetryFailedMessage(msg, forceSms)
                                         }
                                     )
+
+                                    AnimatedVisibility(
+                                        visible = isInlineBarOpen,
+                                        enter = mengiExpandEnter(),
+                                        exit = mengiExpandExit()
+                                    ) {
+                                        val msg = item.message
+                                        InlineMessageHorizontalBar(
+                                            message = msg,
+                                            currentReaction = messageReactions[msgId],
+                                            isPinned = isMsgPinned,
+                                            onReactEmoji = { emoji ->
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                onToggleMessageReaction(msgId, emoji)
+                                            },
+                                            onRemoveReaction = {
+                                                onRemoveMessageReaction(msgId)
+                                            },
+                                            onCopy = {
+                                                copyMessageBody(msg.body)
+                                                activePopMessage = null
+                                            },
+                                            onShare = {
+                                                shareMessageBody(msg.body)
+                                                activePopMessage = null
+                                            },
+                                            onForward = {
+                                                forwardingMessageBody = msg.body
+                                                activePopMessage = null
+                                            },
+                                            onMoveToTrash = {
+                                                onMoveToTrash(msg)
+                                                activePopMessage = null
+                                            },
+                                            onQuoteReply = {
+                                                val snippet = msg.body.replace('\n', ' ').take(90)
+                                                val quoted = "\"$snippet\"\n"
+                                                draftText = if (draftText.isBlank()) quoted else "$quoted$draftText"
+                                                activePopMessage = null
+                                            },
+                                            onSelectPartialText = {
+                                                partialCopyTargetMessage = msg
+                                                activePopMessage = null
+                                            },
+                                            onEditInComposer = {
+                                                draftText = if (draftText.isBlank()) msg.body else "$draftText\n${msg.body}"
+                                                activePopMessage = null
+                                            },
+                                            onSelectMultiple = {
+                                                isSelectionMode = true
+                                                selectedMessageIds = selectedMessageIds + msgId
+                                                activePopMessage = null
+                                            },
+                                            onScheduleMessage = {
+                                                val bodyToSchedule = msg.body
+                                                activePopMessage = null
+                                                onScheduleDraft(bodyToSchedule)
+                                            },
+                                            onTogglePinMessage = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                onTogglePinMessage(msgId)
+                                                activePopMessage = null
+                                            },
+                                            onCopySpecificText = { specificText ->
+                                                copyMessageBody(specificText)
+                                                activePopMessage = null
+                                            },
+                                            onCallPhoneNumber = { num ->
+                                                activePopMessage = null
+                                                com.example.service.MengiCallBridge.launchCall(context, num, contactName)
+                                            },
+                                            onDismiss = { activePopMessage = null }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -2044,90 +2161,6 @@ fun ConversationScreen(
             message = activeSecretReader,
             autoBurnOnClose = activeSecretReader.isSecretBurnAfterRead || settings.autoDeleteSecretAfterRead,
             onClose = onCloseSecretReader
-        )
-    }
-
-    // Floating Pop View (Emoji Reactions + Emoji SMS Reply + Complete Details + All SMS Actions)
-    val popMsg = activePopMessage
-    if (popMsg != null) {
-        MessageReactionPopView(
-            message = popMsg,
-            threadContactName = contactName,
-            currentReaction = messageReactions[popMsg.id],
-            latestIncomingReplyTimestamp = latestIncomingReplyTimestamp,
-            onReactEmoji = { emoji ->
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onToggleMessageReaction(popMsg.id, emoji)
-            },
-            onRemoveReaction = {
-                onRemoveMessageReaction(popMsg.id)
-            },
-            onSendEmojiReplySms = { emoji, payload ->
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onSetMessageReaction(popMsg.id, emoji)
-                onSendDirectMessage(payload, popMsg.isSecretBurnAfterRead, !hasSmsPermission)
-                activePopMessage = null
-            },
-            onInsertEmojiReplyInComposer = { payload ->
-                draftText = if (draftText.isBlank()) "$payload " else "$draftText\n$payload "
-                activePopMessage = null
-            },
-            onCopy = {
-                copyMessageBody(popMsg.body)
-                activePopMessage = null
-            },
-            onShare = {
-                shareMessageBody(popMsg.body)
-                activePopMessage = null
-            },
-            onForward = {
-                forwardingMessageBody = popMsg.body
-                activePopMessage = null
-            },
-            onMoveToTrash = {
-                onMoveToTrash(popMsg)
-                activePopMessage = null
-            },
-            onQuoteReply = {
-                val snippet = popMsg.body.replace('\n', ' ').take(90)
-                val quoted = "\"$snippet\"\n"
-                draftText = if (draftText.isBlank()) quoted else "$quoted$draftText"
-                activePopMessage = null
-            },
-            onSelectPartialText = {
-                partialCopyTargetMessage = popMsg
-                activePopMessage = null
-            },
-            onEditInComposer = {
-                draftText = if (draftText.isBlank()) popMsg.body else "$draftText\n${popMsg.body}"
-                activePopMessage = null
-            },
-            onSelectMultiple = {
-                isSelectionMode = true
-                selectedMessageIds = selectedMessageIds + popMsg.id
-                activePopMessage = null
-            },
-            onScheduleMessage = {
-                val bodyToSchedule = popMsg.body
-                activePopMessage = null
-                onScheduleDraft(bodyToSchedule)
-            },
-            isPinned = popMsg.id in pinnedMessages,
-            anchorYFraction = activePopAnchorYFraction,
-            onTogglePinMessage = {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onTogglePinMessage(popMsg.id)
-                activePopMessage = null
-            },
-            onCopySpecificText = { specificText ->
-                copyMessageBody(specificText)
-                activePopMessage = null
-            },
-            onCallPhoneNumber = { num ->
-                activePopMessage = null
-                com.example.service.MengiCallBridge.launchCall(context, num, contactName)
-            },
-            onDismiss = { activePopMessage = null }
         )
     }
 

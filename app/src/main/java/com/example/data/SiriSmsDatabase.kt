@@ -192,17 +192,16 @@ abstract class SiriSmsDatabase : RoomDatabase() {
 
         private fun applyAdaptiveSqlitePragmas(db: SupportSQLiteDatabase, appCtx: Context) {
             val profile = DevicePerformanceEngine.profile(appCtx)
-            // Safe hardware-scaled SQLite WAL tuning:
+            // Zero-data-loss SQLite WAL tuning:
+            // - PRAGMA synchronous = FULL guarantees every committed SMS survives sudden OS kill or power loss
+            // - Tighter wal_autocheckpoint keeps uncommitted WAL pages small so flash stays continuously synced
             // - Low-RAM phones use 4MB cache and 0 mmap to prevent OOM
-            // - High-RAM phones unlock 16-32MB cache and 64-128MB mmap for instant queries
-            // Note: PRAGMAs like busy_timeout/mmap_size/wal_autocheckpoint return a row in SQLite,
-            // so we execute them via query() rather than execSQL() to avoid SQLiteException.
             execPragmaSafe(db, "PRAGMA busy_timeout = ${profile.sqliteBusyTimeoutMs}")
-            execPragmaSafe(db, "PRAGMA synchronous = NORMAL")
+            execPragmaSafe(db, "PRAGMA synchronous = FULL")
             execPragmaSafe(db, "PRAGMA temp_store = MEMORY")
             execPragmaSafe(db, "PRAGMA cache_size = ${profile.sqliteCacheSizeKb}")
             execPragmaSafe(db, "PRAGMA mmap_size = ${profile.sqliteMmapBytes}")
-            execPragmaSafe(db, "PRAGMA wal_autocheckpoint = ${profile.walAutoCheckpointPages}")
+            execPragmaSafe(db, "PRAGMA wal_autocheckpoint = ${profile.walAutoCheckpointPages.coerceIn(200, 600)}")
             execPragmaSafe(db, "PRAGMA foreign_keys = ON")
         }
 
@@ -218,14 +217,6 @@ abstract class SiriSmsDatabase : RoomDatabase() {
                     .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
                     .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_1_3)
                     .addCallback(object : Callback() {
-                        override fun onDestructiveMigration(db: SupportSQLiteDatabase) {
-                            super.onDestructiveMigration(db)
-                            runCatching {
-                                appCtx.getSharedPreferences("mengitex_db_meta", Context.MODE_PRIVATE)
-                                    .edit().putBoolean("db_indexes_v3_ready", true).apply()
-                            }
-                        }
-
                         override fun onOpen(db: SupportSQLiteDatabase) {
                             super.onOpen(db)
                             runCatching {
@@ -233,10 +224,20 @@ abstract class SiriSmsDatabase : RoomDatabase() {
                             }
                         }
                     })
-                    .fallbackToDestructiveMigration(dropAllTables = true)
-                    .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }
+            }
+        }
+
+        /**
+         * Safely checkpoints pending WAL frames into the main SQLite database file without
+         * blocking readers, ensuring all recently sent/received SMS are flushed durably on disk.
+         */
+        fun checkpointWalSafely(context: Context) {
+            val db = INSTANCE ?: return
+            runCatching {
+                val sqlDb = db.openHelper.writableDatabase
+                execPragmaSafe(sqlDb, "PRAGMA wal_checkpoint(PASSIVE)")
             }
         }
 
@@ -277,10 +278,14 @@ abstract class SiriSmsDatabase : RoomDatabase() {
                         journalMode = cursor.getString(0)?.uppercase() ?: "WAL"
                     }
                 }
-                sqliteDb.query("PRAGMA wal_checkpoint(PASSIVE)").use { cursor ->
+                val (_, preWalSize) = getDatabaseDiskStats(appCtx)
+                val checkpointMode = if (preWalSize >= 4L * 1024L * 1024L) "TRUNCATE" else "PASSIVE"
+                sqliteDb.query("PRAGMA wal_checkpoint($checkpointMode)").use { cursor ->
                     cursor.moveToFirst()
                 }
+                execPragmaSafe(sqliteDb, "PRAGMA analysis_limit = 400")
                 execPragmaSafe(sqliteDb, "PRAGMA optimize")
+                execPragmaSafe(sqliteDb, "PRAGMA incremental_vacuum(64)")
                 sqliteDb.query("PRAGMA quick_check").use { cursor ->
                     if (cursor.moveToFirst()) {
                         integrityOk = cursor.getString(0).equals("ok", ignoreCase = true)

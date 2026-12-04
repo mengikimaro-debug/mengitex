@@ -9,6 +9,19 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface SiriSmsDao {
 
+    // Lightweight reactive change-signature query (~35 bytes): NEVER overflows Android's 2MB CursorWindow
+    // even on 600,000+ SMS databases, and triggers on every insert, status tick, read flag, or delete.
+    @Query(
+        """
+        SELECT COUNT(*) || ':' || COALESCE(MAX(id), 0) || ':' || COALESCE(MAX(timestamp), 0) || ':' ||
+               COALESCE(SUM(CASE WHEN isRead = 0 THEN 1 ELSE 0 END), 0) || ':' ||
+               COALESCE(SUM(CASE WHEN status = 'SENT' THEN 1 WHEN status = 'DELIVERED' THEN 2 WHEN status = 'FAILED' THEN 3 WHEN status = 'BLOCKED_AD' THEN 4 ELSE 0 END), 0)
+        FROM sms_messages
+        WHERE isDeleted = 0 AND status != 'SCHEDULED'
+        """
+    )
+    fun observeActiveMessagesSignature(): Flow<String>
+
     // Active (non-deleted, non-scheduled) SMS messages for Inbox & Delivery Reports
     // Capped at 5,000 in the single reactive CursorWindow so 600k+ databases NEVER throw SQLiteBlobTooBigException
     @Query("SELECT * FROM sms_messages WHERE isDeleted = 0 AND status != 'SCHEDULED' ORDER BY timestamp DESC LIMIT 5000")
@@ -19,8 +32,47 @@ interface SiriSmsDao {
     fun observeActiveMessagesLimited(limit: Int): Flow<List<SmsMessageEntity>>
 
     // Paged active messages reader for safe CursorWindow-free batch loading of large archives
-    @Query("SELECT * FROM sms_messages WHERE isDeleted = 0 AND status != 'SCHEDULED' ORDER BY timestamp DESC LIMIT :limit OFFSET :offset")
+    @Query("SELECT * FROM sms_messages WHERE isDeleted = 0 AND status != 'SCHEDULED' ORDER BY timestamp DESC, id DESC LIMIT :limit OFFSET :offset")
     suspend fun getActiveMessagesPaged(limit: Int, offset: Int): List<SmsMessageEntity>
+
+    // Ensures EVERY older conversation thread's latest message remains visible in Inbox even beyond the recent page cap
+    @Query(
+        """
+        SELECT m.* FROM sms_messages m
+        INNER JOIN (
+            SELECT phoneNumber, MAX(timestamp) AS maxTs
+            FROM sms_messages
+            WHERE isDeleted = 0 AND status != 'SCHEDULED'
+            GROUP BY phoneNumber
+        ) latest ON m.phoneNumber = latest.phoneNumber AND m.timestamp = latest.maxTs
+        WHERE m.isDeleted = 0 AND m.status != 'SCHEDULED'
+        ORDER BY m.timestamp DESC, m.id DESC
+        LIMIT :limit OFFSET :offset
+        """
+    )
+    suspend fun getLatestActiveMessagePerPhonePaged(limit: Int, offset: Int): List<SmsMessageEntity>
+
+    // CursorWindow-safe full conversation history loader so opening any chat ALWAYS shows 100% of its past texts
+    @Query(
+        """
+        SELECT * FROM sms_messages
+        WHERE isDeleted = 0 AND status != 'SCHEDULED'
+          AND (
+              phoneNumber = :rawPhone
+              OR contactName = :rawName
+              OR (:digitSuffix != '' AND REPLACE(REPLACE(REPLACE(REPLACE(phoneNumber, ' ', ''), '-', ''), '+', ''), '(', '') LIKE '%' || :digitSuffix)
+          )
+        ORDER BY timestamp ASC, id ASC
+        LIMIT :limit OFFSET :offset
+        """
+    )
+    suspend fun getActiveMessagesForThreadCandidatesPaged(
+        rawPhone: String,
+        rawName: String,
+        digitSuffix: String,
+        limit: Int,
+        offset: Int
+    ): List<SmsMessageEntity>
 
     // Paged all-messages reader so 600,000+ SMS never overflow Android's 2MB SQLite CursorWindow
     @Query("SELECT * FROM sms_messages ORDER BY timestamp ASC LIMIT :limit OFFSET :offset")

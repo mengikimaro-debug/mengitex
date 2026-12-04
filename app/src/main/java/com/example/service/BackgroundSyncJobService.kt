@@ -282,7 +282,7 @@ class BackgroundSyncJobService : JobService() {
         var syncedSms = false
         if (backupManager.hasReadSmsPermission()) {
             val latestTs = repo.getLatestActiveTimestampOnce() ?: 0L
-            val sinceTs = if (latestTs > 120_000L) latestTs - 120_000L else 0L
+            val sinceTs = if (latestTs > 6L * 60L * 60L * 1000L) latestTs - 6L * 60L * 60L * 1000L else 0L
             val batchSize = profile.systemSyncBatchSize.coerceIn(100, 400)
             var session: SiriSmsRepository.StreamingImportSession? = null
             runCatching {
@@ -308,11 +308,12 @@ class BackgroundSyncJobService : JobService() {
 
         if (syncedSms) {
             runCatching {
-                val recentSlice = repo.getRecentActiveMessagesOnce(profile.initialHydrationLimit)
+                // Merge newly synced SMS into existing cache WITHOUT truncating cached history!
+                val recentSlice = repo.getRecentActiveMessagesOnce(500)
                 if (recentSlice.isNotEmpty()) {
-                    SmsInstantCache.updateMemory(recentSlice)
-                    SmsInstantCache.saveSnapshotToDisk(appCtx, crypto, recentSlice)
+                    SmsInstantCache.mergeNewMessagesAndPersist(appCtx, crypto, recentSlice)
                 }
+                SiriSmsDatabase.checkpointWalSafely(appCtx)
             }
         }
 

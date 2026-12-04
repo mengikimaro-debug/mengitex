@@ -858,6 +858,7 @@ private fun MengiTexAppRoot(
                                         when (dest) {
                                         DrawerDestination.CONVERSATION -> {
                                             val messagesByThreadKey by viewModel.messagesByThreadKey.collectAsStateWithLifecycle()
+                                            val activeThreadFullHistory by viewModel.activeThreadFullHistory.collectAsStateWithLifecycle()
                                             val activeTemplates by viewModel.activeTemplates.collectAsStateWithLifecycle()
                                             val messageReactions by viewModel.messageReactions.collectAsStateWithLifecycle()
                                             val pinnedChats by viewModel.pinnedChats.collectAsStateWithLifecycle()
@@ -868,6 +869,13 @@ private fun MengiTexAppRoot(
                                                     uiState.activeConversationName
                                                 )
                                             }
+                                            val fullHistoryForThread = remember(activeThreadFullHistory, activeThreadKey) {
+                                                if (activeThreadFullHistory.first == activeThreadKey) {
+                                                    activeThreadFullHistory.second
+                                                } else {
+                                                    emptyList()
+                                                }
+                                            }
                                             ConversationScreen(
                                                 contactName = uiState.activeConversationName,
                                                 phoneNumber = uiState.activeConversationPhone,
@@ -875,6 +883,7 @@ private fun MengiTexAppRoot(
                                                 onConsumeInitialDraft = viewModel::clearActiveConversationDraft,
                                                 allActiveMessages = activeMessages,
                                                 preIndexedThreadMessages = messagesByThreadKey[activeThreadKey],
+                                                fullThreadHistoryMessages = fullHistoryForThread,
                                                 messageReactions = messageReactions,
                                                 isChatPinned = activeThreadKey in pinnedChats,
                                                 pinnedMessages = pinnedMessages,

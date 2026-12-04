@@ -216,6 +216,10 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
     private val _activeMessages = MutableStateFlow<List<DecryptedSmsMessage>>(initialInstantMessages)
     val activeMessages: StateFlow<List<DecryptedSmsMessage>> = _activeMessages.asStateFlow()
 
+    // Full SQLite historical timeline for the currently opened conversation (even beyond active inbox page window)
+    private val _activeThreadFullHistory = MutableStateFlow<Pair<String, List<DecryptedSmsMessage>>>("" to emptyList())
+    val activeThreadFullHistory: StateFlow<Pair<String, List<DecryptedSmsMessage>>> = _activeThreadFullHistory.asStateFlow()
+
     val messageReactions: StateFlow<Map<Long, MessageReactionEntry>> = MessageReactionStore.reactions
 
     val pinnedChats: StateFlow<Map<String, Long>> = PinnedItemsStore.pinnedChats
@@ -402,8 +406,19 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         //    - Pre-warm Keystore & load single-blob instant cache on IO (~3–10ms, zero Main-Thread freeze)
         //    - Fallback to 120-message quick slice if disk snapshot empty
         //    - Give Frame 1 a brief uncontended window before observing full Room history
-        // Ensure pinned chats are hydrated immediately so Frame 0 keeps pinned threads on top
+        // Ensure pinned chats & saved drafts are hydrated immediately so Frame 0 preserves user state
         runCatching { PinnedItemsStore.ensureLoaded(appContext) }
+        runCatching {
+            com.example.data.DraftMessageStore.ensureLoaded(appContext)
+            val savedComposeDraft = com.example.data.DraftMessageStore.getDraft(
+                appContext,
+                com.example.data.DraftMessageStore.COMPOSE_DRAFT_KEY
+            )
+            if (savedComposeDraft.isNotEmpty() && _uiState.value.composeBody.isEmpty()) {
+                val parts = SmsDispatchManager.estimateSmsPartsFast(savedComposeDraft)
+                _uiState.update { it.copy(composeBody = savedComposeDraft, composePartsCount = parts) }
+            }
+        }
         viewModelScope.launch(Dispatchers.IO) {
             VaultCryptoManager.bindContext(appContext)
             runCatching { MessageReactionStore.ensureLoaded(appContext) }
@@ -1095,7 +1110,19 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun onAppBackgroundedOrScreenOff() {
-        // App PIN lock feature removed; no screen-off locking.
+        // Flush instant cache & checkpoint SQLite WAL on process-scoped IO scope whenever
+        // the app goes to background so swiping away or OS kill NEVER loses recent texts.
+        ChatEngineRuntime.ioScope.launch {
+            runCatching {
+                val snap = _activeMessages.value
+                if (snap.isNotEmpty()) {
+                    SmsInstantCache.saveSnapshotToDisk(appContext, crypto, snap)
+                } else {
+                    SmsInstantCache.flushMemoryToDiskNow(appContext, crypto)
+                }
+                SiriSmsDatabase.checkpointWalSafely(appContext)
+            }
+        }
     }
 
     fun lockAppNow(reason: String = "Manual lock") {
@@ -1139,6 +1166,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                     repository.emergencyIntruderWipe()
                     SmsInstantCache.clear(appContext)
                     MessageReactionStore.clearAll(appContext)
+                    com.example.data.DraftMessageStore.clearAll(appContext)
                     preferences.resetUnlockAttempts()
                     _uiState.update {
                         it.copy(
@@ -1303,7 +1331,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                         val currentSettings = _uiState.value.settings
                         val currentContacts = allContacts.value
                         var session: SiriSmsRepository.StreamingImportSession? = null
-                        localBackupManager.streamSystemDeviceSms(batchSize = adaptiveBatch) { chunk, _ ->
+                        val streamRes = localBackupManager.streamSystemDeviceSms(batchSize = adaptiveBatch) { chunk, _ ->
                             val activeSession = session ?: repository.beginStreamingImportSession(
                                 replaceExisting = false,
                                 savedContacts = currentContacts,
@@ -1315,10 +1343,13 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                             }
                             repository.ingestStreamingBatch(activeSession, chunk, "Phone SMS")
                         }
-                        syncPrefs.edit().putBoolean("initial_full_sync_done", true).apply()
+                        if (streamRes.isSuccess) {
+                            syncPrefs.edit().putBoolean("initial_full_sync_done", true).apply()
+                            SiriSmsDatabase.checkpointWalSafely(appContext)
+                        }
                         repository.recordSystemSyncState(
                             context = appContext,
-                            smsSynced = true,
+                            smsSynced = streamRes.isSuccess,
                             systemContactsCount = _uiState.value.deviceContacts.size
                         )
                     }
@@ -1336,9 +1367,9 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /**
-     * Ultra-fast incremental delta sync: pulls only newly arrived/sent system SMS since our latest
-     * stored message (with a 2-minute overlap for safety) without ever scanning historical messages
-     * or clearing the already-remembered UI list.
+     * Ultra-fast incremental delta sync: pulls newly arrived/sent system SMS with a generous
+     * 6-hour safety overlap window so clock skew, airplane mode, or delayed carrier messages
+     * are NEVER missed, without ever clearing the already-remembered UI list.
      */
     fun syncNewDeviceSmsDelta(force: Boolean = false) {
         val now = System.currentTimeMillis()
@@ -1355,7 +1386,8 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val latestTs = repository.getLatestActiveTimestampOnce() ?: 0L
-                val sinceTs = if (latestTs > 120_000L) latestTs - 120_000L else 0L
+                val overlapWindowMs = 6L * 60L * 60L * 1000L
+                val sinceTs = if (latestTs > overlapWindowMs) latestTs - overlapWindowMs else 0L
                 val currentSettings = _uiState.value.settings
                 val currentContacts = allContacts.value
                 var session: SiriSmsRepository.StreamingImportSession? = null
@@ -1550,15 +1582,28 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
     fun openConversation(contactName: String, phoneNumber: String) {
         recordUserInteraction()
         val normTarget = ContactsLoader.resolveCanonicalThreadKey(phoneNumber, contactName)
+        val savedDraft = runCatching {
+            com.example.data.DraftMessageStore.getDraft(appContext, normTarget)
+        }.getOrDefault("")
         _uiState.update {
             it.copy(
                 activeConversationName = contactName.ifBlank { phoneNumber },
                 activeConversationPhone = phoneNumber.ifBlank { contactName },
-                activeConversationDraft = "",
+                activeConversationDraft = savedDraft,
                 activeDestination = DrawerDestination.CONVERSATION
             )
         }
+        if (_activeThreadFullHistory.value.first != normTarget) {
+            _activeThreadFullHistory.value = normTarget to emptyList()
+        }
         viewModelScope.launch(Dispatchers.IO) {
+            // Load 100% of this conversation's complete SQLite history so older texts NEVER disappear
+            val fullHistory = runCatching {
+                repository.getFullThreadMessagesOnce(phoneNumber, contactName)
+            }.getOrDefault(emptyList())
+            if (fullHistory.isNotEmpty()) {
+                _activeThreadFullHistory.value = normTarget to fullHistory
+            }
             // Let the conversation slide-in animation finish at full 120fps before mutating unread state
             delay(260L)
             val unreadIds = ArrayList<Long>()
@@ -1646,6 +1691,9 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         lastDirectSendFingerprint = sendFingerprint
         lastDirectSendMillis = now
 
+        // Clear saved per-thread draft immediately once user sends the message
+        com.example.data.DraftMessageStore.clearDraft(appContext, threadKey)
+
         // Register in LiveSmsEventBus BEFORE dispatch so Telephony ContentObserver NEVER duplicates it
         com.example.data.LiveSmsEventBus.rememberLocalMessage(
             threadKey = threadKey,
@@ -1685,7 +1733,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
             )
             pendingOptimisticMessages[tempId] = optimisticMsg
             _activeMessages.update { listOf(optimisticMsg) + it }
-            viewModelScope.launch(Dispatchers.IO) {
+            ChatEngineRuntime.ioScope.launch {
                 val exactParts = SmsDispatchManager.calculateSmsParts(appContext, body, simSubId)
                 val realId = repository.insertOutgoingOrScheduled(
                     contactName = resolvedName,
@@ -1815,7 +1863,9 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         pendingOptimisticMessages[tempId] = optimisticMsg
         _activeMessages.update { listOf(optimisticMsg) + it }
 
-        viewModelScope.launch(Dispatchers.IO) {
+        // Process-scoped ChatEngineRuntime.ioScope guarantees outgoing SMS persistence & dispatch
+        // NEVER get cancelled if the user closes the chat or exits the app immediately after tapping Send.
+        ChatEngineRuntime.ioScope.launch {
             // Ordered per-thread send lock ensures rapid-fire messages always dispatch in exact order
             ChatEngineRuntime.withThreadSendLock(threadKey) {
                 val id = repository.insertOutgoingOrScheduled(
@@ -1942,7 +1992,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         val threadKey = message.canonicalThreadKey.ifBlank {
             ContactsLoader.resolveCanonicalThreadKey(cleanPhone, message.contactName)
         }
-        viewModelScope.launch(Dispatchers.IO) {
+        ChatEngineRuntime.ioScope.launch {
             ChatEngineRuntime.withThreadSendLock(threadKey) {
                 repository.updateMessageForRetry(
                     id = message.id,
@@ -2197,6 +2247,11 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         recordUserInteraction()
         val parts = SmsDispatchManager.estimateSmsPartsFast(newText)
         _uiState.update { it.copy(composeBody = newText, composePartsCount = parts) }
+        com.example.data.DraftMessageStore.saveDraft(
+            appContext,
+            com.example.data.DraftMessageStore.COMPOSE_DRAFT_KEY,
+            newText
+        )
     }
 
     fun setComposeSecretBurn(enabled: Boolean) {
@@ -2915,7 +2970,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 phoneNumbers = recipients.map { it.phoneNumber },
                 body = body
             )
-            viewModelScope.launch(Dispatchers.IO) {
+            ChatEngineRuntime.ioScope.launch {
                 recipients.forEach { recipient ->
                     repository.insertOutgoingOrScheduled(
                         contactName = recipient.name,
@@ -2931,11 +2986,12 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 }
                 refreshVaultData()
             }
+            com.example.data.DraftMessageStore.clearDraft(appContext, com.example.data.DraftMessageStore.COMPOSE_DRAFT_KEY)
             _uiState.update { it.copy(composeBody = "", composePartsCount = 0) }
             return
         }
 
-        viewModelScope.launch(Dispatchers.IO) {
+        ChatEngineRuntime.ioScope.launch {
             var successCount = 0
             var failCount = 0
             recipients.forEachIndexed { index, recipient ->
@@ -2991,6 +3047,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
             refreshVaultData()
             withContext(Dispatchers.Main) {
                 if (successCount > 0) {
+                    com.example.data.DraftMessageStore.clearDraft(appContext, com.example.data.DraftMessageStore.COMPOSE_DRAFT_KEY)
                     _uiState.update {
                         it.copy(
                             composeBody = "",
@@ -3031,7 +3088,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         val simSubId = activeSim?.subscriptionId ?: -1
         val partCount = SmsDispatchManager.estimateSmsPartsFast(body)
 
-        viewModelScope.launch(Dispatchers.IO) {
+        ChatEngineRuntime.ioScope.launch {
             recipients.forEach { recipient ->
                 val id = repository.insertOutgoingOrScheduled(
                     contactName = recipient.name,
@@ -3048,6 +3105,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 SmsDispatchManager.scheduleAlarmForSms(appContext, id, triggerAtMillis)
             }
             refreshVaultData()
+            com.example.data.DraftMessageStore.clearDraft(appContext, com.example.data.DraftMessageStore.COMPOSE_DRAFT_KEY)
             withContext(Dispatchers.Main) {
                 _uiState.update {
                     it.copy(
@@ -3124,6 +3182,8 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         val target = _uiState.value.activeSecretReaderMessage
         _uiState.update { it.copy(activeSecretReaderMessage = null) }
         if (target != null && burnImmediately) {
+            _activeMessages.update { list -> list.filterNot { it.id == target.id } }
+            _activeThreadFullHistory.update { (k, list) -> k to list.filterNot { it.id == target.id } }
             viewModelScope.launch(Dispatchers.IO) {
                 repository.burnSecretMessageAfterRead(target)
                 refreshVaultData()
@@ -3141,6 +3201,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         recordUserInteraction()
         // Instant optimistic removal from UI list
         _activeMessages.update { list -> list.filterNot { it.id == message.id } }
+        _activeThreadFullHistory.update { (k, list) -> k to list.filterNot { it.id == message.id } }
         showBanner(msg("Ujumbe umehamishiwa kwenye Taka.", "Message moved to Trash."))
         viewModelScope.launch(Dispatchers.IO) {
             if (message.status == MessageStatus.SCHEDULED) {
@@ -3158,6 +3219,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         if (messages.isEmpty()) return
         recordUserInteraction()
         val idsToRemove = messages.mapTo(HashSet(messages.size)) { it.id }
+        _activeThreadFullHistory.update { (k, list) -> k to list.filterNot { it.id in idsToRemove } }
         _activeMessages.update { list -> list.filterNot { it.id in idsToRemove } }
         val count = messages.size
         showBanner(

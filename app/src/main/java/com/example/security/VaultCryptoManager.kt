@@ -153,32 +153,63 @@ class VaultCryptoManager(context: Context? = null) {
             }.getOrNull()
         }
 
+        private const val DECRYPTION_ERROR_PLACEHOLDER = "[Ujumbe uliosimbwa — ufunguo hauendani]"
+
+        fun isDecryptionErrorPlaceholder(text: String): Boolean = text == DECRYPTION_ERROR_PLACEHOLDER
+
         private fun readBackupDekFromFile(context: Context): ByteArray? {
-            return runCatching {
-                val hiddenDir = java.io.File(context.filesDir, ".siri_vault_hidden")
-                val file = java.io.File(hiddenDir, BACKUP_DEK_FILE_NAME)
-                if (!file.exists()) return null
-                unsealDekBytes(context, file.readText(Charsets.UTF_8))
-            }.getOrNull()
+            val candidates = listOfNotNull(
+                runCatching { java.io.File(java.io.File(context.filesDir, ".siri_vault_hidden"), BACKUP_DEK_FILE_NAME) }.getOrNull(),
+                runCatching { java.io.File(java.io.File(context.noBackupFilesDir, ".siri_vault_key"), BACKUP_DEK_FILE_NAME) }.getOrNull()
+            )
+            for (file in candidates) {
+                val recovered = runCatching {
+                    if (!file.exists() || file.length() == 0L) null
+                    else unsealDekBytes(context, file.readText(Charsets.UTF_8))
+                }.getOrNull()
+                if (recovered != null && recovered.size == 32) {
+                    return recovered
+                }
+            }
+            return null
+        }
+
+        private fun writeAtomicTextFile(target: java.io.File, content: String) {
+            runCatching {
+                target.parentFile?.let { if (!it.exists()) it.mkdirs() }
+                val tmp = java.io.File(target.parentFile, "${target.name}.tmp")
+                java.io.FileOutputStream(tmp).use { fos ->
+                    fos.write(content.toByteArray(Charsets.UTF_8))
+                    fos.flush()
+                    runCatching { fos.fd.sync() }
+                }
+                if (!tmp.renameTo(target)) {
+                    target.writeText(content, Charsets.UTF_8)
+                    tmp.delete()
+                }
+            }
         }
 
         private fun persistRedundantDekBackups(
             context: Context,
             prefs: android.content.SharedPreferences,
-            dekBytes: ByteArray
+            dekBytes: ByteArray,
+            forceSync: Boolean = false
         ) {
-            if (redundantBackupsVerifiedThisProcess) return
+            if (redundantBackupsVerifiedThisProcess && !forceSync) return
             runCatching {
                 val sealed = sealDekBytes(context, dekBytes)
                 if (prefs.getString(KEY_SEALED_BACKUP_DEK, null) != sealed) {
-                    prefs.edit().putString(KEY_SEALED_BACKUP_DEK, sealed).apply()
+                    // Synchronous commit() ensures DEK backup survives immediate process kill or power loss
+                    prefs.edit().putString(KEY_SEALED_BACKUP_DEK, sealed).commit()
                 }
-                val hiddenDir = java.io.File(context.filesDir, ".siri_vault_hidden").apply {
-                    if (!exists()) mkdirs()
+                val hiddenFile = java.io.File(java.io.File(context.filesDir, ".siri_vault_hidden"), BACKUP_DEK_FILE_NAME)
+                if (!hiddenFile.exists() || hiddenFile.length() == 0L || forceSync) {
+                    writeAtomicTextFile(hiddenFile, sealed)
                 }
-                val file = java.io.File(hiddenDir, BACKUP_DEK_FILE_NAME)
-                if (!file.exists() || file.length() == 0L) {
-                    file.writeText(sealed, Charsets.UTF_8)
+                val noBackupFile = java.io.File(java.io.File(context.noBackupFilesDir, ".siri_vault_key"), BACKUP_DEK_FILE_NAME)
+                if (!noBackupFile.exists() || noBackupFile.length() == 0L || forceSync) {
+                    writeAtomicTextFile(noBackupFile, sealed)
                 }
                 redundantBackupsVerifiedThisProcess = true
             }
@@ -272,6 +303,23 @@ class VaultCryptoManager(context: Context? = null) {
             return cipher.doFinal(cipherBytes)
         }
 
+        private fun tryUnwrapHardwareDekWithRetry(wrappedB64: String): ByteArray? {
+            val wrappedBytes = runCatching { Base64.decode(wrappedB64, Base64.NO_WRAP) }.getOrNull() ?: return null
+            repeat(3) { attempt ->
+                val unwrapped = runCatching {
+                    if (attempt > 0) {
+                        // Reset cached handle in case Keystore HAL invalidated it transiently
+                        cachedHardwareMasterKey = null
+                    }
+                    decryptBytesWithHardwareKeyStatic(wrappedBytes)
+                }.getOrNull()
+                if (unwrapped != null && unwrapped.size == 32) {
+                    return unwrapped
+                }
+            }
+            return null
+        }
+
         private fun getOrCreateFastEnvelopeKeyStatic(): SecretKeySpec {
             val current = sharedFastDek
             if (current != null && (isFastDekBackedByStorage || globalAppContext == null)) {
@@ -290,13 +338,10 @@ class VaultCryptoManager(context: Context? = null) {
                     }.getOrNull()
 
                     if (prefs != null) {
-                        // 1. Primary path: Unwrap hardware-backed DEK from AndroidKeyStore
+                        // 1. Primary path: Unwrap hardware-backed DEK from AndroidKeyStore (with transient retry)
                         val existingWrapped = prefs.getString(KEY_WRAPPED_DEK, null)
                         if (!existingWrapped.isNullOrBlank()) {
-                            val unwrapped = runCatching {
-                                val wrappedBytes = Base64.decode(existingWrapped, Base64.NO_WRAP)
-                                decryptBytesWithHardwareKeyStatic(wrappedBytes)
-                            }.getOrNull()
+                            val unwrapped = tryUnwrapHardwareDekWithRetry(existingWrapped)
                             if (unwrapped != null && unwrapped.size == 32) {
                                 persistRedundantDekBackups(ctx, prefs, unwrapped)
                                 isFastDekBackedByStorage = true
@@ -304,7 +349,7 @@ class VaultCryptoManager(context: Context? = null) {
                             }
                         }
 
-                        // 2. Self-Healing Recovery Path: Recover exact 32-byte DEK from Secondary Prefs or Tertiary Hidden File
+                        // 2. Self-Healing Recovery Path: Recover exact 32-byte DEK from Prefs, Hidden File, or NoBackup File
                         val recoveredDek = unsealDekBytes(ctx, prefs.getString(KEY_SEALED_BACKUP_DEK, null))
                             ?: readBackupDekFromFile(ctx)
                         if (recoveredDek != null && recoveredDek.size == 32) {
@@ -313,32 +358,34 @@ class VaultCryptoManager(context: Context? = null) {
                                     encryptBytesWithHardwareKeyStatic(recoveredDek),
                                     Base64.NO_WRAP
                                 )
-                                prefs.edit().putString(KEY_WRAPPED_DEK, rewrapped).apply()
+                                prefs.edit().putString(KEY_WRAPPED_DEK, rewrapped).commit()
                             }
-                            persistRedundantDekBackups(ctx, prefs, recoveredDek)
+                            persistRedundantDekBackups(ctx, prefs, recoveredDek, forceSync = true)
                             isFastDekBackedByStorage = true
                             return@synchronized SecretKeySpec(recoveredDek, "AES").also { sharedFastDek = it }
                         }
 
-                        // 3. First-time creation: Only when no wrapped key AND no backup key exist yet
+                        // 3. First-time creation OR unrecoverable legacy wrapped key:
+                        // ALWAYS persist synchronously via commit() + fsync BEFORE returning so NO encrypted
+                        // SMS is EVER locked behind an unpersisted ephemeral key!
+                        val rng = threadLocalRandom.get() ?: SecureRandom()
+                        val newDekBytes = ByteArray(32).also { rng.nextBytes(it) }
+                        persistRedundantDekBackups(ctx, prefs, newDekBytes, forceSync = true)
                         if (existingWrapped.isNullOrBlank()) {
-                            val rng = threadLocalRandom.get() ?: SecureRandom()
-                            val newDekBytes = ByteArray(32).also { rng.nextBytes(it) }
-                            persistRedundantDekBackups(ctx, prefs, newDekBytes)
                             runCatching {
                                 val wrapped = Base64.encodeToString(
                                     encryptBytesWithHardwareKeyStatic(newDekBytes),
                                     Base64.NO_WRAP
                                 )
-                                prefs.edit().putString(KEY_WRAPPED_DEK, wrapped).apply()
+                                prefs.edit().putString(KEY_WRAPPED_DEK, wrapped).commit()
                             }
-                            isFastDekBackedByStorage = true
-                            return@synchronized SecretKeySpec(newDekBytes, "AES").also { sharedFastDek = it }
                         }
+                        isFastDekBackedByStorage = true
+                        return@synchronized SecretKeySpec(newDekBytes, "AES").also { sharedFastDek = it }
                     }
                 }
 
-                // Temporary unpersisted key only if globalAppContext is not yet bound (will be replaced on bindContext)
+                // Temporary unpersisted key ONLY before globalAppContext is bound (replaced on bindContext)
                 val rng = threadLocalRandom.get() ?: SecureRandom()
                 val fallbackBytes = ByteArray(32).also { rng.nextBytes(it) }
                 isFastDekBackedByStorage = false

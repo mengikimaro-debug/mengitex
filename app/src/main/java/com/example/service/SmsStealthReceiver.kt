@@ -197,9 +197,11 @@ class SmsStealthReceiver : BroadcastReceiver() {
                     }
                 }
 
-                // 4. Coalesced non-blocking disk snapshot persist (never blocks pendingResult.finish())
+                // 4. Immediately flush instant cache & checkpoint SQLite WAL BEFORE pendingResult.finish()
+                // so Android killing the background process can NEVER lose a newly received SMS.
                 if (hasNewMessagesToPersist) {
-                    SmsInstantCache.scheduleDebouncedDiskPersist(appContext, crypto, delayMs = 350L)
+                    SmsInstantCache.flushMemoryToDiskNow(appContext, crypto)
+                    SiriSmsDatabase.checkpointWalSafely(appContext)
                 }
             } finally {
                 pendingResult.finish()

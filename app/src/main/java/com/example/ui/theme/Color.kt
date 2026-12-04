@@ -5,89 +5,89 @@ import androidx.compose.ui.graphics.Color
 import kotlin.math.abs
 
 // ============================================================================
-// SOLID FLAT ZERO-GLARE MATTE COLOR SYSTEM
+// SOLID FLAT ZERO-GLARE MATTE BLUE-GRAY COLOR SYSTEM
 // - Zero Dynamic Theme Colors (static fixed palette everywhere)
 // - Zero Transparent / Translucent Backgrounds (100% solid opaque)
-// - Zero Glare / Shine (muted ash-stone light & flat charcoal dark, no white/neon)
+// - Zero Glare / Shine (matte steel blue-gray light & obsidian blue-gray dark)
 // ============================================================================
 
-// Light Matte — Cool Mist Ocean-Stone & Deep Ocean Teal + Pine Sage (zero glare, clean colorful separation)
-val MatteLightBg = Color(0xFFAEB8BD)
-val MatteLightSurface = Color(0xFFC9D1D4)
-val MatteLightSurfaceLow = Color(0xFFBCC5CA)
-val MatteLightSurfaceContainer = Color(0xFFA3AEB4)
-val MatteLightSurfaceHigh = Color(0xFF96A2A8)
-val MatteLightSurfaceHighest = Color(0xFF88959C)
-val MatteLightOutline = Color(0xFF5A666D)
-val MatteLightOutlineVariant = Color(0xFF8D999F)
+// Light Matte — Cool Blue-Gray Canvas & Deep Steel Blue-Gray Accents (zero glare)
+val MatteLightBg = Color(0xFFB0B8C0)
+val MatteLightSurface = Color(0xFFC5CCD4)
+val MatteLightSurfaceLow = Color(0xFFBAC2CA)
+val MatteLightSurfaceContainer = Color(0xFFA6AFB8)
+val MatteLightSurfaceHigh = Color(0xFF9AA3AD)
+val MatteLightSurfaceHighest = Color(0xFF8C96A1)
+val MatteLightOutline = Color(0xFF5A6570)
+val MatteLightOutlineVariant = Color(0xFF8D98A3)
 
-val MatteLightPrimary = Color(0xFF175566)
-val MatteLightOnPrimary = Color(0xFFD5E1E4)
-val MatteLightPrimaryContainer = Color(0xFF99BDC7)
-val MatteLightOnPrimaryContainer = Color(0xFF0A2830)
+val MatteLightPrimary = Color(0xFF3E5366)
+val MatteLightOnPrimary = Color(0xFFDDE4EB)
+val MatteLightPrimaryContainer = Color(0xFFA7B7C7)
+val MatteLightOnPrimaryContainer = Color(0xFF14202B)
 
-val MatteLightSecondary = Color(0xFF285847)
-val MatteLightOnSecondary = Color(0xFFD5E2DC)
-val MatteLightSecondaryContainer = Color(0xFFA0C2B5)
-val MatteLightOnSecondaryContainer = Color(0xFF0C261D)
+val MatteLightSecondary = Color(0xFF546373)
+val MatteLightOnSecondary = Color(0xFFE1E6EC)
+val MatteLightSecondaryContainer = Color(0xFFB3BEC9)
+val MatteLightOnSecondaryContainer = Color(0xFF1B242E)
 
-val MatteLightTertiary = Color(0xFF7D4B2D)
-val MatteLightOnTertiary = Color(0xFFE3D8D1)
-val MatteLightTertiaryContainer = Color(0xFFCDB3A3)
-val MatteLightOnTertiaryContainer = Color(0xFF2E1709)
+val MatteLightTertiary = Color(0xFF6B5D52)
+val MatteLightOnTertiary = Color(0xFFE8E2DC)
+val MatteLightTertiaryContainer = Color(0xFFC7BDB4)
+val MatteLightOnTertiaryContainer = Color(0xFF261E18)
 
-val MatteLightError = Color(0xFF8C3234)
-val MatteLightOnError = Color(0xFFE6D7D7)
-val MatteLightErrorContainer = Color(0xFFCFA8A9)
-val MatteLightOnErrorContainer = Color(0xFF380E10)
+val MatteLightError = Color(0xFF8C363B)
+val MatteLightOnError = Color(0xFFEBDBDC)
+val MatteLightErrorContainer = Color(0xFFCFA9AC)
+val MatteLightOnErrorContainer = Color(0xFF380F12)
 
-val MatteLightTextPrimary = Color(0xFF10171C)
-val MatteLightTextSecondary = Color(0xFF38454D)
-val MatteLightUnreadRow = Color(0xFFB3CBD1)
-val MatteLightSelectedRow = Color(0xFF98BBC4)
+val MatteLightTextPrimary = Color(0xFF13181E)
+val MatteLightTextSecondary = Color(0xFF3F4954)
+val MatteLightUnreadRow = Color(0xFFB4C1CE)
+val MatteLightSelectedRow = Color(0xFF9EB0C2)
 
-// Dark Matte — Deep Dark App Background + Neutral Gray Front Surfaces + Mixed Low-Glare Matte Accents
+// Dark Matte — Deep Dark App Background + Matte Blue-Gray Front Surfaces & Steel Accents
 val MatteDarkBg = Color(0xFF0A0B0D)
-val MatteDarkSurface = Color(0xFF383B40)
-val MatteDarkSurfaceLow = Color(0xFF383B40)
-val MatteDarkSurfaceContainer = Color(0xFF42464C)
-val MatteDarkSurfaceHigh = Color(0xFF4B5057)
-val MatteDarkSurfaceHighest = Color(0xFF555B63)
-val MatteDarkOutline = Color(0xFF6B717A)
-val MatteDarkOutlineVariant = Color(0xFF4A4E55)
+val MatteDarkSurface = Color(0xFF363C44)
+val MatteDarkSurfaceLow = Color(0xFF363C44)
+val MatteDarkSurfaceContainer = Color(0xFF404750)
+val MatteDarkSurfaceHigh = Color(0xFF4A525C)
+val MatteDarkSurfaceHighest = Color(0xFF555E6A)
+val MatteDarkOutline = Color(0xFF6C7684)
+val MatteDarkOutlineVariant = Color(0xFF49515C)
 
-val MatteDarkPrimary = Color(0xFF72B7CB)
-val MatteDarkOnPrimary = Color(0xFF081B21)
-val MatteDarkPrimaryContainer = Color(0xFF265564)
-val MatteDarkOnPrimaryContainer = Color(0xFFDCEEF3)
+val MatteDarkPrimary = Color(0xFF90A8BE)
+val MatteDarkOnPrimary = Color(0xFF111B24)
+val MatteDarkPrimaryContainer = Color(0xFF2E3F4F)
+val MatteDarkOnPrimaryContainer = Color(0xFFDDE6EF)
 
-val MatteDarkSecondary = Color(0xFF78B79D)
-val MatteDarkOnSecondary = Color(0xFF091F16)
-val MatteDarkSecondaryContainer = Color(0xFF285041)
-val MatteDarkOnSecondaryContainer = Color(0xFFD4EAE0)
+val MatteDarkSecondary = Color(0xFFA7B5C4)
+val MatteDarkOnSecondary = Color(0xFF1A222B)
+val MatteDarkSecondaryContainer = Color(0xFF3D4854)
+val MatteDarkOnSecondaryContainer = Color(0xFFE3EAF0)
 
-val MatteDarkTertiary = Color(0xFFD6A57D)
-val MatteDarkOnTertiary = Color(0xFF271608)
-val MatteDarkTertiaryContainer = Color(0xFF543D2B)
-val MatteDarkOnTertiaryContainer = Color(0xFFF2E2D5)
+val MatteDarkTertiary = Color(0xFFC4B6A6)
+val MatteDarkOnTertiary = Color(0xFF262018)
+val MatteDarkTertiaryContainer = Color(0xFF4C4339)
+val MatteDarkOnTertiaryContainer = Color(0xFFEDE6DE)
 
-val MatteDarkError = Color(0xFFDC8989)
-val MatteDarkOnError = Color(0xFF2B0E0E)
-val MatteDarkErrorContainer = Color(0xFF5E3336)
-val MatteDarkOnErrorContainer = Color(0xFFF3D9DA)
+val MatteDarkError = Color(0xFFDD8C91)
+val MatteDarkOnError = Color(0xFF2D0D10)
+val MatteDarkErrorContainer = Color(0xFF5C3236)
+val MatteDarkOnErrorContainer = Color(0xFFF2DADC)
 
-val MatteDarkTextPrimary = Color(0xFFE6E9EE)
-val MatteDarkTextSecondary = Color(0xFFBAC3CC)
-val MatteDarkUnreadRow = Color(0xFF314D5A)
-val MatteDarkSelectedRow = Color(0xFF2C5D6F)
+val MatteDarkTextPrimary = Color(0xFFE4E8EC)
+val MatteDarkTextSecondary = Color(0xFFB4BDC7)
+val MatteDarkUnreadRow = Color(0xFF34414F)
+val MatteDarkSelectedRow = Color(0xFF3A4D61)
 
-// Solid Matte Delivered / RCS Accents (zero bright neon/white)
-val MatteDeliveredAccentLight = Color(0xFF245946)
-val MatteDeliveredAccentOnPrimary = Color(0xFFAED4C2)
-val MatteDeliveredAccentDark = Color(0xFF79B89E)
+// Solid Matte Delivered / RCS Accents (Blue-Gray, zero glare)
+val MatteDeliveredAccentLight = Color(0xFF3E5366)
+val MatteDeliveredAccentOnPrimary = Color(0xFFB8CADB)
+val MatteDeliveredAccentDark = Color(0xFF90A8BE)
 
 // ============================================================================
-// SOLID MATTE COMPATIBILITY TOKENS (mapped directly to fixed matte scheme)
+// SOLID MATTE COMPATIBILITY TOKENS (mapped directly to fixed matte Blue-Gray scheme)
 // ============================================================================
 
 val SilkPearlBg = MatteLightBg
@@ -95,10 +95,10 @@ val SilkPorcelainCard = MatteLightSurface
 val SilkCloudWell = MatteLightSurfaceLow
 val SilkCloudBorder = MatteLightOutlineVariant
 val SilkEmerald = MatteLightPrimary
-val SilkEmeraldDeep = Color(0xFF134451)
+val SilkEmeraldDeep = Color(0xFF2E4050)
 val SilkEmeraldSoft = MatteLightPrimaryContainer
 val SilkEmeraldUnread = MatteLightUnreadRow
-val SilkChampagne = MatteLightTertiary
+val SilkChampagne = MatteLightSecondary
 val SilkInk = MatteLightTextPrimary
 val SilkSlateMuted = MatteLightTextSecondary
 val SilkAmbientShadow = MatteLightBg
@@ -135,15 +135,15 @@ val AtelierVermilionDeep = SilkEmeraldDeep
 val AtelierVermilionTint = MatteLightUnreadRow
 val AtelierAcidLime = MatteDarkPrimary
 val AtelierAcidLimeInk = MatteDarkOnPrimary
-val AtelierOchre = MatteLightTertiary
+val AtelierOchre = MatteLightSecondary
 
 val AuraAquaPrimary = MatteLightPrimary
 val AuraAquaDeep = SilkEmeraldDeep
 val AuraAquaOnPrimary = MatteLightOnPrimary
 val AuraAquaContainer = MatteDarkPrimaryContainer
 val AuraAquaOnContainer = MatteDarkOnPrimaryContainer
-val AuraCoralAccent = MatteLightTertiary
-val AuraMintOnline = Color(0xFF4F8871)
+val AuraCoralAccent = MatteLightSecondary
+val AuraMintOnline = Color(0xFF7D95AB)
 val AuraGlassSurface = MatteDarkSurface
 val AuraGlassSurfaceRaised = MatteDarkSurfaceLow
 val AuraGlassBevelTop = MatteDarkOutlineVariant
@@ -159,10 +159,10 @@ val CyberCyanOn = MatteDarkOnPrimary
 val CyberCyanContainer = MatteDarkPrimaryContainer
 val CyberCyanOnContainer = MatteDarkOnPrimaryContainer
 
-val ShieldAmber = MatteDarkTertiary
-val ShieldAmberOn = MatteDarkOnTertiary
-val ShieldAmberContainer = MatteDarkTertiaryContainer
-val ShieldAmberOnContainer = MatteDarkOnTertiaryContainer
+val ShieldAmber = MatteDarkSecondary
+val ShieldAmberOn = MatteDarkOnSecondary
+val ShieldAmberContainer = MatteDarkSecondaryContainer
+val ShieldAmberOnContainer = MatteDarkOnSecondaryContainer
 
 val AlertCrimson = MatteDarkError
 val AlertCrimsonOn = MatteDarkOnError
@@ -251,28 +251,28 @@ fun conversationRowBorderColor(
 }
 
 /**
- * Harmonious Matte Avatar Pairs (rich muted ocean, sage, terracotta, plum, cobalt & olive tones — zero glare).
+ * Harmonious Matte Blue-Gray & Cool Slate Avatar Pairs (zero glare, zero green).
  */
 fun android17AvatarColors(key: String, isDark: Boolean): Pair<Color, Color> {
     val lightPairs = listOf(
-        Color(0xFFB5CBD2) to Color(0xFF10303B), // Matte Ocean Slate
-        Color(0xFFB7CEBE) to Color(0xFF133322), // Matte Forest Sage
-        Color(0xFFD6BFB0) to Color(0xFF382012), // Matte Terracotta Clay
-        Color(0xFFCBBCC9) to Color(0xFF331D30), // Matte Dusty Plum
-        Color(0xFFB1CDCE) to Color(0xFF103133), // Matte Seafoam Teal
-        Color(0xFFBEC2D4) to Color(0xFF1B213B), // Matte Slate Indigo
-        Color(0xFFC8C9B0) to Color(0xFF2B2C13), // Matte Moss Olive
-        Color(0xFFD2C0BA) to Color(0xFF351F19)  // Matte Warm Rose-Clay
+        Color(0xFFB5C4D4) to Color(0xFF172636), // Matte Steel Blue-Gray
+        Color(0xFFBEC5CE) to Color(0xFF1E2630), // Matte Graphite Slate
+        Color(0xFFB8C0D2) to Color(0xFF1A2238), // Matte Storm Slate-Blue
+        Color(0xFFC5C2BD) to Color(0xFF2B2723), // Matte Warm Stone-Gray
+        Color(0xFFB6C6CF) to Color(0xFF162833), // Matte Mist Pewter
+        Color(0xFFC8BEC4) to Color(0xFF33202A), // Matte Dusty Slate-Plum
+        Color(0xFFC9C0B5) to Color(0xFF30251B), // Matte Driftwood Gray
+        Color(0xFFBBC3CB) to Color(0xFF1C2733)  // Matte Ash Blue-Gray
     )
     val darkPairs = listOf(
-        Color(0xFF253F4B) to Color(0xFF9ACCE0), // Dark Matte Ocean Slate
-        Color(0xFF254035) to Color(0xFF96CCB5), // Dark Matte Forest Sage
-        Color(0xFF473427) to Color(0xFFD8AF93), // Dark Matte Terracotta
-        Color(0xFF3F303E) to Color(0xFFCEAECC), // Dark Matte Dusty Plum
-        Color(0xFF224043) to Color(0xFF92CCD0), // Dark Matte Seafoam Teal
-        Color(0xFF2E354B) to Color(0xFFAAB4DA), // Dark Matte Slate Indigo
-        Color(0xFF3B3D2A) to Color(0xFFC2C696), // Dark Matte Moss Olive
-        Color(0xFF453330) to Color(0xFFD4ACA5)  // Dark Matte Rose-Clay
+        Color(0xFF2D3D4D) to Color(0xFFAEC4DA), // Dark Matte Steel Blue-Gray
+        Color(0xFF373F4A) to Color(0xFFC0CAD6), // Dark Matte Graphite Slate
+        Color(0xFF32394D) to Color(0xFFB4BFE0), // Dark Matte Storm Slate-Blue
+        Color(0xFF423E39) to Color(0xFFD1CAC2), // Dark Matte Warm Stone-Gray
+        Color(0xFF2B3E47) to Color(0xFFA9C5D4), // Dark Matte Mist Pewter
+        Color(0xFF45363E) to Color(0xFFD6BCC9), // Dark Matte Dusty Slate-Plum
+        Color(0xFF453C33) to Color(0xFFD6C6B6), // Dark Matte Driftwood Gray
+        Color(0xFF34414D) to Color(0xFFB8C7D6)  // Dark Matte Ash Blue-Gray
     )
     val list = if (isDark) darkPairs else lightPairs
     return list[abs(key.hashCode()) % list.size]

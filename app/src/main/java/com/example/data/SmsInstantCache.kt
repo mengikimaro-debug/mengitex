@@ -33,8 +33,8 @@ object SmsInstantCache {
     private const val CACHE_BACKUP_FILE_NAME = "mengitex_sms_instant_cache_v1.bin.bak"
     private const val CACHE_MAGIC = 0x4D545831 // "MTX1"
     private const val CACHE_VERSION = 1
-    private const val MAX_RECENT_MESSAGES = 900
-    private const val MAX_TOTAL_SNAPSHOT_MESSAGES = 1800
+    private const val MAX_RECENT_MESSAGES = 1500
+    private const val MAX_TOTAL_SNAPSHOT_MESSAGES = 3000
 
     private val diskLock = Any()
     private val debounceLock = Any()
@@ -66,6 +66,16 @@ object SmsInstantCache {
                     runCatching { saveSnapshotToDisk(appCtx, crypto, snap) }
                 }
             }
+        }
+    }
+
+    /**
+     * Immediately flushes the current RAM snapshot to disk (used on onStop / background receiver finish).
+     */
+    fun flushMemoryToDiskNow(context: Context, crypto: VaultCryptoManager) {
+        val snap = memorySnapshot
+        if (snap.isNotEmpty()) {
+            runCatching { saveSnapshotToDisk(context.applicationContext, crypto, snap) }
         }
     }
 
@@ -118,6 +128,35 @@ object SmsInstantCache {
     }
 
     /**
+     * Merges a newly synced slice into the existing RAM + disk snapshot WITHOUT ever shrinking
+     * or truncating the previously cached history (safe for background sync jobs).
+     */
+    fun mergeNewMessagesAndPersist(
+        context: Context,
+        crypto: VaultCryptoManager,
+        incomingSlice: List<DecryptedSmsMessage>
+    ) {
+        if (incomingSlice.isEmpty()) return
+        val appCtx = context.applicationContext
+        VaultCryptoManager.bindContext(appCtx)
+        val existing = memorySnapshot.ifEmpty { readDiskSnapshot(appCtx, crypto) }
+        val byId = LinkedHashMap<Long, DecryptedSmsMessage>(existing.size + incomingSlice.size)
+        for (m in incomingSlice) {
+            if (m.id > 0L) byId[m.id] = m
+        }
+        for (m in existing) {
+            if (m.id > 0L && !byId.containsKey(m.id)) {
+                byId[m.id] = m
+            }
+        }
+        val merged = byId.values.sortedWith(
+            compareByDescending<DecryptedSmsMessage> { it.timestamp }.thenByDescending { it.id }
+        )
+        memorySnapshot = merged
+        saveSnapshotToDisk(appCtx, crypto, merged)
+    }
+
+    /**
      * Persists a dual-redundant encrypted snapshot (.bin + .bin.bak) covering the newest messages AND
      * at least the latest message from every active conversation thread.
      * ZERO-DATA-LOSS GUARD: Never deletes the disk cache on empty list emissions; only [clear] may delete it.
@@ -131,15 +170,19 @@ object SmsInstantCache {
             // Never wipe the persistent disk snapshot on transient empty lists!
             return
         }
+        // Never overwrite a valid disk snapshot if the incoming list consists mostly of decryption-error placeholders
+        val validMessages = messages.filterNot { VaultCryptoManager.isDecryptionErrorPlaceholder(it.body) }
+        if (validMessages.isEmpty()) return
+
         val appContext = context.applicationContext
-        val fingerprint = computeListFingerprint(messages)
+        val fingerprint = computeListFingerprint(validMessages)
         val targetFile = File(appContext.filesDir, CACHE_FILE_NAME)
         if (fingerprint != 0L && fingerprint == lastSavedFingerprint && targetFile.exists() && targetFile.length() > 32L) {
             return
         }
         VaultCryptoManager.bindContext(appContext)
 
-        val selected = selectSnapshotSubset(messages)
+        val selected = selectSnapshotSubset(validMessages)
         synchronized(diskLock) {
             runCatching {
                 val rawBytes = serializeMessages(selected)
@@ -155,7 +198,11 @@ object SmsInstantCache {
                     runCatching { target.copyTo(backup, overwrite = true) }
                 }
 
-                tmp.writeBytes(encrypted)
+                java.io.FileOutputStream(tmp).use { fos ->
+                    fos.write(encrypted)
+                    fos.flush()
+                    runCatching { fos.fd.sync() }
+                }
                 if (!tmp.renameTo(target)) {
                     target.writeBytes(encrypted)
                     tmp.delete()

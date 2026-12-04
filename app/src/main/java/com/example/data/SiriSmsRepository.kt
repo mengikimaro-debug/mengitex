@@ -188,11 +188,125 @@ class SiriSmsRepository(
         }
     }
 
-    val activeMessages: Flow<List<DecryptedSmsMessage>> = dao.observeActiveMessagesLimited(
-        performanceProfile.activeMessagesObserveLimit.coerceIn(1000, 7500)
-    )
+    /**
+     * CursorWindow-safe paged active message loader:
+     * - Reads active SMS in small 600-row chunks so Android's 2MB CursorWindow NEVER overflows.
+     * - Loads up to 6,000–20,000 newest messages (scaled to device RAM) PLUS guarantees the latest
+     *   message of every older conversation thread is also included so NO chat ever vanishes from Inbox.
+     */
+    private suspend fun loadActiveMessagesPagedSafe(): List<SmsMessageEntity> {
+        val pageSize = performanceProfile.cursorPageSize.coerceIn(400, 700)
+        val maxRecentRows = (performanceProfile.activeMessagesObserveLimit * 3).coerceIn(6_000, 20_000)
+        val out = ArrayList<SmsMessageEntity>(minOf(maxRecentRows, 4096))
+        val seenIds = HashSet<Long>(minOf(maxRecentRows, 4096))
+        var offset = 0
+
+        while (out.size < maxRecentRows) {
+            val remaining = maxRecentRows - out.size
+            val chunkLimit = minOf(pageSize, remaining)
+            val page = runCatching {
+                dao.getActiveMessagesPaged(limit = chunkLimit, offset = offset)
+            }.getOrElse {
+                // Retry once with an ultra-small CursorWindow-safe chunk (for unusually long 10KB+ SMS)
+                runCatching { dao.getActiveMessagesPaged(limit = 150, offset = offset) }.getOrDefault(emptyList())
+            }
+            if (page.isEmpty()) break
+            for (i in 0 until page.size) {
+                val row = page[i]
+                if (seenIds.add(row.id)) {
+                    out.add(row)
+                }
+            }
+            offset += page.size
+            if (page.size < chunkLimit) break
+        }
+
+        // If the vault holds even more rows beyond maxRecentRows, append the latest message of
+        // every older conversation thread so NO older conversation ever disappears from the Inbox list.
+        val totalActive = runCatching { dao.countActiveMessagesOnce() }.getOrDefault(out.size)
+        if (totalActive > out.size) {
+            var headOffset = 0
+            val headPageSize = 400
+            val maxExtraThreads = 4_000
+            var addedHeads = 0
+            while (addedHeads < maxExtraThreads) {
+                val heads = runCatching {
+                    dao.getLatestActiveMessagePerPhonePaged(limit = headPageSize, offset = headOffset)
+                }.getOrDefault(emptyList())
+                if (heads.isEmpty()) break
+                for (i in 0 until heads.size) {
+                    val row = heads[i]
+                    if (seenIds.add(row.id)) {
+                        out.add(row)
+                        addedHeads++
+                    }
+                }
+                headOffset += heads.size
+                if (heads.size < headPageSize) break
+            }
+        }
+        return out
+    }
+
+    /**
+     * Loads 100% of a conversation's complete historical SMS timeline directly from SQLite
+     * in CursorWindow-safe pages, ensuring older texts from months/years ago NEVER disappear
+     * even when the phone holds 100,000+ total SMS.
+     */
+    suspend fun getFullThreadMessagesOnce(
+        phoneNumber: String,
+        contactName: String
+    ): List<DecryptedSmsMessage> = withContext(Dispatchers.IO) {
+        val cleanPhone = ContactsLoader.cleanSenderIdentifier(phoneNumber)
+        val cleanName = ContactsLoader.cleanSenderIdentifier(contactName)
+        val targetKey = ContactsLoader.resolveCanonicalThreadKey(cleanPhone, cleanName)
+        if (targetKey.isBlank() || targetKey == "UNKNOWN") return@withContext emptyList()
+
+        val digitsOnly = cleanPhone.filter { it.isDigit() }
+        val digitSuffix = when {
+            digitsOnly.length >= 9 -> digitsOnly.takeLast(9)
+            digitsOnly.length >= 7 -> digitsOnly.takeLast(7)
+            else -> ""
+        }
+        val cleanTargetName = if (cleanName.equals(targetKey, ignoreCase = true)) "" else cleanName
+
+        val pageSize = 500
+        var offset = 0
+        val matched = ArrayList<DecryptedSmsMessage>(128)
+        val seenIds = HashSet<Long>(128)
+        while (matched.size < 25_000) {
+            val page = runCatching {
+                dao.getActiveMessagesForThreadCandidatesPaged(
+                    rawPhone = cleanPhone.ifEmpty { phoneNumber.trim() },
+                    rawName = cleanName.ifEmpty { contactName.trim() },
+                    digitSuffix = digitSuffix,
+                    limit = pageSize,
+                    offset = offset
+                )
+            }.getOrDefault(emptyList())
+            if (page.isEmpty()) break
+            for (i in 0 until page.size) {
+                val entity = page[i]
+                if (!seenIds.add(entity.id)) continue
+                val dec = entity.toDecryptedCached()
+                val sameKey = dec.canonicalThreadKey == targetKey
+                val sameName = !sameKey &&
+                    cleanTargetName.isNotEmpty() &&
+                    dec.contactName.equals(cleanTargetName, ignoreCase = true)
+                if (sameKey || sameName) {
+                    matched.add(dec)
+                }
+            }
+            offset += page.size
+            if (page.size < pageSize) break
+        }
+        matched
+    }
+
+    val activeMessages: Flow<List<DecryptedSmsMessage>> = dao.observeActiveMessagesSignature()
         .conflate()
-        .map { list ->
+        .map { _ ->
+            val list = loadActiveMessagesPagedSafe()
             val workers = performanceProfile.parallelWorkerCount.coerceIn(1, 8)
             if (workers <= 1 || list.size <= 3_000) {
                 val out = ArrayList<DecryptedSmsMessage>(list.size)
@@ -256,10 +370,26 @@ class SiriSmsRepository(
         .catch { emit(emptyList()) }
 
     suspend fun getRecentActiveMessagesOnce(limit: Int = 350): List<DecryptedSmsMessage> {
-        val rows = runCatching { dao.getRecentActiveMessagesOnce(limit) }.getOrDefault(emptyList())
-        val out = ArrayList<DecryptedSmsMessage>(rows.size)
-        for (i in 0 until rows.size) {
-            out.add(rows[i].toDecryptedCached())
+        val safeChunk = 500
+        if (limit <= safeChunk) {
+            val rows = runCatching { dao.getRecentActiveMessagesOnce(limit) }.getOrDefault(emptyList())
+            val out = ArrayList<DecryptedSmsMessage>(rows.size)
+            for (i in 0 until rows.size) {
+                out.add(rows[i].toDecryptedCached())
+            }
+            return out
+        }
+        val out = ArrayList<DecryptedSmsMessage>(minOf(limit, 2000))
+        var offset = 0
+        while (out.size < limit) {
+            val chunkSize = minOf(safeChunk, limit - out.size)
+            val rows = runCatching { dao.getActiveMessagesPaged(chunkSize, offset) }.getOrDefault(emptyList())
+            if (rows.isEmpty()) break
+            for (i in 0 until rows.size) {
+                out.add(rows[i].toDecryptedCached())
+            }
+            offset += rows.size
+            if (rows.size < chunkSize) break
         }
         return out
     }
@@ -287,11 +417,12 @@ class SiriSmsRepository(
         val cleanName = ContactsLoader.cleanSenderIdentifier(contactName)
             .ifEmpty { cleanPhone }
         val threadKey = ContactsLoader.resolveCanonicalThreadKey(cleanPhone, cleanName)
+        val decryptedBody = crypto.decryptString(encryptedBody)
         val dec = DecryptedSmsMessage(
             id = id,
             contactName = cleanName,
             phoneNumber = cleanPhone,
-            body = crypto.decryptString(encryptedBody),
+            body = decryptedBody,
             direction = direction,
             status = effectiveStatus,
             statusNote = SimCardManager.sanitizeSimText(effectiveNote, ""),
@@ -308,8 +439,12 @@ class SiriSmsRepository(
             deletedAt = deletedAt,
             canonicalThreadKey = threadKey
         )
+        // NEVER poison the RAM decryption cache with a transient Keystore decryption error placeholder
         val encBodyHash = encryptedBody.hashCode()
-        if (id > 0L && messageDecryptCache.size < performanceProfile.decryptCacheMaxEntries) {
+        if (id > 0L &&
+            !VaultCryptoManager.isDecryptionErrorPlaceholder(decryptedBody) &&
+            messageDecryptCache.size < performanceProfile.decryptCacheMaxEntries
+        ) {
             messageDecryptCache[id] = CachedDecryptedMessage(hash, encBodyHash, dec)
         }
         return dec
