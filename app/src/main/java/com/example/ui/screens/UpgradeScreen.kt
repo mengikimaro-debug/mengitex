@@ -718,9 +718,9 @@ fun UpgradeScreen(
                                 ) {
                                     Text(
                                         text = when {
-                                            selfInstallCompletedTag != null -> if (isSw) "New Vision • Imeboreshwa" else "New Vision • Upgraded"
-                                            isNewerAvailable -> if (isSw) "New Vision • Toleo Jipya" else "New Vision • Upgrade Ready"
-                                            else -> if (isSw) "New Vision • Kisasa" else "New Vision • Up to Date"
+                                            selfInstallCompletedTag != null -> if (isSw) "Imeboreshwa" else "Upgraded"
+                                            isNewerAvailable -> if (isSw) "Toleo Jipya" else "Upgrade Ready"
+                                            else -> if (isSw) "Kisasa" else "Up to Date"
                                         },
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,

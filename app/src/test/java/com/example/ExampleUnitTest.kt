@@ -172,7 +172,7 @@ class ExampleUnitTest {
         )
         assertTrue(simFarmSpam.shouldBlock)
 
-        // 6. Real personal chat on any subscriber phone stays safely in Inbox
+        // 6. Real personal chat on any subscriber phone stays safely in Inbox (saved & unsaved)
         val friendDecision = com.example.security.SmsAdBlockerEngine.evaluate(
             senderAddress = "0712345678",
             body = "Tukutane saa 4 asubuhi",
@@ -180,7 +180,43 @@ class ExampleUnitTest {
         )
         assertFalse(friendDecision.shouldBlock)
 
-        // 7. Two-way reply memory protects a previously replied sender automatically
+        val unsavedPersonalDecision = com.example.security.SmsAdBlockerEngine.evaluate(
+            senderAddress = "0712345678",
+            body = "Habari! Uko nyumbani?",
+            isSavedContact = false
+        )
+        assertFalse(unsavedPersonalDecision.shouldBlock)
+
+        // 7. Commercial ads arriving on regular subscriber numbers or with promo codes/shortcodes/retail prices are caught automatically
+        val regularSubscriberRetailAd = com.example.security.SmsAdBlockerEngine.evaluate(
+            senderAddress = "+255755112233",
+            body = "Viatu vipya bei 25,000/- piga 0712000111",
+            isSavedContact = false
+        )
+        assertTrue(regularSubscriberRetailAd.shouldBlock)
+
+        val promoCodeAd = com.example.security.SmsAdBlockerEngine.evaluate(
+            senderAddress = "VODACOM",
+            body = "Tumia PROMO25 upate punguzo la 30% leo https://duka.tz/ofa",
+            isSavedContact = false
+        )
+        assertTrue(promoCodeAd.shouldBlock)
+
+        val bundleShortcodeOfferAd = com.example.security.SmsAdBlockerEngine.evaluate(
+            senderAddress = "0655112233",
+            body = "Pata 2GB kwa siku 7 tuma neno BURE kwenda 15544",
+            isSavedContact = false
+        )
+        assertTrue(bundleShortcodeOfferAd.shouldBlock)
+
+        val calmUssdSubscriberAd = com.example.security.SmsAdBlockerEngine.evaluate(
+            senderAddress = "0712998877",
+            body = "Piga *149*01# kupata kifurushi",
+            isSavedContact = false
+        )
+        assertTrue(calmUssdSubscriberAd.shouldBlock)
+
+        // 8. Two-way reply memory protects a previously replied sender automatically
         val threadKey = com.example.service.ContactsLoader.resolveCanonicalThreadKey("ALERTBOT", "ALERTBOT")
         com.example.security.SmsAdBlockerEngine.recordThreadActivity(threadKey, isOutgoingReply = true)
         val repliedDecision = com.example.security.SmsAdBlockerEngine.evaluate(

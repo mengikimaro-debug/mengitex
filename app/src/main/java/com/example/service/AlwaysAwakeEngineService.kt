@@ -263,6 +263,7 @@ class AlwaysAwakeEngineService : Service() {
                 }
                 promoteToForeground(prefs.language == AppLanguage.SW)
                 val crypto = ChatEngineRuntime.crypto(appCtx)
+                val repo = ChatEngineRuntime.repository(appCtx)
                 val cachedList = SmsInstantCache.loadInstantSync(appCtx, crypto)
                 if (cachedList.isNotEmpty()) {
                     val replied = cachedList
@@ -271,6 +272,10 @@ class AlwaysAwakeEngineService : Service() {
                         .map { it.canonicalThreadKey }
                         .toSet()
                     SmsAdBlockerEngine.seedConversationBehavior(replied)
+                }
+                val dbReplied = runCatching { repo.getOutgoingThreadKeysOnce() }.getOrDefault(emptySet())
+                if (dbReplied.isNotEmpty()) {
+                    SmsAdBlockerEngine.seedConversationBehavior(dbReplied)
                 }
                 if (ContactsLoader.hasContactsPermission(appCtx)) {
                     val contacts = runCatching { ContactsLoader.loadDeviceContacts(appCtx) }.getOrDefault(emptyList())

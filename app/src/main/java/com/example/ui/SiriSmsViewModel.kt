@@ -784,10 +784,13 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
      */
     private fun reconcileAdClassificationRulesOnce() {
         viewModelScope.launch(Dispatchers.IO) {
-            if (syncPrefs.getBoolean("ad_rules_v3_autonomous_reconciled", false)) return@launch
-            delay(1200L)
+            if (syncPrefs.getBoolean("ad_rules_v6_autonomous_reconciled", false)) return@launch
+            delay(1400L)
             runCatching {
                 com.example.security.SmsAdBlockerEngine.warmModel(appContext)
+                if (!_uiState.value.hasLoadedSettings) {
+                    delay(400L)
+                }
                 val settings = _uiState.value.settings
                 if (settings.autoBlockAdsEnabled) {
                     repository.autoSweepExistingAds(
@@ -796,7 +799,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                         isEnglish = isEnglish()
                     )
                 }
-                syncPrefs.edit().putBoolean("ad_rules_v3_autonomous_reconciled", true).apply()
+                syncPrefs.edit().putBoolean("ad_rules_v6_autonomous_reconciled", true).apply()
             }
         }
     }
@@ -1397,6 +1400,13 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                         }
                         if (streamRes.isSuccess) {
                             syncPrefs.edit().putBoolean("initial_full_sync_done", true).apply()
+                            if (currentSettings.autoBlockAdsEnabled && (session?.totalAddedOrRestored ?: 0) > 0) {
+                                repository.autoSweepExistingAds(
+                                    savedContacts = currentContacts,
+                                    whitelistedSenders = currentSettings.whitelistedAdSenders,
+                                    isEnglish = isEnglish()
+                                )
+                            }
                             SiriSmsDatabase.checkpointWalSafely(appContext)
                         }
                         repository.recordSystemSyncState(
@@ -1461,6 +1471,15 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                         session = it
                     }
                     repository.ingestStreamingBatch(activeSession, chunk, "Phone SMS")
+                }
+                if (currentSettings.autoBlockAdsEnabled && (session?.totalAddedOrRestored ?: 0) > 0) {
+                    runCatching {
+                        repository.autoSweepExistingAds(
+                            savedContacts = currentContacts,
+                            whitelistedSenders = currentSettings.whitelistedAdSenders,
+                            isEnglish = isEnglish()
+                        )
+                    }
                 }
                 runCatching {
                     repository.recordSystemSyncState(

@@ -48,13 +48,17 @@ data class AdBlockDecision(
 object SmsAdBlockerEngine {
 
     // Pure structural/syntax regexes — zero dictionary words or fixed phone numbers!
-    private val structuralUrlRegex = Regex("""(?i)(?:https?://|www\.)\S+|\b[a-z0-9-]{2,24}\.(?:com|net|org|co|io|tz|ke|ug|ly|me|app|site|xyz|info)/\S*""")
+    private val structuralUrlRegex = Regex("""(?i)(?:https?://|www\.)\S+|\b[a-z0-9-]{2,24}\.(?:com|net|org|co|io|tz|ke|ug|ly|me|app|site|xyz|info)(?:/\S*|\b)""")
     private val ussdActionRegex = Regex("""\*\d{2,4}[\d*#]*#""")
     private val formattedAmountRegex = Regex("""\b\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?\b|\b\d{1,9}\.\d{2}\b""")
     private val currencySymbolRegex = Regex("""[\$€£¥₹]|(?<![A-Za-z0-9])[A-Z]{3}\s?\d""")
     private val percentageHookRegex = Regex("""\b\d{1,3}(?:\.\d{1,2})?\s?%""")
+    private val retailPriceTagRegex = Regex("""\b\d[\d,.]{1,10}\s?(?:/-|/=)""")
+    private val offerUnitRegex = Regex("""(?i)\b\d{1,5}(?:\.\d{1,2})?\s?(?:GB|MB|TB|MINS?|SMS|DK)\b""")
+    private val embeddedPhoneRegex = Regex("""(?<![\d.,-])(?:\+?\d[\d\s-]{8,14}\d)(?![\d.,-])""")
+    private val arrowOrPipeBroadcastRegex = Regex("""(?:->|=>|\|)""")
     private val timestampOrDateRegex = Regex("""\b(?:\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{4}-\d{2}-\d{2}|\d{1,2}:\d{2}(?:\s?(?:AM|PM|am|pm))?)\b""")
-    private val receiptHashRegex = Regex("""\b(?=[A-Z0-9-]{6,18}\b)(?=.*[A-Z])(?=.*\d)[A-Z0-9][A-Z0-9-]*[A-Z0-9]\b""")
+    private val receiptHashCandidateRegex = Regex("""\b(?=[A-Z0-9.-]{7,22}\b)(?=.*[A-Z])(?=.*\d)[A-Z0-9][A-Z0-9.-]*[A-Z0-9]\b""")
     private val groupedUtilityTokenRegex = Regex("""\b\d{4}(?:[\s-]\d{4}){2,5}\b""")
     private val isolatedPinRegex = Regex("""(?<![\d.,-])\d{4,8}(?:-\d{3,4})?(?![\d.,-])""")
     private val keyValueFieldRegex = Regex("""(?:^|\n|,|\|)\s*[A-Za-z]{2,18}\s*:\s*\S+""")
@@ -93,6 +97,10 @@ object SmsAdBlockerEngine {
         val hasUrl: Boolean,
         val hasUssd: Boolean,
         val hasPercentHook: Boolean,
+        val hasRetailPriceTag: Boolean,
+        val offerUnitCount: Int,
+        val hasEmbeddedPhone: Boolean,
+        val broadcastSeparatorCount: Int,
         val formattedAmountCount: Int,
         val hasCurrencyPattern: Boolean,
         val hasTimestampOrDate: Boolean,
@@ -348,10 +356,17 @@ object SmsAdBlockerEngine {
         val hasUrl = structuralUrlRegex.containsMatchIn(body)
         val hasUssd = ussdActionRegex.containsMatchIn(body)
         val hasPercentHook = percentageHookRegex.containsMatchIn(body)
+        val hasRetailPriceTag = retailPriceTagRegex.containsMatchIn(body)
+        val offerUnitCount = offerUnitRegex.findAll(body).count()
+        val hasEmbeddedPhone = embeddedPhoneRegex.findAll(body).any { m ->
+            val d = extractDigits(m.value)
+            d.length in 9..13 && d != senderDigitsOnly
+        }
+        val broadcastSeparatorCount = arrowOrPipeBroadcastRegex.findAll(body).count()
         val formattedAmounts = formattedAmountRegex.findAll(body).count()
         val hasCurrency = currencySymbolRegex.containsMatchIn(body)
         val hasTimestampOrDate = timestampOrDateRegex.containsMatchIn(body)
-        val receiptHashes = receiptHashRegex.findAll(body).count()
+        val receiptHashes = receiptHashCandidateRegex.findAll(body).count { isGenuineReceiptToken(it.value) }
         val hasGroupedToken = groupedUtilityTokenRegex.containsMatchIn(body)
         val colonFields = keyValueFieldRegex.findAll(body).count()
 
@@ -386,6 +401,10 @@ object SmsAdBlockerEngine {
             hasUrl = hasUrl,
             hasUssd = hasUssd,
             hasPercentHook = hasPercentHook,
+            hasRetailPriceTag = hasRetailPriceTag,
+            offerUnitCount = offerUnitCount,
+            hasEmbeddedPhone = hasEmbeddedPhone,
+            broadcastSeparatorCount = broadcastSeparatorCount,
             formattedAmountCount = formattedAmounts,
             hasCurrencyPattern = hasCurrency,
             hasTimestampOrDate = hasTimestampOrDate,
@@ -396,6 +415,42 @@ object SmsAdBlockerEngine {
             hasNonYearPin = hasNonYearPin,
             hasSenderEchoShortcode = hasSenderEchoShortcode
         )
+    }
+
+    /**
+     * Mathematical token entropy guard for transaction/receipt references:
+     * Accepts real interleaved/ledger IDs (`AB12CD34EF`, `KQ88Z19M`, `CHK9102834`, `MP260412.1122.A123`)
+     * while rejecting single-transition promo codes or year tags (`PROMO25`, `BONUS50`, `VIP2026`, `GB1000`).
+     */
+    private fun isGenuineReceiptToken(token: String): Boolean {
+        if (token.length !in 7..22) return false
+        var letters = 0
+        var digits = 0
+        var transitions = 0
+        var lastKind = 0 // 1=letter, 2=digit
+        for (i in 0 until token.length) {
+            val c = token[i]
+            val kind = when {
+                c in 'A'..'Z' -> {
+                    letters++
+                    1
+                }
+                c in '0'..'9' -> {
+                    digits++
+                    2
+                }
+                else -> 0
+            }
+            if (kind != 0) {
+                if (lastKind != 0 && lastKind != kind) transitions++
+                lastKind = kind
+            }
+        }
+        if (letters < 2 || digits < 2) return false
+        if (token.contains('.') && digits >= 4 && transitions >= 2) return true
+        if (transitions >= 2 && digits >= 3) return true
+        if (token.length >= 9 && digits >= 5 && letters >= 2) return true
+        return false
     }
 
     /**
@@ -448,13 +503,22 @@ object SmsAdBlockerEngine {
         if (f.hasGroupedUtilityToken) {
             systemScore += 4.2f
         }
+        val hasLedgerCorroboration = f.receiptHashCount > 0 ||
+            f.hasGroupedUtilityToken ||
+            f.hasTimestampOrDate ||
+            f.colonFieldCount >= 1 ||
+            f.formattedAmountCount >= 2
         if (f.formattedAmountCount > 0) {
-            systemScore += 1.6f + ((f.formattedAmountCount - 1) * 0.9f).coerceAtMost(2.0f)
+            systemScore += if (hasLedgerCorroboration) {
+                1.6f + ((f.formattedAmountCount - 1) * 0.9f).coerceAtMost(2.0f)
+            } else {
+                0.35f
+            }
         }
         if (f.hasTimestampOrDate) {
             systemScore += 1.3f
         }
-        if (f.hasCurrencyPattern && (f.formattedAmountCount > 0 || f.receiptHashCount > 0 || f.hasTimestampOrDate)) {
+        if (f.hasCurrencyPattern && hasLedgerCorroboration) {
             systemScore += 1.4f
         }
         if (f.colonFieldCount >= 2) {
@@ -465,12 +529,19 @@ object SmsAdBlockerEngine {
 
         // Concise automated verification/OTP shape (isolated numeric code + calm non-promo formatting)
         val isAutomatedGateway = geometry == SenderGeometry.ALPHANUMERIC_A2P || geometry == SenderGeometry.SHORTCODE
-        val looksLikeOtpStructure = f.length in 10..220 &&
+        val looksLikeOtpStructure = f.length in 10..155 &&
+            f.totalAlphaWords <= 18 &&
             f.hasNonYearPin &&
+            f.isolatedPinCount in 1..2 &&
             f.exclamationCount == 0 &&
             !f.hasUssd &&
             !f.hasPercentHook &&
+            !f.hasRetailPriceTag &&
+            f.offerUnitCount == 0 &&
+            f.bulletLineCount == 0 &&
+            f.promoSymbolCount == 0 &&
             !f.hasSenderEchoShortcode &&
+            !(f.totalAlphaWords > 13 && f.colonFieldCount == 0 && f.hasEmbeddedPhone) &&
             (f.shoutWordCount == 0 || f.colonFieldCount >= 1) &&
             (!f.hasUrl || body.contains("#"))
         if (looksLikeOtpStructure && (isAutomatedGateway || f.colonFieldCount >= 1 || f.isolatedPinCount == 1)) {
@@ -481,6 +552,8 @@ object SmsAdBlockerEngine {
         if (f.exclamationCount >= 2) systemScore -= 1.6f
         if (f.hasUssd) systemScore -= 1.8f
         if (f.hasPercentHook) systemScore -= 1.5f
+        if (f.hasRetailPriceTag) systemScore -= 1.2f
+        if (f.offerUnitCount > 0 && f.receiptHashCount == 0) systemScore -= 1.1f
         if (f.promoSymbolCount >= 2) systemScore -= 1.2f
 
         // 2. PROMOTIONAL / AD STRUCTURAL SCORE (zero number prefixes, zero word lists!)
@@ -492,41 +565,62 @@ object SmsAdBlockerEngine {
             SenderGeometry.UNKNOWN -> adScore += 0.6f
         }
         if (f.hasUrl && !hasTwoWayHistory && f.receiptHashCount == 0 && !looksLikeOtpStructure) {
-            adScore += 2.5f
+            adScore += 3.0f
         }
         if (f.hasUssd) {
-            adScore += 2.4f
+            adScore += 3.0f
         }
         if (f.hasPercentHook) {
+            adScore += 2.1f
+        }
+        if (f.hasRetailPriceTag && f.receiptHashCount == 0) {
+            adScore += 2.2f
+        }
+        if (f.offerUnitCount > 0 && !hasTwoWayHistory && f.receiptHashCount == 0) {
+            adScore += (1.9f + (f.offerUnitCount - 1) * 0.6f).coerceAtMost(3.1f)
+        }
+        if (f.hasEmbeddedPhone && !isSavedContact && !hasTwoWayHistory &&
+            f.receiptHashCount == 0 && !f.hasTimestampOrDate && f.formattedAmountCount < 2
+        ) {
             adScore += 1.8f
         }
         if (f.exclamationCount > 0) {
-            adScore += (1.1f + (f.exclamationCount - 1) * 0.65f).coerceAtMost(2.8f)
+            adScore += (1.1f + (f.exclamationCount - 1) * 0.7f).coerceAtMost(3.0f)
         }
         if (f.shoutWordCount > 0) {
             val shoutRatio = if (f.totalAlphaWords > 0) f.shoutWordCount.toFloat() / f.totalAlphaWords else 0f
             // Guard: a single uppercase word inside a financial receipt is ignored
             if (f.receiptHashCount == 0 || f.shoutWordCount >= 3) {
                 adScore += when {
-                    f.shoutWordCount >= 3 || shoutRatio >= 0.35f -> 2.1f
-                    f.shoutWordCount == 2 -> 1.1f
-                    else -> 0.65f
+                    f.shoutWordCount >= 3 || shoutRatio >= 0.35f -> 2.3f
+                    f.shoutWordCount == 2 -> 1.3f
+                    else -> 0.7f
                 }
             }
         }
         if (f.promoSymbolCount > 0 && (isAutomatedGateway || !isSavedContact)) {
-            adScore += (0.8f + (f.promoSymbolCount - 1) * 0.45f).coerceAtMost(2.2f)
+            adScore += (1.0f + (f.promoSymbolCount - 1) * 0.5f).coerceAtMost(2.5f)
         }
-        if (f.bulletLineCount >= 2) {
-            adScore += 1.6f
+        if (f.bulletLineCount >= 2 || f.broadcastSeparatorCount >= 2) {
+            adScore += 1.7f
         }
         if (f.hasSenderEchoShortcode) {
             // Pitch telling recipient to reply/send back to the sender shortcode itself
             adScore += 2.2f
         }
+        val hasCommercialSignal = f.hasUrl || f.hasUssd || f.hasPercentHook || f.hasRetailPriceTag ||
+            f.offerUnitCount > 0 || f.exclamationCount > 0 || f.shoutWordCount > 0 ||
+            f.promoSymbolCount > 0 || f.bulletLineCount > 0 || f.broadcastSeparatorCount > 0
+        if (!hasTwoWayHistory && !isSavedContact && !looksLikeOtpStructure &&
+            f.receiptHashCount == 0 && !f.hasTimestampOrDate && f.hasNonYearPin &&
+            (hasCommercialSignal || (f.totalAlphaWords > 10 && f.length > 60))
+        ) {
+            // Promotional copy embedding a reply/bundle/callout number (e.g. "... kwenda 15544")
+            adScore += 1.4f
+        }
         if (!hasTwoWayHistory && incomingRepeatCount >= 2 && systemScore < 2.0f && !isSavedContact) {
             // Repeated one-way broadcast push with zero user replies
-            adScore += 1.1f
+            adScore += 1.2f
         }
         if (isAutomatedGateway && f.length > 145 && systemScore < 2.0f) {
             adScore += 0.9f
@@ -534,10 +628,14 @@ object SmsAdBlockerEngine {
 
         // 3. PERSONAL / HUMAN CONVERSATION SCORE
         var personalScore = 0f
-        if (geometry == SenderGeometry.SUBSCRIBER_PHONE) personalScore += 2.2f
-        if (isSavedContact) personalScore += 2.8f
-        if (hasTwoWayHistory) personalScore += 3.2f
-        if (f.questionCount > 0 && !f.hasUrl && !f.hasUssd && f.promoSymbolCount == 0) {
+        if (geometry == SenderGeometry.SUBSCRIBER_PHONE) {
+            personalScore += if (isSavedContact) 2.2f else 1.5f
+        }
+        if (isSavedContact) personalScore += 3.2f
+        if (hasTwoWayHistory) personalScore += 3.6f
+        if (f.questionCount > 0 && !f.hasUrl && !f.hasUssd && !f.hasPercentHook &&
+            !f.hasRetailPriceTag && f.offerUnitCount == 0 && f.promoSymbolCount == 0
+        ) {
             personalScore += 0.7f
         }
 
@@ -572,9 +670,13 @@ object SmsAdBlockerEngine {
             isAutomatedGateway && !hasTwoWayHistory && !isSavedContact && rep > -2.0f -> {
                 adScore >= 1.5f
             }
-            // Normal subscriber number spamming CTA/hype/links/USSD without being saved or replied to
+            // Normal/regular SMS number carrying commercial ad structure without being saved or replied to
+            !isSavedContact && !hasTwoWayHistory -> {
+                adScore > personalScore + 0.6f && adScore >= 2.8f
+            }
+            // Saved contacts are protected unless overwhelmed by unsolicited multi-signal promo blasts & 0 replies
             else -> {
-                !hasTwoWayHistory && adScore > personalScore + 1.2f && adScore >= 3.8f
+                !hasTwoWayHistory && adScore > personalScore + 1.5f && adScore >= 6.8f
             }
         }
 
@@ -582,14 +684,14 @@ object SmsAdBlockerEngine {
             val label = cleanSender.ifEmpty { cleanName }
             val confidence = (adScore / (adScore + personalScore + systemScore + 1f)).coerceIn(0.6f, 0.99f)
             val reasonSw = if (isAutomatedGateway) {
-                "Tangazo la mfumo wa moja kwa moja limetambuliwa ($label)"
+                "Tangazo limetambuliwa ($label)"
             } else {
-                "Tangazo la kibiashara/mtandao limetambuliwa ($label)"
+                "Tangazo limetambuliwa ($label)"
             }
             val reasonEn = if (isAutomatedGateway) {
-                "Auto-detected automated promotional broadcast ($label)"
+                "Auto-detected promotional broadcast ($label)"
             } else {
-                "Auto-detected promotional/spam pattern ($label)"
+                "Auto-detected promotional SMS ($label)"
             }
             return AdBlockDecision(
                 shouldBlock = true,

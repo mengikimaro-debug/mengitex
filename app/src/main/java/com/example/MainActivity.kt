@@ -1230,69 +1230,15 @@ private fun MengiTexAppRoot(
                                                         modifier = Modifier.weight(1f)
                                                     ) { tab ->
                                                         if (tab == MainTab.MESSAGES) {
-                                                            val isSwLang = uiState.settings.language == AppLanguage.SW
-                                                            val isAwakeActive = uiState.backgroundStatus.isAlwaysAwakeServiceRunning
-                                                            Row(
-                                                                verticalAlignment = Alignment.CenterVertically,
-                                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                                            ) {
-                                                                Text(
-                                                                    text = "MengiTex",
-                                                                    style = MaterialTheme.typography.displayMedium,
-                                                                    fontWeight = FontWeight.Bold,
-                                                                    color = MaterialTheme.colorScheme.onBackground,
-                                                                    maxLines = 1,
-                                                                    overflow = TextOverflow.Ellipsis,
-                                                                    modifier = Modifier
-                                                                        .weight(1f, fill = false)
-                                                                        .testTag("top_bar_brand_logo")
-                                                                )
-                                                                Surface(
-                                                                    onClick = { viewModel.openDestination(DrawerDestination.UPGRADE) },
-                                                                    shape = RoundedCornerShape(50),
-                                                                    color = if (isAwakeActive) {
-                                                                        MaterialTheme.colorScheme.primaryContainer
-                                                                    } else {
-                                                                        MaterialTheme.colorScheme.surfaceContainerHigh
-                                                                    },
-                                                                    modifier = Modifier.testTag("top_bar_new_vision_badge")
-                                                                ) {
-                                                                    Row(
-                                                                        verticalAlignment = Alignment.CenterVertically,
-                                                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                                                                    ) {
-                                                                        Box(
-                                                                            modifier = Modifier
-                                                                                .size(6.dp)
-                                                                                .clip(CircleShape)
-                                                                                .background(
-                                                                                    if (isAwakeActive) {
-                                                                                        MaterialTheme.colorScheme.primary
-                                                                                    } else {
-                                                                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                                                                    }
-                                                                                )
-                                                                        )
-                                                                        Text(
-                                                                            text = when {
-                                                                                isAwakeActive && isSwLang -> "v6 • MACHO"
-                                                                                isAwakeActive -> "v6 • 24/7"
-                                                                                else -> "v6.0"
-                                                                            },
-                                                                            style = MaterialTheme.typography.labelSmall,
-                                                                            fontWeight = FontWeight.Bold,
-                                                                            color = if (isAwakeActive) {
-                                                                                MaterialTheme.colorScheme.onPrimaryContainer
-                                                                            } else {
-                                                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                                                            },
-                                                                            maxLines = 1,
-                                                                            softWrap = false
-                                                                        )
-                                                                    }
-                                                                }
-                                                            }
+                                                            Text(
+                                                                text = "MengiTex",
+                                                                style = MaterialTheme.typography.displayMedium,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = MaterialTheme.colorScheme.onBackground,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                                modifier = Modifier.testTag("top_bar_brand_logo")
+                                                            )
                                                         } else {
                                                             Text(
                                                                 text = s.contactsTitle,

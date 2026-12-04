@@ -1494,14 +1494,6 @@ private fun PremiumConversationRow(
     val formattedTime = remember(previewMsg.timestamp, s.convYesterday) {
         formatSmartConversationTime(previewMsg.timestamp, s.convYesterday)
     }
-    val isProtectedSystem = remember(previewMsg.id, previewMsg.phoneNumber, previewMsg.body, thread.isBlockedAdThread, thread.isSilentUnknownThread) {
-        !thread.isBlockedAdThread && SmsAdBlockerEngine.evaluate(
-            senderAddress = previewMsg.phoneNumber,
-            body = previewMsg.body,
-            isSavedContact = !thread.isSilentUnknownThread,
-            senderName = thread.displayName
-        ).isProtectedTransaction
-    }
     val highlightColor = MaterialTheme.colorScheme.primary
     val highlightBg = MaterialTheme.colorScheme.primaryContainer
 
@@ -1647,14 +1639,6 @@ private fun PremiumConversationRow(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
-                        if (isProtectedSystem) {
-                            Icon(
-                                imageVector = Icons.Filled.VerifiedUser,
-                                contentDescription = if (s.btnCancel == "Ghairi") "Mfumo Rasmi" else "Verified System",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
                         if (thread.isPinned) {
                             Icon(
                                 imageVector = Icons.Filled.PushPin,
@@ -1665,23 +1649,6 @@ private fun PremiumConversationRow(
                                     .rotate(45f)
                                     .testTag("pinned_chat_badge_${thread.normalizedPhone}")
                             )
-                        }
-                        if (thread.isBlockedAdThread) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(MaterialTheme.colorScheme.errorContainer)
-                                    .padding(horizontal = 7.dp, vertical = 1.5.dp)
-                            ) {
-                                Text(
-                                    text = "Ads",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = OutfitFontFamily,
-                                        fontWeight = FontWeight.Bold
-                                    ),
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                            }
                         }
                     }
 

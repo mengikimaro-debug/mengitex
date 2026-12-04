@@ -1132,6 +1132,22 @@ class SiriSmsRepository(
 
         if (prepared.isEmpty()) return 0
 
+        // Seed two-way reply behavior from outgoing messages in this batch BEFORE classifying incoming SMS
+        val batchOutgoingKeys = HashSet<String>(64)
+        for (idx in 0 until prepared.size) {
+            val item = prepared[idx]
+            if (item.msg.direction == MessageDirection.OUTGOING) {
+                val tk = ContactsLoader.resolveCanonicalThreadKey(item.cleanPhone, item.cleanName)
+                if (tk.isNotBlank()) batchOutgoingKeys.add(tk)
+            } else {
+                val tk = ContactsLoader.resolveCanonicalThreadKey(item.cleanPhone, item.cleanName)
+                SmsAdBlockerEngine.recordThreadActivity(tk, isOutgoingReply = false)
+            }
+        }
+        if (batchOutgoingKeys.isNotEmpty()) {
+            SmsAdBlockerEngine.seedConversationBehavior(batchOutgoingKeys)
+        }
+
         // Phase 2: Multi-Core Parallel Ad Blocker Analysis + Hardware-Backed AES-256-GCM Encryption
         fun encodeRange(start: Int, end: Int): List<EncodedIngestResult> {
             val out = ArrayList<EncodedIngestResult>(end - start)
@@ -1917,11 +1933,29 @@ class SiriSmsRepository(
         return session.totalAddedOrRestored to imported.size
     }
 
+    suspend fun getOutgoingThreadKeysOnce(): Set<String> {
+        val pairs = runCatching { dao.getOutgoingThreadPairsOnce() }.getOrDefault(emptyList())
+        if (pairs.isEmpty()) return emptySet()
+        val keys = HashSet<String>(pairs.size * 2)
+        for (i in 0 until pairs.size) {
+            val p = pairs[i]
+            val k = ContactsLoader.resolveCanonicalThreadKey(p.phoneNumber, p.contactName)
+            if (k.isNotBlank()) keys.add(k)
+        }
+        return keys
+    }
+
     suspend fun autoSweepExistingAds(
         savedContacts: List<ContactItem>,
         whitelistedSenders: Set<String>,
         isEnglish: Boolean
     ): Int {
+        // Always ensure full two-way outgoing reply trust is warmed before sweeping existing regular SMS
+        val outgoingKeys = getOutgoingThreadKeysOnce()
+        if (outgoingKeys.isNotEmpty()) {
+            SmsAdBlockerEngine.seedConversationBehavior(outgoingKeys)
+        }
+
         val savedNormPhones = HashSet<String>(savedContacts.size * 2)
         for (i in 0 until savedContacts.size) {
             val norm = ContactsLoader.normalizePhone(savedContacts[i].phoneNumber)
@@ -1945,6 +1979,7 @@ class SiriSmsRepository(
                 val senderAddr = dec.phoneNumber.ifBlank { dec.contactName }
                 val normPhone = ContactsLoader.normalizePhone(senderAddr)
                 val isSaved = !ContactsLoader.isAlphanumericSender(senderAddr) && normPhone in savedNormPhones
+                SmsAdBlockerEngine.recordThreadActivity(dec.canonicalThreadKey, isOutgoingReply = false)
                 val decision = SmsAdBlockerEngine.evaluate(
                     senderAddress = senderAddr,
                     body = dec.body,

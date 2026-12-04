@@ -9,6 +9,11 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface SiriSmsDao {
 
+    data class OutgoingThreadPair(
+        val phoneNumber: String,
+        val contactName: String
+    )
+
     // Lightweight reactive change-signature query (~35 bytes): NEVER overflows Android's 2MB CursorWindow
     // even on 600,000+ SMS databases, and triggers on every insert, status tick, read flag, or delete.
     @Query(
@@ -130,6 +135,9 @@ interface SiriSmsDao {
 
     @Query("SELECT * FROM sms_messages WHERE isDeleted = 0 AND direction = 'INCOMING' AND status != 'SCHEDULED' AND isSecretBurnAfterRead = 0 ORDER BY timestamp DESC, id DESC LIMIT :limit OFFSET :offset")
     suspend fun getIncomingMessagesForSweepPaged(limit: Int, offset: Int): List<SmsMessageEntity>
+
+    @Query("SELECT DISTINCT phoneNumber, contactName FROM sms_messages WHERE isDeleted = 0 AND direction = 'OUTGOING'")
+    suspend fun getOutgoingThreadPairsOnce(): List<OutgoingThreadPair>
 
     @Query("SELECT MAX(timestamp) FROM sms_messages WHERE isDeleted = 0 AND status != 'SCHEDULED'")
     suspend fun getLatestActiveTimestampOnce(): Long?
