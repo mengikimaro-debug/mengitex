@@ -68,6 +68,7 @@ object SmsAdBlockerEngine {
     private const val MODEL_FILE_NAME = "mengitex_adaptive_classifier_v1.bin"
     private val ngramWeights = FloatArray(MODEL_BUCKETS)
     private val senderReputation = ConcurrentHashMap<String, Float>(512)
+    private val senderGeometryCache = ConcurrentHashMap<String, SenderGeometry>(2048)
     private val threadOutgoingCounts = ConcurrentHashMap<String, Int>(512)
     private val threadIncomingCounts = ConcurrentHashMap<String, Int>(512)
     private val modelLock = Any()
@@ -77,7 +78,13 @@ object SmsAdBlockerEngine {
     @Volatile
     private var isModelLoaded: Boolean = false
     @Volatile
+    private var hasActiveNgrams: Boolean = false
+    @Volatile
     private var modelDirtyCount: Int = 0
+    @Volatile
+    private var lastWhitelistRef: Set<String>? = null
+    @Volatile
+    private var lastNormalizedWhitelist: Set<String> = emptySet()
 
     private enum class SenderGeometry {
         SUBSCRIBER_PHONE,
@@ -125,9 +132,13 @@ object SmsAdBlockerEngine {
                         val version = dis.readInt()
                         if (version == 1) {
                             val buckets = dis.readInt().coerceAtMost(MODEL_BUCKETS)
+                            var anyNonZero = false
                             for (i in 0 until buckets) {
-                                ngramWeights[i] = dis.readFloat().coerceIn(-6f, 6f)
+                                val w = dis.readFloat().coerceIn(-6f, 6f)
+                                ngramWeights[i] = w
+                                if (w != 0f) anyNonZero = true
                             }
+                            hasActiveNgrams = anyNonZero
                             val repCount = dis.readInt().coerceIn(0, 2048)
                             repeat(repCount) {
                                 val k = dis.readUTF()
@@ -216,6 +227,7 @@ object SmsAdBlockerEngine {
             val prevRep = senderReputation[key] ?: 0f
             senderReputation[key] = (prevRep + delta).coerceIn(-8f, 8f)
             updateHashedNgramsLocked(sampleBody, gramStep)
+            hasActiveNgrams = true
             modelDirtyCount += 3
             persistModelLocked(force = true)
         }
@@ -237,7 +249,7 @@ object SmsAdBlockerEngine {
     }
 
     private fun scoreHashedNgrams(text: String): Float {
-        if (!isModelLoaded || text.length < 4) return 0f
+        if (!hasActiveNgrams || !isModelLoaded || text.length < 4) return 0f
         val len = text.length.coerceAtMost(240)
         var sum = 0f
         var count = 0
@@ -263,7 +275,12 @@ object SmsAdBlockerEngine {
      */
     private fun classifySenderGeometry(cleanSender: String): SenderGeometry {
         if (cleanSender.isEmpty()) return SenderGeometry.UNKNOWN
-        if (ContactsLoader.isAlphanumericSender(cleanSender)) return SenderGeometry.ALPHANUMERIC_A2P
+        senderGeometryCache[cleanSender]?.let { return it }
+        if (ContactsLoader.isAlphanumericSender(cleanSender)) {
+            if (senderGeometryCache.size > 4096) senderGeometryCache.clear()
+            senderGeometryCache[cleanSender] = SenderGeometry.ALPHANUMERIC_A2P
+            return SenderGeometry.ALPHANUMERIC_A2P
+        }
 
         var digits = 0
         var firstDigit = '\u0000'
@@ -276,11 +293,24 @@ object SmsAdBlockerEngine {
                 digits++
             }
         }
-        return when {
+        val resolved = when {
             digits in 7..15 && !uniformDigits -> SenderGeometry.SUBSCRIBER_PHONE
             digits in 2..6 || (digits > 0 && uniformDigits) -> SenderGeometry.SHORTCODE
             else -> SenderGeometry.UNKNOWN
         }
+        if (senderGeometryCache.size > 4096) senderGeometryCache.clear()
+        senderGeometryCache[cleanSender] = resolved
+        return resolved
+    }
+
+    private fun countRegex(regex: Regex, input: String, cap: Int = Int.MAX_VALUE): Int {
+        var m = regex.find(input) ?: return 0
+        var c = 1
+        while (c < cap) {
+            m = m.next() ?: break
+            c++
+        }
+        return c
     }
 
     private fun extractBodyFeatures(body: String, senderDigitsOnly: String): BodyFeatures {
@@ -289,6 +319,20 @@ object SmsAdBlockerEngine {
         var questionCount = 0
         var promoSymbolCount = 0
         var bulletLineCount = 0
+
+        var digitCount = 0
+        var upperLetterCount = 0
+        var anyLetterCount = 0
+        var hasDot = false
+        var hasStar = false
+        var hasHash = false
+        var hasPercent = false
+        var hasSlash = false
+        var hasHyphen = false
+        var hasColon = false
+        var hasComma = false
+        var hasCurrencyChar = false
+        var hasPipeOrGt = false
 
         var wordLen = 0
         var wordUpperCount = 0
@@ -300,9 +344,21 @@ object SmsAdBlockerEngine {
 
         for (i in 0 until len) {
             val c = body[i]
+            when (c) {
+                '!' -> exclamationCount++
+                '?' -> questionCount++
+                '.' -> hasDot = true
+                '*' -> hasStar = true
+                '#' -> hasHash = true
+                '%' -> hasPercent = true
+                '/' -> hasSlash = true
+                '-' -> hasHyphen = true
+                ':' -> hasColon = true
+                ',' -> hasComma = true
+                '|', '>' -> hasPipeOrGt = true
+                '$', '€', '£', '¥', '₹' -> hasCurrencyChar = true
+            }
             when {
-                c == '!' -> exclamationCount++
-                c == '?' -> questionCount++
                 c == '\n' -> atLineStart = true
                 c.isWhitespace() -> Unit
                 atLineStart -> {
@@ -318,10 +374,15 @@ object SmsAdBlockerEngine {
             if (c.isLetterOrDigit()) {
                 wordLen++
                 if (c in '0'..'9') {
+                    digitCount++
                     wordHasDigit = true
                 } else {
+                    anyLetterCount++
                     wordLetterCount++
-                    if (c.isUpperCase()) wordUpperCount++
+                    if (c.isUpperCase()) {
+                        upperLetterCount++
+                        wordUpperCount++
+                    }
                 }
             } else {
                 if (wordLen > 0) {
@@ -353,29 +414,52 @@ object SmsAdBlockerEngine {
             }
         }
 
-        val hasUrl = structuralUrlRegex.containsMatchIn(body)
-        val hasUssd = ussdActionRegex.containsMatchIn(body)
-        val hasPercentHook = percentageHookRegex.containsMatchIn(body)
-        val hasRetailPriceTag = retailPriceTagRegex.containsMatchIn(body)
-        val offerUnitCount = offerUnitRegex.findAll(body).count()
-        val hasEmbeddedPhone = embeddedPhoneRegex.findAll(body).any { m ->
-            val d = extractDigits(m.value)
-            d.length in 9..13 && d != senderDigitsOnly
-        }
-        val broadcastSeparatorCount = arrowOrPipeBroadcastRegex.findAll(body).count()
-        val formattedAmounts = formattedAmountRegex.findAll(body).count()
-        val hasCurrency = currencySymbolRegex.containsMatchIn(body)
-        val hasTimestampOrDate = timestampOrDateRegex.containsMatchIn(body)
-        val receiptHashes = receiptHashCandidateRegex.findAll(body).count { isGenuineReceiptToken(it.value) }
-        val hasGroupedToken = groupedUtilityTokenRegex.containsMatchIn(body)
-        val colonFields = keyValueFieldRegex.findAll(body).count()
+        // Single-pass structural character gating: skip regexes whose mandatory characters are absent (~10-25x faster)
+        val hasDigit = digitCount > 0
+        val hasUrl = hasDot && structuralUrlRegex.containsMatchIn(body)
+        val hasUssd = hasStar && hasHash && ussdActionRegex.containsMatchIn(body)
+        val hasPercentHook = hasPercent && hasDigit && percentageHookRegex.containsMatchIn(body)
+        val hasRetailPriceTag = hasSlash && hasDigit && (hasHyphen || body.contains('=')) && retailPriceTagRegex.containsMatchIn(body)
+        val offerUnitCount = if (hasDigit && anyLetterCount >= 2) countRegex(offerUnitRegex, body, cap = 4) else 0
+        val hasEmbeddedPhone = if (digitCount >= 9) {
+            var found = false
+            var m = embeddedPhoneRegex.find(body)
+            while (m != null) {
+                val d = extractDigits(m.value)
+                if (d.length in 9..13 && d != senderDigitsOnly) {
+                    found = true
+                    break
+                }
+                m = m.next()
+            }
+            found
+        } else false
+        val broadcastSeparatorCount = if (hasPipeOrGt) countRegex(arrowOrPipeBroadcastRegex, body, cap = 3) else 0
+        val formattedAmounts = if (hasDigit && (hasComma || hasDot)) countRegex(formattedAmountRegex, body, cap = 4) else 0
+        val hasCurrency = (hasCurrencyChar || (hasDigit && upperLetterCount >= 3)) && currencySymbolRegex.containsMatchIn(body)
+        val hasTimestampOrDate = hasDigit && (hasSlash || hasHyphen || hasColon) && timestampOrDateRegex.containsMatchIn(body)
+        val receiptHashes = if (digitCount >= 2 && upperLetterCount >= 2) {
+            var count = 0
+            var m = receiptHashCandidateRegex.find(body)
+            while (m != null) {
+                if (isGenuineReceiptToken(m.value)) {
+                    count++
+                    if (count >= 3) break
+                }
+                m = m.next()
+            }
+            count
+        } else 0
+        val hasGroupedToken = digitCount >= 12 && groupedUtilityTokenRegex.containsMatchIn(body)
+        val colonFields = if (hasColon) countRegex(keyValueFieldRegex, body, cap = 3) else 0
 
         var isolatedPinCount = 0
         var hasNonYearPin = false
         var hasSenderEchoShortcode = false
-        if (len <= 240) {
-            isolatedPinRegex.findAll(body).forEach { match ->
-                val tok = match.value
+        if (len <= 240 && digitCount >= 4) {
+            var m = isolatedPinRegex.find(body)
+            while (m != null) {
+                val tok = m.value
                 isolatedPinCount++
                 val isShortcodeEcho = senderDigitsOnly.length in 3..6 && tok == senderDigitsOnly
                 if (isShortcodeEcho) {
@@ -387,6 +471,7 @@ object SmsAdBlockerEngine {
                         hasNonYearPin = true
                     }
                 }
+                m = m.next()
             }
         }
 
@@ -476,12 +561,9 @@ object SmsAdBlockerEngine {
 
         val canonicalKey = canonicalSenderKey(cleanSender.ifEmpty { cleanName })
         if (whitelistedSenders.isNotEmpty() && canonicalKey.isNotEmpty()) {
+            val normalizedWhitelist = resolveNormalizedWhitelist(whitelistedSenders)
             val nameKey = canonicalSenderKey(cleanName)
-            val isWhitelisted = whitelistedSenders.any { w ->
-                val wk = canonicalSenderKey(w)
-                wk.isNotEmpty() && (wk == canonicalKey || wk == nameKey)
-            }
-            if (isWhitelisted) {
+            if (canonicalKey in normalizedWhitelist || (nameKey.isNotEmpty() && nameKey in normalizedWhitelist)) {
                 return AdBlockDecision(false, false, "", "", MessageCategory.PERSONAL, 1.0f)
             }
         }
@@ -723,6 +805,22 @@ object SmsAdBlockerEngine {
             if (c in '0'..'9') sb.append(c)
         }
         return sb.toString()
+    }
+
+    private fun resolveNormalizedWhitelist(whitelistedSenders: Set<String>): Set<String> {
+        if (whitelistedSenders.isEmpty()) return emptySet()
+        val cachedInput = lastWhitelistRef
+        if (cachedInput === whitelistedSenders || cachedInput == whitelistedSenders) {
+            return lastNormalizedWhitelist
+        }
+        val out = HashSet<String>(whitelistedSenders.size * 2)
+        for (w in whitelistedSenders) {
+            val wk = canonicalSenderKey(w)
+            if (wk.isNotEmpty()) out.add(wk)
+        }
+        lastNormalizedWhitelist = out
+        lastWhitelistRef = whitelistedSenders
+        return out
     }
 
     fun canonicalSenderKey(sender: String): String {

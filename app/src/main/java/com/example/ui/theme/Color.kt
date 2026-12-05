@@ -11,40 +11,40 @@ import kotlin.math.abs
 // - Zero Glare / Shine (matte steel blue-gray light & obsidian blue-gray dark)
 // ============================================================================
 
-// Light Matte — Cool Blue-Gray Canvas & Deep Steel Blue-Gray Accents (zero glare)
-val MatteLightBg = Color(0xFFB0B8C0)
-val MatteLightSurface = Color(0xFFC5CCD4)
-val MatteLightSurfaceLow = Color(0xFFBAC2CA)
-val MatteLightSurfaceContainer = Color(0xFFA6AFB8)
-val MatteLightSurfaceHigh = Color(0xFF9AA3AD)
-val MatteLightSurfaceHighest = Color(0xFF8C96A1)
-val MatteLightOutline = Color(0xFF5A6570)
-val MatteLightOutlineVariant = Color(0xFF8D98A3)
+// Light Mode — Pure White (#FFFFFF) Canvas, Crisp Cool-White Surfaces & High-Contrast Fonts
+val MatteLightBg = Color(0xFFFFFFFF)
+val MatteLightSurface = Color(0xFFF5F7FA)
+val MatteLightSurfaceLow = Color(0xFFEEF2F6)
+val MatteLightSurfaceContainer = Color(0xFFE5EBF2)
+val MatteLightSurfaceHigh = Color(0xFFD9E2EC)
+val MatteLightSurfaceHighest = Color(0xFFCCD7E4)
+val MatteLightOutline = Color(0xFF4B5C70)
+val MatteLightOutlineVariant = Color(0xFFC8D3DF)
 
-val MatteLightPrimary = Color(0xFF3E5366)
-val MatteLightOnPrimary = Color(0xFFDDE4EB)
-val MatteLightPrimaryContainer = Color(0xFFA7B7C7)
-val MatteLightOnPrimaryContainer = Color(0xFF14202B)
+val MatteLightPrimary = Color(0xFF27496D)
+val MatteLightOnPrimary = Color(0xFFFFFFFF)
+val MatteLightPrimaryContainer = Color(0xFFD6E4F2)
+val MatteLightOnPrimaryContainer = Color(0xFF0C2238)
 
-val MatteLightSecondary = Color(0xFF546373)
-val MatteLightOnSecondary = Color(0xFFE1E6EC)
-val MatteLightSecondaryContainer = Color(0xFFB3BEC9)
-val MatteLightOnSecondaryContainer = Color(0xFF1B242E)
+val MatteLightSecondary = Color(0xFF475B70)
+val MatteLightOnSecondary = Color(0xFFFFFFFF)
+val MatteLightSecondaryContainer = Color(0xFFE1E8F0)
+val MatteLightOnSecondaryContainer = Color(0xFF15222E)
 
-val MatteLightTertiary = Color(0xFF6B5D52)
-val MatteLightOnTertiary = Color(0xFFE8E2DC)
-val MatteLightTertiaryContainer = Color(0xFFC7BDB4)
-val MatteLightOnTertiaryContainer = Color(0xFF261E18)
+val MatteLightTertiary = Color(0xFF6E4E37)
+val MatteLightOnTertiary = Color(0xFFFFFFFF)
+val MatteLightTertiaryContainer = Color(0xFFF3E4D8)
+val MatteLightOnTertiaryContainer = Color(0xFF29180C)
 
-val MatteLightError = Color(0xFF8C363B)
-val MatteLightOnError = Color(0xFFEBDBDC)
-val MatteLightErrorContainer = Color(0xFFCFA9AC)
-val MatteLightOnErrorContainer = Color(0xFF380F12)
+val MatteLightError = Color(0xFFB3261E)
+val MatteLightOnError = Color(0xFFFFFFFF)
+val MatteLightErrorContainer = Color(0xFFF9DEDC)
+val MatteLightOnErrorContainer = Color(0xFF410E0B)
 
-val MatteLightTextPrimary = Color(0xFF13181E)
-val MatteLightTextSecondary = Color(0xFF3F4954)
-val MatteLightUnreadRow = Color(0xFFB4C1CE)
-val MatteLightSelectedRow = Color(0xFF9EB0C2)
+val MatteLightTextPrimary = Color(0xFF0B1219)
+val MatteLightTextSecondary = Color(0xFF364557)
+val MatteLightUnreadRow = Color(0xFFE8F1FA)
+val MatteLightSelectedRow = Color(0xFFD1E2F2)
 
 // Dark Matte — Deep Dark App Background + Matte Blue-Gray Front Surfaces & Steel Accents
 val MatteDarkBg = Color(0xFF0A0B0D)
@@ -255,14 +255,14 @@ fun conversationRowBorderColor(
  */
 fun android17AvatarColors(key: String, isDark: Boolean): Pair<Color, Color> {
     val lightPairs = listOf(
-        Color(0xFFB5C4D4) to Color(0xFF172636), // Matte Steel Blue-Gray
-        Color(0xFFBEC5CE) to Color(0xFF1E2630), // Matte Graphite Slate
-        Color(0xFFB8C0D2) to Color(0xFF1A2238), // Matte Storm Slate-Blue
-        Color(0xFFC5C2BD) to Color(0xFF2B2723), // Matte Warm Stone-Gray
-        Color(0xFFB6C6CF) to Color(0xFF162833), // Matte Mist Pewter
-        Color(0xFFC8BEC4) to Color(0xFF33202A), // Matte Dusty Slate-Plum
-        Color(0xFFC9C0B5) to Color(0xFF30251B), // Matte Driftwood Gray
-        Color(0xFFBBC3CB) to Color(0xFF1C2733)  // Matte Ash Blue-Gray
+        Color(0xFFD9E6F4) to Color(0xFF10253B), // Crisp Steel Blue
+        Color(0xFFE3E8EE) to Color(0xFF18222D), // Crisp Graphite Slate
+        Color(0xFFDEE3F3) to Color(0xFF161F3B), // Crisp Storm Indigo-Slate
+        Color(0xFFEBE7E0) to Color(0xFF2B251E), // Crisp Warm Stone
+        Color(0xFFDCEBF2) to Color(0xFF102A38), // Crisp Ice Pewter
+        Color(0xFFEFE3E9) to Color(0xFF381C29), // Crisp Dusty Rose-Slate
+        Color(0xFFF0E6DA) to Color(0xFF332314), // Crisp Sand Slate
+        Color(0xFFE1E8F0) to Color(0xFF152434)  // Crisp Cool Slate
     )
     val darkPairs = listOf(
         Color(0xFF2D3D4D) to Color(0xFFAEC4DA), // Dark Matte Steel Blue-Gray

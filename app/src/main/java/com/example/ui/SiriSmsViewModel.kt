@@ -1400,13 +1400,6 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                         }
                         if (streamRes.isSuccess) {
                             syncPrefs.edit().putBoolean("initial_full_sync_done", true).apply()
-                            if (currentSettings.autoBlockAdsEnabled && (session?.totalAddedOrRestored ?: 0) > 0) {
-                                repository.autoSweepExistingAds(
-                                    savedContacts = currentContacts,
-                                    whitelistedSenders = currentSettings.whitelistedAdSenders,
-                                    isEnglish = isEnglish()
-                                )
-                            }
                             SiriSmsDatabase.checkpointWalSafely(appContext)
                         }
                         repository.recordSystemSyncState(
@@ -1471,15 +1464,6 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                         session = it
                     }
                     repository.ingestStreamingBatch(activeSession, chunk, "Phone SMS")
-                }
-                if (currentSettings.autoBlockAdsEnabled && (session?.totalAddedOrRestored ?: 0) > 0) {
-                    runCatching {
-                        repository.autoSweepExistingAds(
-                            savedContacts = currentContacts,
-                            whitelistedSenders = currentSettings.whitelistedAdSenders,
-                            isEnglish = isEnglish()
-                        )
-                    }
                 }
                 runCatching {
                     repository.recordSystemSyncState(

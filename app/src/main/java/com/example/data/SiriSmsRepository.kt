@@ -398,11 +398,30 @@ class SiriSmsRepository(
     private val activeDeltaMutex = Mutex()
     private var activeDeltaInitialized = false
     private val activeSnapshotById = LinkedHashMap<Long, DecryptedSmsMessage>(4096)
+    private val pendingDirtyIds = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>(512)
     private var lastSigCount: Long = -1L
     private var lastSigMaxId: Long = -1L
     private var lastSigMaxTs: Long = -1L
     private var lastSigUnread: Long = -1L
     private var lastSigStatusSum: Long = -1L
+
+    private fun markIdsDirty(ids: Collection<Long>) {
+        if (ids.isEmpty()) return
+        if (pendingDirtyIds.size > 4000) pendingDirtyIds.clear()
+        pendingDirtyIds.addAll(ids)
+    }
+
+    private fun drainDirtyIds(exclude: Set<Long>, maxCount: Int = 500): List<Long> {
+        if (pendingDirtyIds.isEmpty()) return emptyList()
+        val out = ArrayList<Long>(minOf(pendingDirtyIds.size, maxCount))
+        val iter = pendingDirtyIds.iterator()
+        while (iter.hasNext() && out.size < maxCount) {
+            val id = iter.next()
+            iter.remove()
+            if (id !in exclude) out.add(id)
+        }
+        return out
+    }
 
     private fun statusSigWeight(status: String): Long = when (status) {
         MessageStatus.SENT -> 1L
@@ -539,19 +558,28 @@ class SiriSmsRepository(
                                 }
                             }
 
-                            // If the change involved older unread/in-flight/blocked rows beyond the recent 96 slice, fetch them by ID
+                            // If the change involved older unread/in-flight/swept/unblocked rows beyond the recent 96 slice, fetch them by ID
                             if (lastSigUnread + diffUnread != sigUnread || lastSigStatusSum + diffStatus != sigStatusSum) {
-                                val watchIds = ArrayList<Long>(128)
-                                for (entry in activeSnapshotById.values) {
-                                    if (entry.id !in inspectedIds &&
-                                        (!entry.isRead || entry.status == MessageStatus.SENDING || entry.status == MessageStatus.SENT)
-                                    ) {
-                                        watchIds.add(entry.id)
-                                        if (watchIds.size >= 400) break
+                                val watchIds = ArrayList<Long>(256)
+                                watchIds.addAll(drainDirtyIds(exclude = inspectedIds, maxCount = 500))
+                                if (watchIds.size < 450) {
+                                    for (entry in activeSnapshotById.values) {
+                                        if (entry.id !in inspectedIds &&
+                                            (!entry.isRead || entry.status == MessageStatus.SENDING || entry.status == MessageStatus.SENT)
+                                        ) {
+                                            watchIds.add(entry.id)
+                                            if (watchIds.size >= 500) break
+                                        }
                                     }
                                 }
                                 if (watchIds.isNotEmpty()) {
-                                    val watchedRows = runCatching { dao.getMessagesByIds(watchIds) }.getOrNull().orEmpty()
+                                    val watchedRows = runCatching {
+                                        if (watchIds.size <= 450) {
+                                            dao.getMessagesByIds(watchIds)
+                                        } else {
+                                            watchIds.chunked(450).flatMap { chunk -> dao.getMessagesByIds(chunk) }
+                                        }
+                                    }.getOrNull().orEmpty()
                                     for (i in 0 until watchedRows.size) {
                                         val row = watchedRows[i]
                                         if (row.isDeleted || row.status == MessageStatus.SCHEDULED) continue
@@ -1234,7 +1262,7 @@ class SiriSmsRepository(
             return out
         }
 
-        val encodedSlices: List<List<EncodedIngestResult>> = if (prepared.size >= 400) {
+        val encodedSlices: List<List<EncodedIngestResult>> = if (prepared.size >= 64) {
             withContext(Dispatchers.Default) {
                 val workers = Runtime.getRuntime().availableProcessors().coerceIn(2, 8)
                 val sliceSize = (prepared.size + workers - 1) / workers
@@ -1962,54 +1990,112 @@ class SiriSmsRepository(
             if (norm.isNotEmpty()) savedNormPhones.add(norm)
         }
 
-        val pageSize = performanceProfile.cursorPageSize.coerceIn(400, 1200)
-        var offset = 0
+        data class SweepVerdict(val id: Long, val isRescue: Boolean, val blockReason: String?)
+
+        suspend fun classifyCandidatesParallel(
+            items: List<DecryptedSmsMessage>
+        ): List<SweepVerdict> {
+            if (items.isEmpty()) return emptyList()
+            fun evalRange(start: Int, end: Int): List<SweepVerdict> {
+                val out = ArrayList<SweepVerdict>()
+                for (idx in start until end) {
+                    val dec = items[idx]
+                    if (dec.direction != MessageDirection.INCOMING || dec.isSecretBurnAfterRead) continue
+                    val senderAddr = dec.phoneNumber.ifBlank { dec.contactName }
+                    val normPhone = ContactsLoader.normalizePhone(senderAddr)
+                    val isSaved = !ContactsLoader.isAlphanumericSender(senderAddr) && normPhone in savedNormPhones
+                    SmsAdBlockerEngine.recordThreadActivity(dec.canonicalThreadKey, isOutgoingReply = false)
+                    val decision = SmsAdBlockerEngine.evaluate(
+                        senderAddress = senderAddr,
+                        body = dec.body,
+                        isSavedContact = isSaved,
+                        whitelistedSenders = whitelistedSenders,
+                        autoBlockAdsEnabled = true,
+                        senderName = dec.contactName
+                    )
+                    if (dec.status == MessageStatus.BLOCKED_AD && !decision.shouldBlock) {
+                        out.add(SweepVerdict(dec.id, isRescue = true, blockReason = null))
+                    } else if (dec.status != MessageStatus.BLOCKED_AD && decision.shouldBlock) {
+                        val reason = (if (isEnglish) decision.reasonEn else decision.reasonSw)
+                            .ifBlank { "Tangazo limezuiwa moja kwa moja" }
+                        out.add(SweepVerdict(dec.id, isRescue = false, blockReason = reason))
+                    }
+                }
+                return out
+            }
+
+            val workers = performanceProfile.parallelWorkerCount.coerceIn(2, 8)
+            return if (items.size < 120) {
+                evalRange(0, items.size)
+            } else {
+                withContext(Dispatchers.Default) {
+                    val sliceSize = (items.size + workers - 1) / workers
+                    (0 until workers).mapNotNull { w ->
+                        val start = w * sliceSize
+                        if (start >= items.size) return@mapNotNull null
+                        val end = (start + sliceSize).coerceAtMost(items.size)
+                        async { evalRange(start, end) }
+                    }.awaitAll().flatten()
+                }
+            }
+        }
+
         val idsToRescue = ArrayList<Long>()
         val idsToBlockByReason = LinkedHashMap<String, MutableList<Long>>()
         val allBlockedIds = ArrayList<Long>()
 
-        while (true) {
-            val page = runCatching {
-                dao.getIncomingMessagesForSweepPaged(limit = pageSize, offset = offset)
-            }.getOrDefault(emptyList())
-            if (page.isEmpty()) break
-            for (i in 0 until page.size) {
-                val entity = page[i]
-                val dec = entity.toDecryptedCached()
-                val senderAddr = dec.phoneNumber.ifBlank { dec.contactName }
-                val normPhone = ContactsLoader.normalizePhone(senderAddr)
-                val isSaved = !ContactsLoader.isAlphanumericSender(senderAddr) && normPhone in savedNormPhones
-                SmsAdBlockerEngine.recordThreadActivity(dec.canonicalThreadKey, isOutgoingReply = false)
-                val decision = SmsAdBlockerEngine.evaluate(
-                    senderAddress = senderAddr,
-                    body = dec.body,
-                    isSavedContact = isSaved,
-                    whitelistedSenders = whitelistedSenders,
-                    autoBlockAdsEnabled = true,
-                    senderName = dec.contactName
-                )
-                if (entity.status == MessageStatus.BLOCKED_AD && !decision.shouldBlock) {
-                    idsToRescue.add(entity.id)
-                } else if (entity.status != MessageStatus.BLOCKED_AD && decision.shouldBlock) {
-                    val reason = (if (isEnglish) decision.reasonEn else decision.reasonSw)
-                        .ifBlank { "Tangazo limezuiwa moja kwa moja" }
-                    idsToBlockByReason.getOrPut(reason) { ArrayList() }.add(entity.id)
-                    allBlockedIds.add(entity.id)
+        val canUseInMemorySnapshot = activeDeltaInitialized &&
+            activeSnapshotById.isNotEmpty() &&
+            lastSigCount > 0L &&
+            activeSnapshotById.size.toLong() == lastSigCount
+
+        if (canUseInMemorySnapshot) {
+            val snapshotCopy = activeDeltaMutex.withLock {
+                ArrayList<DecryptedSmsMessage>(activeSnapshotById.values)
+            }
+            val verdicts = classifyCandidatesParallel(snapshotCopy)
+            for (v in verdicts) {
+                if (v.isRescue) {
+                    idsToRescue.add(v.id)
+                } else if (v.blockReason != null) {
+                    idsToBlockByReason.getOrPut(v.blockReason) { ArrayList() }.add(v.id)
+                    allBlockedIds.add(v.id)
                 }
             }
-            offset += page.size
-            if (page.size < pageSize) break
+        } else {
+            val pageSize = performanceProfile.cursorPageSize.coerceIn(600, 1600)
+            var offset = 0
+            while (true) {
+                val page = runCatching {
+                    dao.getIncomingMessagesForSweepPaged(limit = pageSize, offset = offset)
+                }.getOrDefault(emptyList())
+                if (page.isEmpty()) break
+                val decryptedPage = decryptEntitiesParallel(page)
+                val verdicts = classifyCandidatesParallel(decryptedPage)
+                for (v in verdicts) {
+                    if (v.isRescue) {
+                        idsToRescue.add(v.id)
+                    } else if (v.blockReason != null) {
+                        idsToBlockByReason.getOrPut(v.blockReason) { ArrayList() }.add(v.id)
+                        allBlockedIds.add(v.id)
+                    }
+                }
+                offset += page.size
+                if (page.size < pageSize) break
+            }
         }
 
         val rescuedHumanCount = idsToRescue.size
         val sweptCount = allBlockedIds.size
 
         if (idsToRescue.isNotEmpty()) {
+            markIdsDirty(idsToRescue)
             idsToRescue.chunked(900).forEach { chunk ->
                 dao.updateMessagesStatusBatch(chunk, MessageStatus.RECEIVED, "Umepokelewa")
             }
         }
         for ((reason, ids) in idsToBlockByReason) {
+            markIdsDirty(ids)
             ids.chunked(900).forEach { chunk ->
                 dao.updateMessagesStatusBatch(chunk, MessageStatus.BLOCKED_AD, reason)
             }
@@ -2054,6 +2140,7 @@ class SiriSmsRepository(
                 sampleBody = learnedSample,
                 isAd = false
             )
+            markIdsDirty(idsToUnblock)
             idsToUnblock.chunked(900).forEach { chunk ->
                 dao.updateMessagesStatusBatch(chunk, MessageStatus.RECEIVED, "Imeruhusiwa na mtumiaji")
             }

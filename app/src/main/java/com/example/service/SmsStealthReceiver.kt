@@ -100,6 +100,7 @@ class SmsStealthReceiver : BroadcastReceiver() {
                     val isSavedContact = !resolvedContactName.isNullOrBlank()
                     val isUnsavedNumeric = !isAlphanumericOrService && !isSavedContact
 
+                    SmsAdBlockerEngine.recordThreadActivity(preThreadKey, isOutgoingReply = false)
                     val adDecision = SmsAdBlockerEngine.evaluate(
                         senderAddress = senderAddress,
                         body = fullBody,
@@ -108,7 +109,6 @@ class SmsStealthReceiver : BroadcastReceiver() {
                         autoBlockAdsEnabled = prefs.autoBlockAdsEnabled,
                         senderName = resolvedContactName.orEmpty()
                     )
-                    SmsAdBlockerEngine.recordThreadActivity(preThreadKey, isOutgoingReply = false)
                     val isBlockedAd = adDecision.shouldBlock
                     val isProtectedTxn = adDecision.isProtectedTransaction
 

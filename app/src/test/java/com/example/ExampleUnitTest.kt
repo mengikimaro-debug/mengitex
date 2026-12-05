@@ -27,10 +27,10 @@ class ExampleUnitTest {
 
     @Test
     fun versionComparisonAndRepoNormalizationWork() {
-        assertEquals("7.0.0", BuildConfig.VERSION_NAME)
-        assertTrue(BuildConfig.VERSION_CODE >= 7_000_000)
-        assertTrue(GithubUpdateChecker.isRemoteVersionNewer("6.0.0", "v7.0.0"))
-        assertFalse(GithubUpdateChecker.isRemoteVersionNewer("7.0.0", "v6.0.0"))
+        assertEquals("8.0.0", BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE >= 8_000_000)
+        assertTrue(GithubUpdateChecker.isRemoteVersionNewer("7.0.0", "v8.0.0"))
+        assertFalse(GithubUpdateChecker.isRemoteVersionNewer("8.0.0", "v7.0.0"))
         assertTrue(GithubUpdateChecker.isRemoteVersionNewer("3.0.0", "v3.1.0"))
         assertTrue(GithubUpdateChecker.isRemoteVersionNewer("3.1.0", "v3.2.0"))
         assertFalse(GithubUpdateChecker.isRemoteVersionNewer("3.2.0", "v3.2.0"))
@@ -74,8 +74,10 @@ class ExampleUnitTest {
 
     @Test
     fun lightThemeOffWhiteAndConversationListColorsAreDistinct() {
-        assertNotEquals(Color.White, LightBg)
-        assertTrue(LightBg.luminance() in 0.30f..0.50f)
+        assertEquals(Color.White, LightBg)
+        assertTrue(LightBg.luminance() >= 0.99f)
+        assertTrue(com.example.ui.theme.LightTextPrimary.luminance() < 0.05f)
+        assertTrue(com.example.ui.theme.LightTextSecondary.luminance() < 0.12f)
 
         val lightNormal = LightSurface
         val lightUnread = MatteLightUnreadRow
@@ -230,17 +232,19 @@ class ExampleUnitTest {
         )
         assertFalse(repliedDecision.shouldBlock)
 
-        // 8. Warm JIT then verify 1,000 evaluations + thread key lookups stay strictly sub-millisecond per op
-        repeat(50) {
+        // 9. Warm JIT then verify 1,000 mixed evaluations + thread key lookups stay well under 1.0ms/op
+        repeat(100) {
             com.example.security.SmsAdBlockerEngine.evaluate("4422", "Zorblax 50%!! *123*45#", false)
+            com.example.security.SmsAdBlockerEngine.evaluate("0712345678", "Habari za leo rafiki?", false)
             com.example.service.ContactsLoader.resolveCanonicalThreadKey("+255712345678", "Amina")
         }
         val startNs = System.nanoTime()
-        repeat(1000) {
+        repeat(500) {
             com.example.security.SmsAdBlockerEngine.evaluate("0712345678", "Tukutane saa 4 asubuhi", true)
+            com.example.security.SmsAdBlockerEngine.evaluate("+255755112233", "Viatu vipya bei 25,000/- piga 0712000111", false)
             com.example.service.ContactsLoader.resolveCanonicalThreadKey("0712 345 678", "Amina")
         }
         val elapsedMs = (System.nanoTime() - startNs) / 1_000_000.0
-        assertTrue("Expected < 1.0ms per op, total for 1000 was ${elapsedMs}ms", elapsedMs < 1000.0)
+        assertTrue("Expected < 0.5ms per op, total for 1000 ops was ${elapsedMs}ms", elapsedMs < 500.0)
     }
 }
