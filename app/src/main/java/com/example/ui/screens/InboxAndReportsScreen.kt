@@ -86,6 +86,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -162,6 +163,7 @@ data class ConversationThread(
     val phoneNumber: String,
     val latestMessage: DecryptedSmsMessage,
     val matchedMessage: DecryptedSmsMessage? = null,
+    val matchedMessageCount: Int = 0,
     val messageCount: Int,
     val unreadCount: Int,
     val hasSecretMessage: Boolean,
@@ -169,6 +171,13 @@ data class ConversationThread(
     val isBlockedAdThread: Boolean = false,
     val isPinned: Boolean = false,
     val pinnedAtMillis: Long = 0L
+)
+
+data class SmsSearchResultItem(
+    val message: DecryptedSmsMessage,
+    val displayName: String,
+    val phoneNumber: String,
+    val normalizedPhone: String
 )
 
 data class GroupedInboxData(
@@ -337,11 +346,17 @@ private fun filterThreadsFast(
         }
         val numberHit = thread.phoneNumber.lowercase().contains(qLower) ||
             (queryDigits.length >= 2 && thread.normalizedPhone.contains(queryDigits))
-        val matchingMsg = if (searchScope == SearchScope.NAMES || searchScope == SearchScope.NUMBERS) {
-            null
-        } else {
-            threadMsgs.firstOrNull { m ->
-                !m.isSecretBurnAfterRead && qTokens.all { tok -> m.body.contains(tok, ignoreCase = true) }
+        var matchingMsg: DecryptedSmsMessage? = null
+        var matchingCount = 0
+        if (searchScope != SearchScope.NAMES && searchScope != SearchScope.NUMBERS) {
+            for (i in 0 until threadMsgs.size) {
+                val m = threadMsgs[i]
+                if (!m.isSecretBurnAfterRead && qTokens.all { tok -> m.body.contains(tok, ignoreCase = true) }) {
+                    if (matchingMsg == null || m.timestamp > matchingMsg.timestamp) {
+                        matchingMsg = m
+                    }
+                    matchingCount++
+                }
             }
         }
 
@@ -351,8 +366,103 @@ private fun filterThreadsFast(
             SearchScope.NUMBERS -> numberHit
             SearchScope.MESSAGES -> matchingMsg != null
         }
-        if (isMatch) thread.copy(matchedMessage = matchingMsg) else null
+        if (isMatch) {
+            thread.copy(matchedMessage = matchingMsg, matchedMessageCount = matchingCount)
+        } else {
+            null
+        }
     }
+}
+
+private fun collectMatchingSmsMessagesFast(
+    allThreadsWithMessages: List<Pair<ConversationThread, List<DecryptedSmsMessage>>>,
+    vaultSearchHits: List<DecryptedSmsMessage>,
+    contacts: List<ContactItem>,
+    activeFilter: InboxFilter,
+    trimmedQuery: String,
+    maxResults: Int = 80
+): List<SmsSearchResultItem> {
+    if (trimmedQuery.isEmpty()) return emptyList()
+    val qTokens = trimmedQuery.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    if (qTokens.isEmpty()) return emptyList()
+
+    val byFilter = when (activeFilter) {
+        InboxFilter.ALL, InboxFilter.REPORTS -> allThreadsWithMessages.filter { !it.first.isBlockedAdThread }
+        InboxFilter.BLOCKED_ADS -> allThreadsWithMessages.filter { it.first.isBlockedAdThread }
+        InboxFilter.UNKNOWN_SILENT -> allThreadsWithMessages.filter { it.first.isSilentUnknownThread }
+        InboxFilter.SECRET -> allThreadsWithMessages.filter { it.first.hasSecretMessage }
+    }
+
+    val threadLookup = HashMap<String, ConversationThread>(allThreadsWithMessages.size + 16)
+    for (i in 0 until allThreadsWithMessages.size) {
+        val t = allThreadsWithMessages[i].first
+        threadLookup.putIfAbsent(t.normalizedPhone, t)
+    }
+
+    val hits = ArrayList<SmsSearchResultItem>(minOf(maxResults, 48))
+    val seenIds = HashSet<Long>(128)
+
+    for (i in 0 until byFilter.size) {
+        val (thread, threadMsgs) = byFilter[i]
+        for (j in 0 until threadMsgs.size) {
+            val m = threadMsgs[j]
+            if (m.isSecretBurnAfterRead) continue
+            var allMatch = true
+            for (k in 0 until qTokens.size) {
+                if (!m.body.contains(qTokens[k], ignoreCase = true)) {
+                    allMatch = false
+                    break
+                }
+            }
+            if (allMatch && seenIds.add(m.id)) {
+                hits.add(
+                    SmsSearchResultItem(
+                        message = m,
+                        displayName = thread.displayName,
+                        phoneNumber = thread.phoneNumber,
+                        normalizedPhone = thread.normalizedPhone
+                    )
+                )
+            }
+        }
+    }
+
+    if (vaultSearchHits.isNotEmpty() && activeFilter != InboxFilter.SECRET) {
+        val contactNames = HashMap<String, String>(contacts.size + 16)
+        for (i in 0 until contacts.size) {
+            val c = contacts[i]
+            val norm = ContactsLoader.normalizePhone(c.phoneNumber)
+            if (norm.isNotEmpty() && c.name.isNotBlank()) {
+                contactNames.putIfAbsent(norm, c.name)
+            }
+        }
+        for (i in 0 until vaultSearchHits.size) {
+            val m = vaultSearchHits[i]
+            if (m.isSecretBurnAfterRead || !seenIds.add(m.id)) continue
+            if (activeFilter == InboxFilter.UNKNOWN_SILENT && !m.isUnknownSender && !m.isSilentIntercepted) continue
+            val key = m.canonicalThreadKey
+            val knownThread = threadLookup[key]
+            val resolvedPhone = knownThread?.phoneNumber
+                ?: ContactsLoader.cleanSenderIdentifier(m.phoneNumber).ifEmpty { m.phoneNumber }
+            val resolvedName = knownThread?.displayName
+                ?: contactNames[key]
+                ?: contactNames[ContactsLoader.normalizePhone(resolvedPhone)]
+                ?: ContactsLoader.cleanSenderIdentifier(m.contactName).ifEmpty { resolvedPhone }
+            hits.add(
+                SmsSearchResultItem(
+                    message = m,
+                    displayName = resolvedName,
+                    phoneNumber = resolvedPhone,
+                    normalizedPhone = key
+                )
+            )
+        }
+    }
+
+    if (hits.size > 1) {
+        hits.sortWith(compareByDescending<SmsSearchResultItem> { it.message.timestamp }.thenByDescending { it.message.id })
+    }
+    return if (hits.size > maxResults) hits.subList(0, maxResults) else hits
 }
 
 /**
@@ -364,6 +474,8 @@ fun InboxAndReportsScreen(
     messages: List<DecryptedSmsMessage>,
     contacts: List<ContactItem> = emptyList(),
     precomputedGroupedInbox: GroupedInboxData? = null,
+    vaultSearchResults: Pair<String, List<DecryptedSmsMessage>> = "" to emptyList(),
+    onDeepSearchVault: (query: String, blockedAdsOnly: Boolean) -> Unit = { _, _ -> },
     filter: InboxFilter,
     settings: SecuritySettings,
     isDefaultSmsApp: Boolean = false,
@@ -371,6 +483,9 @@ fun InboxAndReportsScreen(
     activeSecretReader: DecryptedSmsMessage?,
     onSelectFilter: (InboxFilter) -> Unit,
     onOpenConversation: (contactName: String, phoneNumber: String) -> Unit,
+    onOpenConversationAtMessage: (contactName: String, phoneNumber: String, focusMessageId: Long?, searchQuery: String) -> Unit = { name, phone, _, _ ->
+        onOpenConversation(name, phone)
+    },
     onOpenSecretReader: (DecryptedSmsMessage) -> Unit,
     onCloseSecretReader: (burnNow: Boolean) -> Unit,
     onMoveToTrash: (DecryptedSmsMessage) -> Unit,
@@ -418,6 +533,20 @@ fun InboxAndReportsScreen(
     val activeFilter = if (filter == InboxFilter.REPORTS) InboxFilter.ALL else filter
     val trimmedQuery = searchQuery.trim()
     val queryDigits = remember(trimmedQuery) { trimmedQuery.filter { it.isDigit() } }
+    val isBlockedAdsTab = activeFilter == InboxFilter.BLOCKED_ADS
+
+    LaunchedEffect(trimmedQuery, isBlockedAdsTab) {
+        onDeepSearchVault(trimmedQuery, isBlockedAdsTab)
+    }
+
+    val activeVaultSearchHits = remember(vaultSearchResults, trimmedQuery, isBlockedAdsTab) {
+        val expectedKey = "$trimmedQuery|$isBlockedAdsTab"
+        if (trimmedQuery.isNotEmpty() && vaultSearchResults.first == expectedKey) {
+            vaultSearchResults.second
+        } else {
+            emptyList()
+        }
+    }
 
     // Zero-latency precomputed thread index from ViewModel when provided; otherwise fallback to fast async pass.
     val groupedInboxData = if (precomputedGroupedInbox != null) {
@@ -482,6 +611,47 @@ fun InboxAndReportsScreen(
         asyncFiltered
     }
 
+    // Individual SMS message matches across all chats + deep SQLite archive
+    val shouldShowSmsMatches = trimmedQuery.isNotEmpty() &&
+        (searchScope == SearchScope.ALL || searchScope == SearchScope.MESSAGES)
+    val matchedSmsItems: List<SmsSearchResultItem> = if (!shouldShowSmsMatches) {
+        emptyList()
+    } else if (allThreadsWithMessages.size <= 100) {
+        remember(allThreadsWithMessages, activeVaultSearchHits, contacts, activeFilter, trimmedQuery) {
+            collectMatchingSmsMessagesFast(
+                allThreadsWithMessages = allThreadsWithMessages,
+                vaultSearchHits = activeVaultSearchHits,
+                contacts = contacts,
+                activeFilter = activeFilter,
+                trimmedQuery = trimmedQuery
+            )
+        }
+    } else {
+        val asyncSmsHits by androidx.compose.runtime.produceState(
+            initialValue = emptyList<SmsSearchResultItem>(),
+            key1 = allThreadsWithMessages,
+            key2 = activeVaultSearchHits,
+            key3 = "$activeFilter|$trimmedQuery"
+        ) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                collectMatchingSmsMessagesFast(
+                    allThreadsWithMessages = allThreadsWithMessages,
+                    vaultSearchHits = activeVaultSearchHits,
+                    contacts = contacts,
+                    activeFilter = activeFilter,
+                    trimmedQuery = trimmedQuery
+                )
+            }
+        }
+        asyncSmsHits
+    }
+
+    val visibleConversations = if (trimmedQuery.isNotEmpty() && searchScope == SearchScope.MESSAGES) {
+        emptyList()
+    } else {
+        conversations
+    }
+
     // Also match saved contacts that don't have an active thread yet so searching a friend lets you start chatting instantly
     val matchedNewContacts = remember(contacts, allThreadsWithMessages, trimmedQuery, queryDigits, searchScope) {
         if (trimmedQuery.isEmpty() || searchScope == SearchScope.MESSAGES) {
@@ -514,7 +684,7 @@ fun InboxAndReportsScreen(
         }
     }
 
-    val totalMatches = conversations.size + matchedNewContacts.size
+    val totalMatches = visibleConversations.size + matchedSmsItems.size + matchedNewContacts.size
     val isDarkTheme = LocalIsDarkTheme.current
 
     Box(
@@ -995,8 +1165,8 @@ fun InboxAndReportsScreen(
                 }
             }
 
-            // 6. Conversation List / Animated Shimmer Skeleton / Empty State
-            if (isMessagesLoading && conversations.isEmpty() && matchedNewContacts.isEmpty()) {
+            // 6. Conversation List / Search Sections (Chats + Individual SMS + Contacts) / Empty State
+            if (isMessagesLoading && visibleConversations.isEmpty() && matchedSmsItems.isEmpty() && matchedNewContacts.isEmpty()) {
                 items(count = 6, key = { idx -> "inbox_skeleton_$idx" }) { _ ->
                     Row(
                         modifier = Modifier
@@ -1032,7 +1202,7 @@ fun InboxAndReportsScreen(
                         }
                     }
                 }
-            } else if (conversations.isEmpty() && matchedNewContacts.isEmpty()) {
+            } else if (visibleConversations.isEmpty() && matchedSmsItems.isEmpty() && matchedNewContacts.isEmpty()) {
                 item(key = "inbox_empty_state", contentType = "empty_state") {
                     Box(
                         modifier = Modifier
@@ -1045,79 +1215,120 @@ fun InboxAndReportsScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            if (activeFilter == InboxFilter.UNKNOWN_SILENT || activeFilter == InboxFilter.BLOCKED_ADS) {
+                            if (trimmedQuery.isNotEmpty()) {
                                 Box(
                                     modifier = Modifier
-                                        .size(72.dp)
+                                        .size(68.dp)
                                         .clip(CircleShape)
-                                        .background(
-                                            if (activeFilter == InboxFilter.BLOCKED_ADS) {
-                                                MaterialTheme.colorScheme.secondaryContainer
-                                            } else {
-                                                MaterialTheme.colorScheme.primaryContainer
-                                            }
-                                        ),
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = if (activeFilter == InboxFilter.BLOCKED_ADS) {
-                                            Icons.Filled.CheckCircle
-                                        } else {
-                                            Icons.Filled.NotificationsOff
-                                        },
+                                        imageVector = Icons.Filled.Search,
                                         contentDescription = null,
-                                        tint = if (activeFilter == InboxFilter.BLOCKED_ADS) {
-                                            MaterialTheme.colorScheme.onSecondaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onPrimaryContainer
-                                        },
-                                        modifier = Modifier.size(32.dp)
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(30.dp)
+                                    )
+                                }
+                                Text(
+                                    text = s.searchNoResultsTitle,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    textAlign = TextAlign.Center
+                                )
+                                if (s.searchNoResultsHint.isNotBlank()) {
+                                    Text(
+                                        text = s.searchNoResultsHint,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Center
                                     )
                                 }
                             } else {
-                                Box(
-                                    modifier = Modifier
-                                        .size(72.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primaryContainer)
-                                        .testTag("inbox_empty_brand_logo"),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Sms,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        modifier = Modifier.size(32.dp)
+                                if (activeFilter == InboxFilter.UNKNOWN_SILENT || activeFilter == InboxFilter.BLOCKED_ADS) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(72.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (activeFilter == InboxFilter.BLOCKED_ADS) {
+                                                    MaterialTheme.colorScheme.secondaryContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.primaryContainer
+                                                }
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = if (activeFilter == InboxFilter.BLOCKED_ADS) {
+                                                Icons.Filled.CheckCircle
+                                            } else {
+                                                Icons.Filled.NotificationsOff
+                                            },
+                                            contentDescription = null,
+                                            tint = if (activeFilter == InboxFilter.BLOCKED_ADS) {
+                                                MaterialTheme.colorScheme.onSecondaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.onPrimaryContainer
+                                            },
+                                            modifier = Modifier.size(32.dp)
+                                        )
+                                    }
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(72.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.primaryContainer)
+                                            .testTag("inbox_empty_brand_logo"),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Sms,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.size(32.dp)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = when (activeFilter) {
+                                        InboxFilter.BLOCKED_ADS -> s.inboxEmptyBlockedAds
+                                        InboxFilter.UNKNOWN_SILENT -> s.inboxEmptyUnknown
+                                        InboxFilter.SECRET -> s.inboxEmptySecret
+                                        else -> s.inboxEmptyAll
+                                    },
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    textAlign = TextAlign.Center
+                                )
+                                if (activeFilter != InboxFilter.BLOCKED_ADS) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    NextGenGradientFab(
+                                        text = s.btnNewMessage,
+                                        icon = Icons.Filled.Edit,
+                                        onClick = onQuickCompose,
+                                        modifier = Modifier.testTag("inbox_empty_compose_button")
                                     )
                                 }
-                            }
-                            Text(
-                                text = when (activeFilter) {
-                                    InboxFilter.BLOCKED_ADS -> s.inboxEmptyBlockedAds
-                                    InboxFilter.UNKNOWN_SILENT -> s.inboxEmptyUnknown
-                                    InboxFilter.SECRET -> s.inboxEmptySecret
-                                    else -> s.inboxEmptyAll
-                                },
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                textAlign = TextAlign.Center
-                            )
-                            if (activeFilter != InboxFilter.BLOCKED_ADS) {
-                                Spacer(modifier = Modifier.height(4.dp))
-                                NextGenGradientFab(
-                                    text = s.btnNewMessage,
-                                    icon = Icons.Filled.Edit,
-                                    onClick = onQuickCompose,
-                                    modifier = Modifier.testTag("inbox_empty_compose_button")
-                                )
                             }
                         }
                     }
                 }
             } else {
+                // Section A: Matching Conversations / Chats (or normal full Inbox list when not searching)
+                if (trimmedQuery.isNotEmpty() && visibleConversations.isNotEmpty()) {
+                    item(key = "search_section_chats", contentType = "search_section_header") {
+                        SearchSectionHeader(
+                            title = s.searchSectionChats,
+                            count = visibleConversations.size
+                        )
+                    }
+                }
                 itemsIndexed(
-                    items = conversations,
+                    items = visibleConversations,
                     key = { _, it -> "${it.isBlockedAdThread}_${it.normalizedPhone}" },
                     contentType = { _, _ -> "conversation_row" }
                 ) { index, thread ->
@@ -1152,6 +1363,13 @@ fun InboxAndReportsScreen(
                                 } else {
                                     selectedThreadKeys + thread.normalizedPhone
                                 }
+                            } else if (trimmedQuery.isNotEmpty() && thread.matchedMessage != null) {
+                                onOpenConversationAtMessage(
+                                    thread.displayName,
+                                    thread.phoneNumber,
+                                    thread.matchedMessage.id,
+                                    trimmedQuery
+                                )
                             } else {
                                 onOpenConversation(thread.displayName, thread.phoneNumber)
                             }
@@ -1164,9 +1382,45 @@ fun InboxAndReportsScreen(
                     )
                 }
 
+                // Section B: Individual Matching SMS Messages across all chats (tap to jump straight to that exact SMS)
+                if (matchedSmsItems.isNotEmpty()) {
+                    item(key = "search_section_messages", contentType = "search_section_header") {
+                        SearchSectionHeader(
+                            title = s.searchSectionMessages,
+                            count = matchedSmsItems.size,
+                            modifier = Modifier.padding(top = if (visibleConversations.isNotEmpty()) 8.dp else 0.dp)
+                        )
+                    }
+                    itemsIndexed(
+                        items = matchedSmsItems,
+                        key = { _, item -> "sms_search_hit_${item.message.id}" },
+                        contentType = { _, _ -> "sms_search_hit" }
+                    ) { _, item ->
+                        SmsSearchResultRow(
+                            item = item,
+                            query = trimmedQuery,
+                            isDark = isDarkTheme,
+                            modifier = Modifier.animateItem(),
+                            onClick = {
+                                onOpenConversationAtMessage(
+                                    item.displayName,
+                                    item.phoneNumber,
+                                    item.message.id,
+                                    trimmedQuery
+                                )
+                            }
+                        )
+                    }
+                }
+
+                // Section C: Saved Contacts without an active thread yet
                 if (matchedNewContacts.isNotEmpty()) {
-                    item(key = "oneui_matched_contacts_spacer") {
-                        Spacer(modifier = Modifier.height(14.dp))
+                    item(key = "search_section_contacts", contentType = "search_section_header") {
+                        SearchSectionHeader(
+                            title = s.searchSectionContacts,
+                            count = matchedNewContacts.size,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
                     }
                     itemsIndexed(
                         items = matchedNewContacts,
@@ -1746,7 +2000,13 @@ private fun PremiumConversationRow(
                             )
                         }
                     } else {
-                        val preview = previewMsg.body
+                        val preview = remember(previewMsg.body, highlightQuery) {
+                            if (highlightQuery.isNotEmpty()) {
+                                extractSearchSnippet(previewMsg.body, highlightQuery, maxChars = 130)
+                            } else {
+                                previewMsg.body
+                            }
+                        }
                         Text(
                             text = buildSearchHighlightedText(
                                 text = preview,
@@ -1765,13 +2025,31 @@ private fun PremiumConversationRow(
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
-                            maxLines = 1,
+                            maxLines = if (highlightQuery.isNotEmpty()) 2 else 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
                     }
 
-                    if (hasUnread) {
+                    if (highlightQuery.isNotEmpty() && thread.matchedMessageCount > 1) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(MaterialTheme.colorScheme.primaryContainer)
+                                .padding(horizontal = 8.dp, vertical = 2.5.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "${thread.matchedMessageCount} SMS",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = OutfitFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp
+                                ),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    } else if (hasUnread) {
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
@@ -1797,6 +2075,186 @@ private fun PremiumConversationRow(
                             modifier = Modifier.size(15.dp)
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchSectionHeader(
+    title: String,
+    count: Int,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontFamily = OutfitFontFamily,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.2.sp
+            ),
+            color = MaterialTheme.colorScheme.primary
+        )
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .padding(horizontal = 8.dp, vertical = 2.dp)
+        ) {
+            Text(
+                text = count.toString(),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun SmsSearchResultRow(
+    item: SmsSearchResultItem,
+    query: String,
+    isDark: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val s = LocalAppStrings.current
+    val msg = item.message
+    val (avatarBg, avatarFg) = remember(item.normalizedPhone, isDark) {
+        android17AvatarColors(item.normalizedPhone, isDark)
+    }
+    val formattedTime = remember(msg.timestamp, s.convYesterday) {
+        formatSmartConversationTime(msg.timestamp, s.convYesterday)
+    }
+    val snippet = remember(msg.body, query) {
+        extractSearchSnippet(msg.body, query, maxChars = 150)
+    }
+    val highlightColor = MaterialTheme.colorScheme.primary
+    val highlightBg = MaterialTheme.colorScheme.primaryContainer
+    val cardShape = RoundedCornerShape(20.dp)
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(cardShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+            .clickable(onClick = onClick)
+            .testTag("sms_search_result_${msg.id}")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(avatarBg),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = extractInitials(item.displayName),
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontFamily = OutfitFontFamily,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = avatarFg
+                )
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = buildSearchHighlightedText(
+                            text = item.displayName,
+                            query = query,
+                            highlightColor = highlightColor,
+                            highlightBg = highlightBg
+                        ),
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontFamily = OutfitFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = formattedTime,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 11.5.sp
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    if (msg.direction == MessageDirection.OUTGOING) {
+                        val (tickIcon, tickColor) = when (msg.status) {
+                            MessageStatus.DELIVERED -> Icons.Filled.DoneAll to MaterialTheme.colorScheme.primary
+                            MessageStatus.SENT -> Icons.Filled.Done to MaterialTheme.colorScheme.onSurfaceVariant
+                            MessageStatus.SENDING -> Icons.Filled.Schedule to MaterialTheme.colorScheme.tertiary
+                            MessageStatus.FAILED -> Icons.Filled.ErrorOutline to MaterialTheme.colorScheme.error
+                            else -> Icons.Filled.Done to MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                        Icon(
+                            imageVector = tickIcon,
+                            contentDescription = null,
+                            tint = tickColor,
+                            modifier = Modifier
+                                .padding(top = 3.dp)
+                                .size(14.dp)
+                        )
+                    }
+                    Text(
+                        text = buildSearchHighlightedText(
+                            text = snippet,
+                            query = query,
+                            highlightColor = highlightColor,
+                            highlightBg = highlightBg
+                        ),
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontFamily = PlusJakartaSansFontFamily,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 13.8.sp,
+                            lineHeight = 19.sp
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
         }
@@ -1900,11 +2358,14 @@ fun SecretBurnReaderDialog(
                         modifier = Modifier.padding(14.dp)
                     )
                 }
-                Text(
-                    text = if (autoBurnOnClose) s.secretReaderAutoBurnDesc else s.secretReaderNormalDesc,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                val readerDesc = if (autoBurnOnClose) s.secretReaderAutoBurnDesc else s.secretReaderNormalDesc
+                if (readerDesc.isNotBlank()) {
+                    Text(
+                        text = readerDesc,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         },
         confirmButton = {

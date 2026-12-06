@@ -148,12 +148,14 @@ fun VaultLockScreen(
                     color = MaterialTheme.colorScheme.onSurface
                 )
 
-                Text(
-                    text = s.lockScreenDesc,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
+                if (s.lockScreenDesc.isNotBlank()) {
+                    Text(
+                        text = s.lockScreenDesc,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                }
 
                 AnimatedVisibility(visible = isInCooldown) {
                     Surface(

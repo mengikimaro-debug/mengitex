@@ -248,24 +248,13 @@ fun SettingsScreen(
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Text(
-                                text = "MengiTex • ${settings.language.displayName}",
+                                text = "MengiTex",
                                 style = MaterialTheme.typography.titleSmall.copy(
                                     fontFamily = OutfitFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 15.sp
                                 ),
                                 color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "$appearanceBadge • ${if (settings.autoBlockAdsEnabled) s.settingsActiveShort else s.settingsOffShort}",
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontFamily = PlusJakartaSansFontFamily,
-                                    fontWeight = FontWeight.Medium,
-                                    fontSize = 12.5.sp
-                                ),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -837,7 +826,7 @@ fun SettingsScreen(
 
                     SettingsSectionCard(
                         icon = Icons.Filled.Call,
-                        title = "MengiCall & Pop View",
+                        title = "MengiCall",
                         accent = MaterialTheme.colorScheme.primary,
                         expanded = mengiCallExpanded,
                         onToggleExpand = { mengiCallExpanded = !mengiCallExpanded },
@@ -1373,15 +1362,6 @@ fun SettingsScreen(
                                             )
                                         }
                                     }
-
-                                    Text(
-                                        text = "RAM ${deviceProfile.availRamGbDisplay} / ${deviceProfile.totalRamGbDisplay} • ${deviceProfile.cpuCores} Cores • ${deviceProfile.androidVersionLabel}",
-                                        fontFamily = JetBrainsMonoFontFamily,
-                                        fontSize = 12.sp,
-                                        lineHeight = 17.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
                                 }
                             }
 
@@ -1443,11 +1423,7 @@ fun SettingsScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = if (isSwLang) {
-                                        "Fanya Kazi Macho Muda Wote (24/7)"
-                                    } else {
-                                        "Always-Awake 24/7 Engine"
-                                    },
+                                    text = if (isSwLang) "Macho Muda Wote" else "Always-Awake",
                                     fontFamily = OutfitFontFamily,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -1483,11 +1459,7 @@ fun SettingsScreen(
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        text = if (isSwLang) {
-                                            "Ruhusu Background Kamili (Betri)"
-                                        } else {
-                                            "Allow Unrestricted Background (Battery)"
-                                        },
+                                        text = if (isSwLang) "Ruhusu Betri" else "Unrestricted Battery",
                                         fontFamily = OutfitFontFamily,
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.SemiBold,
@@ -1522,9 +1494,9 @@ fun SettingsScreen(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = if (isOptimizingDatabase) {
-                                        if (isSwLang) "Inaboresha Database..." else "Optimizing Database..."
+                                        if (isSwLang) "Inaboresha..." else "Optimizing..."
                                     } else {
-                                        if (isSwLang) "Boresha Database & Sawazisha" else "Optimize DB & System Sync"
+                                        if (isSwLang) "Boresha & Sawazisha" else "Optimize & Sync"
                                     },
                                     fontFamily = OutfitFontFamily,
                                     fontSize = 14.5.sp,

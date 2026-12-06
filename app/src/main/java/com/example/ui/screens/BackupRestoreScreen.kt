@@ -469,11 +469,13 @@ private fun CloudBackupTabContent(
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
-                        Text(
-                            text = s.backupSignInDesc,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        if (s.backupSignInDesc.isNotBlank()) {
+                            Text(
+                                text = s.backupSignInDesc,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         Button(
                             onClick = onSignInClicked,
                             enabled = !isAuthLoading,
@@ -930,11 +932,13 @@ private fun BackupHeroCard(title: String, subtitle: String) {
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onPrimaryContainer
             )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onPrimaryContainer
-            )
+            if (subtitle.isNotBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            }
         }
     }
 }
@@ -1232,11 +1236,13 @@ private fun CreateBackupDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Text(
-                    text = s.backupDialogPassHint,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                if (s.backupDialogPassHint.isNotBlank()) {
+                    Text(
+                        text = s.backupDialogPassHint,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         },
         confirmButton = {
@@ -1296,11 +1302,13 @@ private fun RestoreBackupDialog(
                         RadioButton(selected = !replaceExisting, onClick = { replaceExisting = false })
                         Column(modifier = Modifier.weight(1f)) {
                             Text(s.backupRestoreModeMerge, style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                s.backupRestoreModeMergeSub,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            if (s.backupRestoreModeMergeSub.isNotBlank()) {
+                                Text(
+                                    s.backupRestoreModeMergeSub,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }
@@ -1318,11 +1326,13 @@ private fun RestoreBackupDialog(
                         RadioButton(selected = replaceExisting, onClick = { replaceExisting = true })
                         Column(modifier = Modifier.weight(1f)) {
                             Text(s.backupRestoreModeReplace, style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                s.backupRestoreModeReplaceSub,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            if (s.backupRestoreModeReplaceSub.isNotBlank()) {
+                                Text(
+                                    s.backupRestoreModeReplaceSub,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }

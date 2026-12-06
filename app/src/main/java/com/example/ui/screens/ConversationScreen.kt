@@ -62,6 +62,8 @@ import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.EnhancedEncryption
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MarkChatUnread
@@ -234,6 +236,9 @@ fun ConversationScreen(
     phoneNumber: String,
     initialDraft: String = "",
     onConsumeInitialDraft: () -> Unit = {},
+    initialFocusMessageId: Long? = null,
+    initialSearchQuery: String = "",
+    onConsumeInitialSearchFocus: () -> Unit = {},
     allActiveMessages: List<DecryptedSmsMessage>,
     preIndexedThreadMessages: List<DecryptedSmsMessage>? = null,
     fullThreadHistoryMessages: List<DecryptedSmsMessage> = emptyList(),
@@ -303,8 +308,10 @@ fun ConversationScreen(
     var activePopMessage by remember { mutableStateOf<DecryptedSmsMessage?>(null) }
     var activePopAnchorYFraction by remember { mutableFloatStateOf(0.5f) }
     var showContactProfile by remember { mutableStateOf(false) }
-    var showInChatSearch by remember { mutableStateOf(false) }
-    var inChatSearchQuery by remember { mutableStateOf("") }
+    var showInChatSearch by remember(normPhone, initialSearchQuery) { mutableStateOf(initialSearchQuery.isNotBlank()) }
+    var inChatSearchQuery by remember(normPhone, initialSearchQuery) { mutableStateOf(initialSearchQuery) }
+    var pendingFocusMessageId by remember(normPhone, initialFocusMessageId) { mutableStateOf(initialFocusMessageId) }
+    var activeSearchMatchIndex by remember(normPhone) { mutableIntStateOf(0) }
     var forwardingMessageBody by remember { mutableStateOf<String?>(null) }
     var activePhoneSheetTarget by remember { mutableStateOf<String?>(null) }
     var partialCopyTargetMessage by remember { mutableStateOf<DecryptedSmsMessage?>(null) }
@@ -467,10 +474,24 @@ fun ConversationScreen(
         threadMessages.lastOrNull { it.direction == MessageDirection.INCOMING }?.timestamp ?: 0L
     }
 
-    val displayedMessages = remember(threadMessages, inChatSearchQuery) {
+    val displayedMessages = threadMessages
+
+    val inChatMatchedMessageIds = remember(threadMessages, inChatSearchQuery) {
         val q = inChatSearchQuery.trim()
-        if (q.isEmpty()) threadMessages
-        else threadMessages.filter { !it.isSecretBurnAfterRead && it.body.contains(q, ignoreCase = true) }
+        if (q.isEmpty()) {
+            emptyList()
+        } else {
+            val tokens = q.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+            val ids = ArrayList<Long>()
+            // Newest-first so index 0 is the latest match (matching reverseLayout = true)
+            for (i in threadMessages.lastIndex downTo 0) {
+                val m = threadMessages[i]
+                if (!m.isSecretBurnAfterRead && tokens.all { tok -> m.body.contains(tok, ignoreCase = true) }) {
+                    ids.add(m.id)
+                }
+            }
+            ids
+        }
     }
 
     val selectedMessages = remember(displayedMessages, selectedMessageIds) {
@@ -502,7 +523,7 @@ fun ConversationScreen(
 
     LaunchedEffect(highlightedPinnedMessageId) {
         if (highlightedPinnedMessageId != null) {
-            delay(1600L)
+            delay(2200L)
             highlightedPinnedMessageId = null
         }
     }
@@ -580,8 +601,40 @@ fun ConversationScreen(
     LaunchedEffect(newestMessageId) {
         val prev = lastObservedNewestId
         lastObservedNewestId = newestMessageId
-        if (prev != null && newestMessageId != null && prev != newestMessageId && listState.firstVisibleItemIndex <= 2) {
+        if (prev != null && newestMessageId != null && prev != newestMessageId && listState.firstVisibleItemIndex <= 2 && pendingFocusMessageId == null) {
             listState.animateScrollToItem(0)
+        }
+    }
+
+    // Jump straight to a search-matched SMS as soon as the thread (or full SQLite history) contains it
+    LaunchedEffect(pendingFocusMessageId, reversedTimelineItems) {
+        val targetId = pendingFocusMessageId ?: return@LaunchedEffect
+        val targetIndex = reversedTimelineItems.indexOfFirst {
+            it is ChatTimelineItem.MessageRow && it.message.id == targetId
+        }
+        if (targetIndex >= 0) {
+            val matchPos = inChatMatchedMessageIds.indexOf(targetId)
+            if (matchPos >= 0) {
+                activeSearchMatchIndex = matchPos
+            }
+            highlightedPinnedMessageId = targetId
+            pendingFocusMessageId = null
+            onConsumeInitialSearchFocus()
+            listState.scrollToItem(targetIndex)
+        }
+    }
+
+    // When typing inside the in-chat search bar, jump to the latest matching SMS automatically
+    LaunchedEffect(inChatSearchQuery, inChatMatchedMessageIds) {
+        if (inChatSearchQuery.isBlank() || pendingFocusMessageId != null) return@LaunchedEffect
+        val firstMatchId = inChatMatchedMessageIds.firstOrNull() ?: return@LaunchedEffect
+        activeSearchMatchIndex = 0
+        val targetIndex = reversedTimelineItems.indexOfFirst {
+            it is ChatTimelineItem.MessageRow && it.message.id == firstMatchId
+        }
+        if (targetIndex >= 0) {
+            highlightedPinnedMessageId = firstMatchId
+            listState.animateScrollToItem(targetIndex)
         }
     }
 
@@ -819,25 +872,6 @@ fun ConversationScreen(
                                                 modifier = Modifier.weight(1f, fill = false)
                                             )
                                         }
-                                        if (rcsSession.isRcsActiveForRecipient) {
-                                            Surface(
-                                                shape = RoundedCornerShape(50),
-                                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                                modifier = Modifier.testTag("conversation_rcs_status_badge")
-                                            ) {
-                                                Text(
-                                                    text = "RCS",
-                                                    style = MaterialTheme.typography.labelSmall.copy(
-                                                        fontFamily = OutfitFontFamily,
-                                                        fontWeight = FontWeight.Bold,
-                                                        fontSize = 11.sp
-                                                    ),
-                                                    color = if (isDarkTheme) MatteDeliveredAccentDark else MatteDeliveredAccentLight,
-                                                    maxLines = 1,
-                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                                )
-                                            }
-                                        }
                                             if (activeSim != null) {
                                                 Surface(
                                                     shape = RoundedCornerShape(50),
@@ -881,6 +915,20 @@ fun ConversationScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
+                                ReferenceOutlinedCircleButton(
+                                    icon = Icons.Filled.Search,
+                                    contentDescription = s.convProfileSearch,
+                                    onClick = {
+                                        showInChatSearch = !showInChatSearch
+                                        if (!showInChatSearch) {
+                                            inChatSearchQuery = ""
+                                        }
+                                    },
+                                    size = 38.dp,
+                                    iconSize = 18.dp,
+                                    active = showInChatSearch,
+                                    modifier = Modifier.testTag("conversation_search_toggle_button")
+                                )
                                 ReferenceOutlinedCircleButton(
                                     icon = if (isChatPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
                                     contentDescription = if (settings.language == AppLanguage.SW) {
@@ -1085,17 +1133,71 @@ fun ConversationScreen(
                         )
                     }
                     if (inChatSearchQuery.isNotEmpty()) {
+                        val matchCount = inChatMatchedMessageIds.size
+                        val displayIdx = if (matchCount == 0) 0 else (activeSearchMatchIndex % matchCount) + 1
                         Surface(
                             shape = RoundedCornerShape(10.dp),
                             color = MaterialTheme.colorScheme.primaryContainer
                         ) {
                             Text(
-                                text = "${displayedMessages.size}",
+                                text = if (matchCount == 0) "0" else "$displayIdx/$matchCount",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                             )
+                        }
+                        if (matchCount > 1) {
+                            IconButton(
+                                onClick = {
+                                    // Up = older match (higher index in newest-first list)
+                                    val nextIdx = (activeSearchMatchIndex + 1) % matchCount
+                                    activeSearchMatchIndex = nextIdx
+                                    val targetId = inChatMatchedMessageIds[nextIdx]
+                                    val tlIdx = reversedTimelineItems.indexOfFirst {
+                                        it is ChatTimelineItem.MessageRow && it.message.id == targetId
+                                    }
+                                    if (tlIdx >= 0) {
+                                        highlightedPinnedMessageId = targetId
+                                        scrollScope.launch { listState.animateScrollToItem(tlIdx) }
+                                    }
+                                },
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .testTag("conversation_search_prev_match")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.KeyboardArrowUp,
+                                    contentDescription = if (settings.language == AppLanguage.SW) "Ujumbe uliopita" else "Previous match",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    // Down = newer match (lower index in newest-first list)
+                                    val prevIdx = if (activeSearchMatchIndex <= 0) matchCount - 1 else activeSearchMatchIndex - 1
+                                    activeSearchMatchIndex = prevIdx
+                                    val targetId = inChatMatchedMessageIds[prevIdx]
+                                    val tlIdx = reversedTimelineItems.indexOfFirst {
+                                        it is ChatTimelineItem.MessageRow && it.message.id == targetId
+                                    }
+                                    if (tlIdx >= 0) {
+                                        highlightedPinnedMessageId = targetId
+                                        scrollScope.launch { listState.animateScrollToItem(tlIdx) }
+                                    }
+                                },
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .testTag("conversation_search_next_match")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.KeyboardArrowDown,
+                                    contentDescription = if (settings.language == AppLanguage.SW) "Ujumbe unaofuata" else "Next match",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                     IconButton(
@@ -1198,31 +1300,6 @@ fun ConversationScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
                         )
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.primaryContainer
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.EnhancedEncryption,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Text(
-                                    text = "AES-256 · ${chatKeystoreFingerprint.take(8)}",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = JetBrainsMonoFontFamily,
-                                        fontWeight = FontWeight.SemiBold
-                                    ),
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                            }
-                        }
                     }
                 }
             } else {

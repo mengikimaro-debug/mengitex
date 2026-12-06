@@ -433,6 +433,11 @@ interface AppStrings {
     val searchDetectedMessage: String
     val searchMatchesCount: (Int) -> String
     val searchStartNewChat: String
+    val searchSectionChats: String
+    val searchSectionMessages: String
+    val searchSectionContacts: String
+    val searchNoResultsTitle: String
+    val searchNoResultsHint: String
     val attachSheetTitle: String
     val attachPhoto: String
     val attachDocument: String

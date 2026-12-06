@@ -151,11 +151,13 @@ fun ContactsScreen(
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer
                                 )
-                                Text(
-                                    text = s.permContactsDesc,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
+                                if (s.permContactsDesc.isNotBlank()) {
+                                    Text(
+                                        text = s.permContactsDesc,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                }
                             }
                             Spacer(modifier = Modifier.width(8.dp))
                             Button(

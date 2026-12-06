@@ -540,14 +540,35 @@ private fun BubbleChatContent(
     val inboxThreads = remember(allThreads) { allThreads.filter { !it.isBlockedAdThread } }
     val adThreads = remember(allThreads) { allThreads.filter { it.isBlockedAdThread } }
 
-    val filteredDirectoryThreads = remember(inboxThreads, adThreads, showAdsInDirectory, searchQuery) {
+    val matchedBodyByThreadKey = remember(allMessages, showAdsInDirectory, searchQuery) {
+        val q = searchQuery.trim()
+        if (q.isEmpty()) {
+            emptyMap()
+        } else {
+            val tokens = q.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+            val hits = HashMap<String, DecryptedSmsMessage>()
+            for (i in 0 until allMessages.size) {
+                val m = allMessages[i]
+                val isAd = m.status == MessageStatus.BLOCKED_AD
+                if (isAd != showAdsInDirectory || m.isSecretBurnAfterRead) continue
+                val key = m.canonicalThreadKey
+                if (key in hits) continue
+                if (tokens.all { tok -> m.body.contains(tok, ignoreCase = true) }) {
+                    hits[key] = m
+                }
+            }
+            hits
+        }
+    }
+
+    val filteredDirectoryThreads = remember(inboxThreads, adThreads, showAdsInDirectory, searchQuery, matchedBodyByThreadKey) {
         val base = if (showAdsInDirectory) adThreads else inboxThreads
         val q = searchQuery.trim().lowercase()
         if (q.isEmpty()) base
         else base.filter { t ->
             t.displayName.lowercase().contains(q) ||
                 t.phoneNumber.lowercase().contains(q) ||
-                t.latestMessage.body.lowercase().contains(q)
+                t.canonicalKey in matchedBodyByThreadKey
         }
     }
 
@@ -1027,11 +1048,22 @@ private fun BubbleChatContent(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
+                                    val matchedSms = matchedBodyByThreadKey[thread.canonicalKey]
+                                    val previewBody = if (searchQuery.isNotBlank() && matchedSms != null) {
+                                        com.example.ui.screens.extractSearchSnippet(matchedSms.body, searchQuery, maxChars = 110)
+                                    } else {
+                                        thread.latestMessage.body
+                                    }
                                     Text(
-                                        text = thread.latestMessage.body,
+                                        text = com.example.ui.screens.buildSearchHighlightedText(
+                                            text = previewBody,
+                                            query = searchQuery,
+                                            highlightColor = MaterialTheme.colorScheme.primary,
+                                            highlightBg = MaterialTheme.colorScheme.primaryContainer
+                                        ),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
+                                        maxLines = if (searchQuery.isNotBlank()) 2 else 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
@@ -1364,7 +1396,7 @@ private fun BubbleChatContent(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = if (isSw) "Chaguo za Ujumbe" else "Message Options (Pop View)",
+                            text = if (isSw) "Chaguo za Ujumbe" else "Message Options",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.primary

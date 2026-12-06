@@ -441,54 +441,6 @@ fun ContactProfileModalSheet(
                     }
                 }
 
-                // AES-256 Vault Security Card
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.primary),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.EnhancedEncryption,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                text = s.convProfileEncryptionTitle,
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    fontFamily = OutfitFontFamily,
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                            Text(
-                                text = "${s.convProfileEncryptionSub} • $contactKeystoreFingerprint",
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    fontFamily = JetBrainsMonoFontFamily
-                                ),
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        }
-                    }
-                }
-
                 // Save / Label Contact Name Button
                 Surface(
                     onClick = { showRenameDialog = true },
@@ -692,7 +644,7 @@ fun MessageLongPressActionSheet(
                                 .background(MaterialTheme.colorScheme.primary)
                         )
                         Text(
-                            text = if (isSw) "Chaguo za Ujumbe (Pop View)" else "Message Options (Pop View)",
+                            text = if (isSw) "Chaguo za Ujumbe" else "Message Options",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -738,41 +690,6 @@ fun MessageLongPressActionSheet(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                }
-            }
-
-            // Android Keystore AES-256-GCM Per-Message Verification Badge
-            val messageKeystoreFingerprint = remember(message.id, message.phoneNumber) {
-                VaultCryptoManager.computeKeystoreFingerprint("${message.phoneNumber}_${message.id}")
-            }
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.EnhancedEncryption,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Text(
-                        text = if (isSw) {
-                            "Ulinzi wa Keystore AES-256-GCM • $messageKeystoreFingerprint"
-                        } else {
-                            "Keystore AES-256-GCM Protected • $messageKeystoreFingerprint"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
                 }
             }
 

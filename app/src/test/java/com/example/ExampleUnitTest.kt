@@ -27,10 +27,10 @@ class ExampleUnitTest {
 
     @Test
     fun versionComparisonAndRepoNormalizationWork() {
-        assertEquals("8.0.0", BuildConfig.VERSION_NAME)
-        assertTrue(BuildConfig.VERSION_CODE >= 8_000_000)
-        assertTrue(GithubUpdateChecker.isRemoteVersionNewer("7.0.0", "v8.0.0"))
-        assertFalse(GithubUpdateChecker.isRemoteVersionNewer("8.0.0", "v7.0.0"))
+        assertEquals("9.0.0", BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE >= 9_000_000)
+        assertTrue(GithubUpdateChecker.isRemoteVersionNewer("8.0.0", "v9.0.0"))
+        assertFalse(GithubUpdateChecker.isRemoteVersionNewer("9.0.0", "v8.0.0"))
         assertTrue(GithubUpdateChecker.isRemoteVersionNewer("3.0.0", "v3.1.0"))
         assertTrue(GithubUpdateChecker.isRemoteVersionNewer("3.1.0", "v3.2.0"))
         assertFalse(GithubUpdateChecker.isRemoteVersionNewer("3.2.0", "v3.2.0"))
@@ -246,5 +246,23 @@ class ExampleUnitTest {
         }
         val elapsedMs = (System.nanoTime() - startNs) / 1_000_000.0
         assertTrue("Expected < 0.5ms per op, total for 1000 ops was ${elapsedMs}ms", elapsedMs < 500.0)
+    }
+
+    @Test
+    fun searchSnippetAndMultiTokenHighlightWork() {
+        val longSms = "Habari rafiki yangu, naomba nikukumbushe kuwa mkutano wetu wa kikazi " +
+            "utafanyika kesho asubuhi saa tatu kamili ofisini na tutakagua malipo ya 50000 pamoja na risiti."
+        val snippet = com.example.ui.screens.extractSearchSnippet(longSms, "malipo 50000", maxChars = 70)
+        assertTrue(snippet.startsWith("…"))
+        assertTrue(snippet.contains("malipo", ignoreCase = true))
+        assertTrue(snippet.contains("50000"))
+
+        val highlighted = com.example.ui.screens.buildSearchHighlightedText(
+            text = "Nimekutumia pesa 50000 leo asubuhi",
+            query = "pesa asubuhi",
+            highlightColor = Color.Blue,
+            highlightBg = Color.LightGray
+        )
+        assertEquals(2, highlighted.spanStyles.size)
     }
 }

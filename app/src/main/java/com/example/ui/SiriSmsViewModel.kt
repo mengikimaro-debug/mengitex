@@ -169,6 +169,8 @@ data class SiriSmsUiState(
     val activeConversationPhone: String = "",
     val activeConversationName: String = "",
     val activeConversationDraft: String = "",
+    val activeConversationFocusMessageId: Long? = null,
+    val activeConversationSearchQuery: String = "",
     val statusBanner: String? = null,
     val isInitialMessagesLoaded: Boolean = false,
     val hasLoadedSettings: Boolean = false,
@@ -219,6 +221,11 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
     // Full SQLite historical timeline for the currently opened conversation (even beyond active inbox page window)
     private val _activeThreadFullHistory = MutableStateFlow<Pair<String, List<DecryptedSmsMessage>>>("" to emptyList())
     val activeThreadFullHistory: StateFlow<Pair<String, List<DecryptedSmsMessage>>> = _activeThreadFullHistory.asStateFlow()
+
+    // Deep Vault SQLite + RAM SMS body search results keyed by "$trimmedQuery|$blockedAdsOnly"
+    private val _vaultSearchResults = MutableStateFlow<Pair<String, List<DecryptedSmsMessage>>>("" to emptyList())
+    val vaultSearchResults: StateFlow<Pair<String, List<DecryptedSmsMessage>>> = _vaultSearchResults.asStateFlow()
+    private var vaultSearchJob: Job? = null
 
     val messageReactions: StateFlow<Map<Long, MessageReactionEntry>> = MessageReactionStore.reactions
 
@@ -1516,6 +1523,43 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update { if (it.activeConversationDraft.isNotEmpty()) it.copy(activeConversationDraft = "") else it }
     }
 
+    fun clearActiveConversationSearchFocus() {
+        _uiState.update {
+            if (it.activeConversationFocusMessageId != null || it.activeConversationSearchQuery.isNotEmpty()) {
+                it.copy(
+                    activeConversationFocusMessageId = null,
+                    activeConversationSearchQuery = ""
+                )
+            } else {
+                it
+            }
+        }
+    }
+
+    fun searchVaultMessages(query: String, blockedAdsOnly: Boolean) {
+        val trimmed = query.trim()
+        vaultSearchJob?.cancel()
+        if (trimmed.isEmpty()) {
+            _vaultSearchResults.value = "" to emptyList()
+            return
+        }
+        val cacheKey = "$trimmed|$blockedAdsOnly"
+        vaultSearchJob = viewModelScope.launch(Dispatchers.Default) {
+            delay(75L)
+            val hits = runCatching {
+                repository.searchMessagesInVault(
+                    query = trimmed,
+                    blockedAdsOnly = blockedAdsOnly,
+                    includeBlockedAds = false,
+                    maxResults = 120
+                )
+            }.getOrDefault(emptyList())
+            if (isActive) {
+                _vaultSearchResults.value = cacheKey to hits
+            }
+        }
+    }
+
     fun onStorageFolderAuthorized(treeUri: Uri) {
         recordUserInteraction()
         viewModelScope.launch(Dispatchers.IO) {
@@ -1626,7 +1670,13 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
 
     fun closeDestination() {
         recordUserInteraction()
-        _uiState.update { it.copy(activeDestination = DrawerDestination.NONE) }
+        _uiState.update {
+            it.copy(
+                activeDestination = DrawerDestination.NONE,
+                activeConversationFocusMessageId = null,
+                activeConversationSearchQuery = ""
+            )
+        }
     }
 
     fun openComposeForSingleContact(contact: ContactItem) {
@@ -1635,6 +1685,20 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun openConversation(contactName: String, phoneNumber: String) {
+        openConversationAtMessage(
+            contactName = contactName,
+            phoneNumber = phoneNumber,
+            focusMessageId = null,
+            searchQuery = ""
+        )
+    }
+
+    fun openConversationAtMessage(
+        contactName: String,
+        phoneNumber: String,
+        focusMessageId: Long?,
+        searchQuery: String = ""
+    ) {
         recordUserInteraction()
         val normTarget = ContactsLoader.resolveCanonicalThreadKey(phoneNumber, contactName)
         val savedDraft = runCatching {
@@ -1645,6 +1709,8 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 activeConversationName = contactName.ifBlank { phoneNumber },
                 activeConversationPhone = phoneNumber.ifBlank { contactName },
                 activeConversationDraft = savedDraft,
+                activeConversationFocusMessageId = focusMessageId,
+                activeConversationSearchQuery = searchQuery.trim(),
                 activeDestination = DrawerDestination.CONVERSATION
             )
         }

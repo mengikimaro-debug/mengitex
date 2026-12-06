@@ -884,6 +884,9 @@ private fun MengiTexAppRoot(
                                                 phoneNumber = uiState.activeConversationPhone,
                                                 initialDraft = uiState.activeConversationDraft,
                                                 onConsumeInitialDraft = viewModel::clearActiveConversationDraft,
+                                                initialFocusMessageId = uiState.activeConversationFocusMessageId,
+                                                initialSearchQuery = uiState.activeConversationSearchQuery,
+                                                onConsumeInitialSearchFocus = viewModel::clearActiveConversationSearchFocus,
                                                 allActiveMessages = activeMessages,
                                                 preIndexedThreadMessages = messagesByThreadKey[activeThreadKey],
                                                 fullThreadHistoryMessages = fullHistoryForThread,
@@ -1303,10 +1306,13 @@ private fun MengiTexAppRoot(
                                                         when (tab) {
                                                             MainTab.MESSAGES -> {
                                                                 val pinnedChats by viewModel.pinnedChats.collectAsStateWithLifecycle()
+                                                                val vaultSearchResults by viewModel.vaultSearchResults.collectAsStateWithLifecycle()
                                                                 InboxAndReportsScreen(
                                                                     messages = activeMessages,
                                                                     contacts = allContacts,
                                                                     precomputedGroupedInbox = groupedInboxData,
+                                                                    vaultSearchResults = vaultSearchResults,
+                                                                    onDeepSearchVault = viewModel::searchVaultMessages,
                                                                     filter = uiState.inboxFilter,
                                                                     settings = uiState.settings,
                                                                     isDefaultSmsApp = uiState.isDefaultSmsApp,
@@ -1314,6 +1320,7 @@ private fun MengiTexAppRoot(
                                                                     activeSecretReader = uiState.activeSecretReaderMessage,
                                                                     onSelectFilter = viewModel::setInboxFilter,
                                                                     onOpenConversation = viewModel::openConversation,
+                                                                    onOpenConversationAtMessage = viewModel::openConversationAtMessage,
                                                                     onOpenSecretReader = viewModel::openSecretReader,
                                                                     onCloseSecretReader = viewModel::closeSecretReader,
                                                                     onMoveToTrash = viewModel::moveMessageToTrash,
@@ -1511,11 +1518,13 @@ private fun IconStealthDialog(
         title = { Text(s.iconDialogTitle) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    s.iconDialogDesc,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                if (s.iconDialogDesc.isNotBlank()) {
+                    Text(
+                        s.iconDialogDesc,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
 
                 IconModeOptionRow(
                     selected = currentMode == LauncherIconMode.VISIBLE,
@@ -1572,11 +1581,13 @@ private fun IconModeOptionRow(
             Spacer(modifier = Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleSmall)
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                if (subtitle.isNotBlank()) {
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }

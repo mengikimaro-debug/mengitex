@@ -394,6 +394,86 @@ class SiriSmsRepository(
         frozen
     }
 
+    /**
+     * Deep Vault SMS Search:
+     * 1. Scans active RAM snapshot first (~0.5ms) for instant matches.
+     * 2. If SQLite holds older messages beyond the active RAM window, streams remaining pages
+     *    so even multi-year historical SMS messages are searchable.
+     * Secret burn-after-read message bodies are never leaked into search results.
+     */
+    suspend fun searchMessagesInVault(
+        query: String,
+        blockedAdsOnly: Boolean = false,
+        includeBlockedAds: Boolean = false,
+        maxResults: Int = 120
+    ): List<DecryptedSmsMessage> = withContext(Dispatchers.Default) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return@withContext emptyList()
+        val lowerTokens = trimmed.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (lowerTokens.isEmpty()) return@withContext emptyList()
+
+        fun matchesBody(msg: DecryptedSmsMessage): Boolean {
+            if (msg.isSecretBurnAfterRead) return false
+            val isAd = msg.status == MessageStatus.BLOCKED_AD
+            if (blockedAdsOnly && !isAd) return false
+            if (!blockedAdsOnly && !includeBlockedAds && isAd) return false
+            val body = msg.body
+            if (body.isEmpty()) return false
+            for (i in 0 until lowerTokens.size) {
+                if (!body.contains(lowerTokens[i], ignoreCase = true)) return false
+            }
+            return true
+        }
+
+        val ramSnapshot: List<DecryptedSmsMessage> = activeDeltaMutex.withLock {
+            if (activeDeltaInitialized) activeSnapshotById.values.toList() else emptyList()
+        }
+        val hits = ArrayList<DecryptedSmsMessage>(minOf(maxResults, 64))
+        val seenIds = HashSet<Long>(ramSnapshot.size + 64)
+
+        for (i in 0 until ramSnapshot.size) {
+            val msg = ramSnapshot[i]
+            seenIds.add(msg.id)
+            if (matchesBody(msg)) {
+                hits.add(msg)
+            }
+        }
+
+        // If archive has older rows beyond the RAM window, scan remaining SQLite pages
+        val totalActive = withContext(Dispatchers.IO) {
+            runCatching { dao.countActiveMessagesOnce() }.getOrDefault(ramSnapshot.size)
+        }
+        if (totalActive > ramSnapshot.size && hits.size < maxResults) {
+            var offset = ramSnapshot.size
+            val pageSize = 500
+            val maxDeepScanRows = 40_000
+            var scannedExtra = 0
+            while (hits.size < maxResults && scannedExtra < maxDeepScanRows) {
+                val page = withContext(Dispatchers.IO) {
+                    runCatching { dao.getActiveMessagesPaged(limit = pageSize, offset = offset) }.getOrDefault(emptyList())
+                }
+                if (page.isEmpty()) break
+                scannedExtra += page.size
+                offset += page.size
+                val decryptedPage = decryptEntitiesParallel(page)
+                for (i in 0 until decryptedPage.size) {
+                    val msg = decryptedPage[i]
+                    if (!seenIds.add(msg.id)) continue
+                    if (matchesBody(msg)) {
+                        hits.add(msg)
+                        if (hits.size >= maxResults) break
+                    }
+                }
+                if (page.size < pageSize) break
+            }
+        }
+
+        if (hits.size > 1) {
+            hits.sortWith(compareByDescending<DecryptedSmsMessage> { it.timestamp }.thenByDescending { it.id })
+        }
+        if (hits.size > maxResults) hits.subList(0, maxResults).toList() else hits
+    }
+
     // 1ms Incremental Active-Messages Delta State (eliminates 20,000-row SQL re-scans on ticks/inserts/deletes)
     private val activeDeltaMutex = Mutex()
     private var activeDeltaInitialized = false

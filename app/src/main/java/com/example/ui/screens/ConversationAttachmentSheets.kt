@@ -120,7 +120,59 @@ fun resolveUriFileMeta(context: Context, uri: Uri, fallbackName: String): Pair<S
 }
 
 /**
- * Highlights all case-insensitive occurrences of [query] inside [text] for instant search clarity.
+ * Extracts a clean, centered preview snippet around the first matched word in a long SMS body
+ * so search results always display the matched phrase visibly even if it appears deep inside the SMS.
+ */
+fun extractSearchSnippet(
+    body: String,
+    query: String,
+    maxChars: Int = 120
+): String {
+    val clean = buildString(body.length) {
+        var prevSpace = false
+        for (i in 0 until body.length) {
+            val ch = body[i]
+            if (ch == '\n' || ch == '\r' || ch == '\t' || ch == ' ') {
+                if (!prevSpace && isNotEmpty()) {
+                    append(' ')
+                    prevSpace = true
+                }
+            } else {
+                append(ch)
+                prevSpace = false
+            }
+        }
+    }.trim()
+    val q = query.trim()
+    if (clean.length <= maxChars || q.isEmpty()) return clean
+
+    val lowerClean = clean.lowercase()
+    val lowerQ = q.lowercase()
+    var matchIdx = lowerClean.indexOf(lowerQ)
+    if (matchIdx < 0) {
+        val tokens = lowerQ.split(' ').filter { it.isNotEmpty() }
+        for (i in 0 until tokens.size) {
+            val idx = lowerClean.indexOf(tokens[i])
+            if (idx >= 0 && (matchIdx < 0 || idx < matchIdx)) {
+                matchIdx = idx
+            }
+        }
+    }
+    if (matchIdx <= 28) {
+        return clean.take(maxChars)
+    }
+
+    val leadingContext = 24
+    val start = (matchIdx - leadingContext).coerceAtLeast(0)
+    val end = (start + maxChars).coerceAtMost(clean.length)
+    val prefix = if (start > 0) "…" else ""
+    val suffix = if (end < clean.length) "…" else ""
+    return "$prefix${clean.substring(start, end).trimStart()}$suffix"
+}
+
+/**
+ * Highlights all case-insensitive occurrences of [query] (both exact phrase and individual
+ * space-separated words) inside [text] for instant search clarity.
  */
 fun buildSearchHighlightedText(
     text: String,
@@ -129,25 +181,48 @@ fun buildSearchHighlightedText(
     highlightBg: Color
 ): AnnotatedString {
     val q = query.trim()
-    if (q.isEmpty()) return AnnotatedString(text)
+    if (q.isEmpty() || text.isEmpty()) return AnnotatedString(text)
     return buildAnnotatedString {
         append(text)
         val lowerText = text.lowercase()
         val lowerQ = q.lowercase()
+        val spanStyle = SpanStyle(
+            fontWeight = FontWeight.ExtraBold,
+            color = highlightColor,
+            background = highlightBg
+        )
+
+        var anyPhraseHit = false
         var startIndex = 0
         while (startIndex < lowerText.length) {
             val found = lowerText.indexOf(lowerQ, startIndex)
             if (found < 0) break
+            anyPhraseHit = true
             addStyle(
-                style = SpanStyle(
-                    fontWeight = FontWeight.ExtraBold,
-                    color = highlightColor,
-                    background = highlightBg
-                ),
+                style = spanStyle,
                 start = found,
                 end = (found + lowerQ.length).coerceAtMost(text.length)
             )
             startIndex = found + lowerQ.length
+        }
+
+        // Also highlight individual search words when searching multi-word SMS queries
+        if (!anyPhraseHit && lowerQ.indexOf(' ') >= 0) {
+            val tokens = lowerQ.split(' ').filter { it.length >= 2 }
+            for (t in 0 until tokens.size) {
+                val tok = tokens[t]
+                var idx = 0
+                while (idx < lowerText.length) {
+                    val found = lowerText.indexOf(tok, idx)
+                    if (found < 0) break
+                    addStyle(
+                        style = spanStyle,
+                        start = found,
+                        end = (found + tok.length).coerceAtMost(text.length)
+                    )
+                    idx = found + tok.length
+                }
+            }
         }
     }
 }

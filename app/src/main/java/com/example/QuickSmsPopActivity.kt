@@ -617,21 +617,6 @@ private fun QuickSmsPopViewContent(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false)
                                 )
-                                if (activePhone.isNotBlank() && rcsSession.isRcsActiveForRecipient) {
-                                    Surface(
-                                        shape = RoundedCornerShape(50),
-                                        color = MaterialTheme.colorScheme.secondaryContainer
-                                    ) {
-                                        Text(
-                                            text = "RCS",
-                                            fontFamily = OutfitFontFamily,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = deliveredAccent,
-                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
                             }
                             if (activePhone.isNotBlank() && !displayTitle.equals(activePhone, ignoreCase = true)) {
                                 Text(

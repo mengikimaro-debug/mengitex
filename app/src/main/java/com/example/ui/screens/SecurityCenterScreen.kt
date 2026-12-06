@@ -431,11 +431,13 @@ fun SecurityCenterScreen(
                                         text = s.callRoleInactiveTitle,
                                         style = MaterialTheme.typography.labelLarge
                                     )
-                                    Text(
-                                        text = s.callRoleInactiveSub,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                    if (s.callRoleInactiveSub.isNotBlank()) {
+                                        Text(
+                                            text = s.callRoleInactiveSub,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Button(
@@ -505,14 +507,19 @@ fun SecurityCenterScreen(
                                     ) {
                                         Column {
                                             Text(
-                                                text = "Slot ${sim.slotIndex} • ${sim.carrierName}",
+                                                text = "SIM ${sim.slotIndex + 1} • ${sim.carrierName}",
                                                 style = MaterialTheme.typography.titleSmall
                                             )
-                                            Text(
-                                                text = "SubID: ${sim.subscriptionId} ${if (sim.countryIso.isNotBlank()) "• ${sim.countryIso}" else ""} ${if (sim.numberHint.isNotBlank()) "• ${sim.numberHint}" else ""}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
+                                            val simSubDetail = listOf(sim.countryIso, sim.numberHint)
+                                                .filter { it.isNotBlank() }
+                                                .joinToString(" • ")
+                                            if (simSubDetail.isNotBlank()) {
+                                                Text(
+                                                    text = simSubDetail,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
                                         }
                                         Surface(
                                             shape = RoundedCornerShape(50),
@@ -542,7 +549,7 @@ fun SecurityCenterScreen(
                     accentColor = MaterialTheme.colorScheme.primary,
                     expanded = vaultExpanded,
                     onToggleExpand = { vaultExpanded = !vaultExpanded },
-                    statusBadge = "AES-256 ✓",
+                    statusBadge = null,
                     statusBadgeColor = successGreen
                 ) {
                     Row(
