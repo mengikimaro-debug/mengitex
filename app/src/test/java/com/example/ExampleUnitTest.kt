@@ -31,6 +31,13 @@ class ExampleUnitTest {
         assertTrue(BuildConfig.VERSION_CODE >= 10_000_000)
         assertTrue(GithubUpdateChecker.isRemoteVersionNewer("9.0.0", "v10.0.0"))
         assertFalse(GithubUpdateChecker.isRemoteVersionNewer("10.0.0", "v9.0.0"))
+        assertFalse(GithubUpdateChecker.isRemoteVersionNewer("10.0.0", "v10.0"))
+        assertFalse(GithubUpdateChecker.isRemoteVersionNewer("10.0.0", "v10.0.0+abc1234"))
+        assertTrue(GithubUpdateChecker.isRemoteVersionNewer("10.0.0-beta.1", "v10.0.0-beta.2"))
+        assertTrue(GithubUpdateChecker.isRemoteVersionNewer("10.0.0-beta.2", "v10.0.0"))
+        assertFalse(GithubUpdateChecker.isRemoteVersionNewer("10.0.0", "v10.0.0-beta.2"))
+        assertTrue(GithubUpdateChecker.compareVersions("v10.1.0", "v10.0.9") > 0)
+        assertEquals(0, GithubUpdateChecker.compareVersions("10.0.0", "v10.0"))
         assertTrue(GithubUpdateChecker.isRemoteVersionNewer("3.0.0", "v3.1.0"))
         assertTrue(GithubUpdateChecker.isRemoteVersionNewer("3.1.0", "v3.2.0"))
         assertFalse(GithubUpdateChecker.isRemoteVersionNewer("3.2.0", "v3.2.0"))
@@ -264,5 +271,70 @@ class ExampleUnitTest {
             highlightBg = Color.LightGray
         )
         assertEquals(2, highlighted.spanStyles.size)
+    }
+
+    @Test
+    fun optimisticThreadMergeAndStatusProgressionStayStable() {
+        val baseTs = 1_750_000_000_000L
+        fun makeMsg(
+            id: Long,
+            body: String,
+            status: String,
+            ts: Long = baseTs
+        ) = com.example.data.DecryptedSmsMessage(
+            id = id,
+            contactName = "Amina",
+            phoneNumber = "+255712345678",
+            body = body,
+            direction = com.example.data.MessageDirection.OUTGOING,
+            status = status,
+            statusNote = status,
+            timestamp = ts,
+            scheduledFor = null,
+            simSlotLabel = "SIM 1",
+            simSubId = 1,
+            partCount = 1,
+            isUnknownSender = false,
+            isSilentIntercepted = false,
+            isSecretBurnAfterRead = false,
+            isRead = true,
+            isDeleted = false,
+            deletedAt = null,
+            canonicalThreadKey = "712345678"
+        )
+
+        val tempOptimistic = makeMsg(id = -2L, body = "Habari", status = com.example.data.MessageStatus.SENDING)
+        val persistedSending = makeMsg(id = 401L, body = "Habari", status = com.example.data.MessageStatus.SENDING)
+        val persistedSent = makeMsg(id = 401L, body = "Habari", status = com.example.data.MessageStatus.SENT)
+        val persistedDelivered = makeMsg(id = 401L, body = "Habari", status = com.example.data.MessageStatus.DELIVERED)
+
+        // When tempId (-2) and realId (401) overlap during Room commit, merge collapses them to 1 persisted row
+        val stableMap = mapOf(401L to -2L)
+        val mergedOverlap = com.example.ui.screens.mergeConversationThreadMessages(
+            liveMessages = listOf(tempOptimistic),
+            fullHistoryMessages = listOf(persistedSent),
+            realIdToStableKey = stableMap
+        )
+        assertEquals(1, mergedOverlap.size)
+        assertEquals(401L, mergedOverlap.first().id)
+        assertEquals(com.example.data.MessageStatus.SENT, mergedOverlap.first().status)
+
+        // Stale SENDING copy from one source must NEVER downgrade DELIVERED from the other source
+        val mergedNoRegress = com.example.ui.screens.mergeConversationThreadMessages(
+            liveMessages = listOf(persistedDelivered),
+            fullHistoryMessages = listOf(persistedSending),
+            realIdToStableKey = stableMap
+        )
+        assertEquals(1, mergedNoRegress.size)
+        assertEquals(com.example.data.MessageStatus.DELIVERED, mergedNoRegress.first().status)
+
+        // LiveSmsEventBus status override protects stale Room snapshots from flickering backwards
+        com.example.data.LiveSmsEventBus.resetStatusForRetry(9099L)
+        com.example.data.LiveSmsEventBus.emitStatusUpdate(9099L, com.example.data.MessageStatus.DELIVERED, "Imefika")
+        val staleRoomRow = makeMsg(id = 9099L, body = "Niko njiani", status = com.example.data.MessageStatus.SENDING)
+        val protectedRow = com.example.data.LiveSmsEventBus.applyHigherStatusOverride(staleRoomRow)
+        assertEquals(com.example.data.MessageStatus.DELIVERED, protectedRow.status)
+        assertEquals("Imefika", protectedRow.statusNote)
+        com.example.data.LiveSmsEventBus.resetStatusForRetry(9099L)
     }
 }

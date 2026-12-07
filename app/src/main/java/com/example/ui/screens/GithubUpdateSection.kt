@@ -106,7 +106,11 @@ import com.example.service.PackageInstallSessionEvent
 import com.example.ui.components.CompactSystemPartsStrip
 import com.example.ui.components.SystemUpgradeAllState
 import com.example.ui.i18n.AppLanguage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -178,37 +182,80 @@ fun GithubUpdateSectionContent(
     var downloadedApkFile by remember { mutableStateOf<File?>(null) }
     var pendingInstallApkFile by remember { mutableStateOf<File?>(null) }
     var awaitingInstallPermission by remember { mutableStateOf(false) }
+    var stagedInstallTag by remember { mutableStateOf<String?>(null) }
     var selfInstallCompletedTag by remember { mutableStateOf<String?>(null) }
     var actionFeedback by remember { mutableStateOf<String?>(null) }
     var signatureConflictApk by remember { mutableStateOf<File?>(null) }
     var signatureConflictDetail by remember { mutableStateOf<String?>(null) }
     var isUpgradingAllSystems by remember { mutableStateOf(false) }
     var allSystemsUpgradedDone by remember { mutableStateOf(false) }
+    var checkJob by remember { mutableStateOf<Job?>(null) }
 
+    val isAllSystemsBusy = isUpgradingAllSystems || systemUpgradeState.isRunning
     val lifecycleOwner = LocalLifecycleOwner.current
 
     val launchStagedInstallNow: (File, String?) -> Unit = { stagedFile, versionTag ->
-        val cleanTag = versionTag?.removePrefix("v")?.removePrefix("V").orEmpty().ifBlank { "latest" }
-        val sessionRes = GithubUpdateChecker.installApkViaPackageInstallerSession(context, stagedFile, cleanTag)
-        if (sessionRes.isSuccess) {
-            selfInstallCompletedTag = versionTag
-            actionFeedback = if (isSw) {
-                "Kisakinishi cha moja kwa moja kimeanzishwa (${stagedFile.name}) — thibitisha kuboresha."
-            } else {
-                "Direct in-app installer started (${stagedFile.name}) — confirm to upgrade."
-            }
-        } else {
-            val launchRes = GithubUpdateChecker.launchSystemApkInstaller(context, stagedFile)
-            if (launchRes.isSuccess) {
-                selfInstallCompletedTag = versionTag
-                actionFeedback = if (isSw) {
-                    "Kisakinishi cha Android kimefunguliwa — thibitisha kuboresha (${stagedFile.name})."
-                } else {
-                    "Android Package Installer opened — tap Install to apply (${stagedFile.name})."
+        if (!isSelfInstalling) {
+            val cleanTag = versionTag?.removePrefix("v")?.removePrefix("V").orEmpty().ifBlank { "latest" }
+            isSelfInstalling = true
+            selfInstallCompletedTag = null
+            signatureConflictApk = null
+            signatureConflictDetail = null
+            selfInstallProgress = GithubSelfInstallProgress(
+                stageIndex = 3,
+                stageSw = "Hatua 3/4: Kuandaa kisakinishi cha moja kwa moja cha Android...",
+                stageEn = "Stage 3/4: Preparing direct Android PackageInstaller session...",
+                percent = 80,
+                sha256Short = verifiedShaHex
+            )
+            scope.launch {
+                val commitTs = System.currentTimeMillis()
+                val sessionRes = withContext(Dispatchers.IO) {
+                    GithubUpdateChecker.installApkViaPackageInstallerSession(context, stagedFile, cleanTag)
                 }
-            } else {
-                val err = launchRes.exceptionOrNull()?.localizedMessage ?: "Error"
-                actionFeedback = if (isSw) "Imeshindwa kufungua kisakinishi: $err" else "Could not open installer: $err"
+                if (sessionRes.isSuccess) {
+                    val sessionId = sessionRes.getOrThrow()
+                    GithubUpdateChecker.resetSessionCoordination(sessionId)
+                    var receivedCallback = false
+                    for (attempt in 0 until 35) {
+                        if (GithubUpdateChecker.hasReceivedCallbackForSession(sessionId, commitTs)) {
+                            receivedCallback = true
+                            break
+                        }
+                        delay(100L)
+                    }
+                    if (!receivedCallback && GithubUpdateChecker.tryClaimSessionFallback(sessionId)) {
+                        runCatching { GithubUpdateChecker.launchSystemApkInstaller(context, stagedFile) }
+                    }
+                    isSelfInstalling = false
+                    stagedInstallTag = cleanTag
+                    selfInstallProgress = GithubSelfInstallProgress(
+                        stageIndex = 4,
+                        stageSw = "Hatua 4/4: Kisakinishi cha Android kimeanzishwa — thibitisha kuboresha ✓",
+                        stageEn = "Stage 4/4: Android installer started — confirm upgrade ✓",
+                        percent = 100,
+                        sha256Short = verifiedShaHex
+                    )
+                    actionFeedback = if (isSw) {
+                        "Kisakinishi cha moja kwa moja kimeanzishwa (${stagedFile.name}) — thibitisha kuboresha."
+                    } else {
+                        "Direct in-app installer started (${stagedFile.name}) — confirm to upgrade."
+                    }
+                } else {
+                    val launchRes = GithubUpdateChecker.launchSystemApkInstaller(context, stagedFile)
+                    isSelfInstalling = false
+                    if (launchRes.isSuccess) {
+                        stagedInstallTag = cleanTag
+                        actionFeedback = if (isSw) {
+                            "Kisakinishi cha Android kimefunguliwa — thibitisha kuboresha (${stagedFile.name})."
+                        } else {
+                            "Android Package Installer opened — tap Install to apply (${stagedFile.name})."
+                        }
+                    } else {
+                        val err = launchRes.exceptionOrNull()?.localizedMessage ?: "Error"
+                        actionFeedback = if (isSw) "Imeshindwa kufungua kisakinishi: $err" else "Could not open installer: $err"
+                    }
+                }
             }
         }
     }
@@ -217,19 +264,27 @@ fun GithubUpdateSectionContent(
         GithubUpdateChecker.installSessionEvents.collect { event ->
             when (event) {
                 is PackageInstallSessionEvent.PendingUserAction -> {
-                    runCatching {
-                        event.confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                        context.startActivity(event.confirmIntent)
-                    }.onFailure {
-                        pendingInstallApkFile?.takeIf { it.exists() }?.let { fallbackFile ->
-                            GithubUpdateChecker.launchSystemApkInstaller(context, fallbackFile)
+                    if (GithubUpdateChecker.tryClaimSessionUiAction(event.sessionId)) {
+                        runCatching {
+                            event.confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                            context.startActivity(event.confirmIntent)
+                        }.onFailure {
+                            if (GithubUpdateChecker.tryClaimSessionFallback(event.sessionId)) {
+                                pendingInstallApkFile?.takeIf { it.exists() }?.let { fallbackFile ->
+                                    GithubUpdateChecker.launchSystemApkInstaller(context, fallbackFile)
+                                }
+                            }
                         }
                     }
                 }
                 is PackageInstallSessionEvent.Success -> {
-                    selfInstallCompletedTag = event.versionTag.ifBlank { selfInstallCompletedTag }
+                    isSelfInstalling = false
+                    selfInstallCompletedTag = event.versionTag.ifBlank { stagedInstallTag ?: "latest" }
+                    stagedInstallTag = null
+                    pendingInstallApkFile = null
                     signatureConflictApk = null
                     signatureConflictDetail = null
+                    installedVersion = GithubUpdateChecker.getInstalledAppVersionName(context)
                     actionFeedback = if (isSw) {
                         "MengiTex imeboreshwa moja kwa moja!"
                     } else {
@@ -237,6 +292,8 @@ fun GithubUpdateSectionContent(
                     }
                 }
                 is PackageInstallSessionEvent.FailureConflict -> {
+                    isSelfInstalling = false
+                    selfInstallCompletedTag = null
                     signatureConflictApk = pendingInstallApkFile ?: downloadedApkFile
                     signatureConflictDetail = if (isSw) {
                         "Toleo lililopo kwenye simu lina saini tofauti ya awali kuliko faili hili jipya. Hifadhi APK hii kisha ondoa toleo la zamani mara moja tu; matoleo yote yajayo yatasakinishwa moja kwa moja."
@@ -246,6 +303,8 @@ fun GithubUpdateSectionContent(
                     actionFeedback = null
                 }
                 is PackageInstallSessionEvent.FailureAborted -> {
+                    isSelfInstalling = false
+                    selfInstallCompletedTag = null
                     actionFeedback = if (isSw) {
                         "Usakinishaji ulisitishwa na mtumiaji."
                     } else {
@@ -253,11 +312,16 @@ fun GithubUpdateSectionContent(
                     }
                 }
                 is PackageInstallSessionEvent.FailureError -> {
-                    val staged = pendingInstallApkFile
-                    if (staged != null && staged.exists()) {
-                        GithubUpdateChecker.launchSystemApkInstaller(context, staged)
+                    isSelfInstalling = false
+                    selfInstallCompletedTag = null
+                    actionFeedback = if (event.fallbackLaunched) {
+                        if (isSw) {
+                            "Kisakinishi cha Android kimefunguliwa — thibitisha kuboresha."
+                        } else {
+                            "Android Package Installer opened — tap Install to apply."
+                        }
                     } else {
-                        actionFeedback = if (isSw) {
+                        if (isSw) {
                             "Hitilafu ya kusakinisha: ${event.message.ifBlank { "Jaribu tena" }}"
                         } else {
                             "Install failed: ${event.message.ifBlank { "Please retry" }}"
@@ -274,7 +338,7 @@ fun GithubUpdateSectionContent(
         val staged = pendingInstallApkFile
         if (GithubUpdateChecker.canRequestPackageInstalls(context) && staged != null && staged.exists()) {
             awaitingInstallPermission = false
-            launchStagedInstallNow(staged, selfInstallCompletedTag)
+            launchStagedInstallNow(staged, stagedInstallTag)
         } else if (!GithubUpdateChecker.canRequestPackageInstalls(context)) {
             awaitingInstallPermission = false
             actionFeedback = if (isSw) {
@@ -297,7 +361,7 @@ fun GithubUpdateSectionContent(
                     GithubUpdateChecker.canRequestPackageInstalls(context)
                 ) {
                     awaitingInstallPermission = false
-                    launchStagedInstallNow(staged, selfInstallCompletedTag)
+                    launchStagedInstallNow(staged, stagedInstallTag)
                 }
             }
         }
@@ -311,8 +375,8 @@ fun GithubUpdateSectionContent(
     val saveApkLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/vnd.android.package-archive")
     ) { uri: Uri? ->
-        val file = downloadedApkFile
-        if (uri != null && file != null) {
+        val file = signatureConflictApk ?: pendingInstallApkFile ?: downloadedApkFile
+        if (uri != null && file != null && file.exists()) {
             scope.launch {
                 val res = GithubUpdateChecker.saveApkToSafUri(context, file, uri)
                 if (res.isSuccess) {
@@ -331,21 +395,20 @@ fun GithubUpdateSectionContent(
     }
 
     val runLiveCheck: (String, GithubUpdateChannel) -> Unit = { targetRepo, targetChannel ->
-        if (!isChecking) {
-            isChecking = true
-            actionFeedback = null
-            scope.launch {
-                val res = GithubUpdateChecker.checkLatestRelease(
-                    context = context,
-                    rawRepoInput = targetRepo,
-                    channel = targetChannel
-                )
-                checkResult = res
-                installedVersion = GithubUpdateChecker.getInstalledAppVersionName(context)
-                isChecking = false
-                if (res is GithubUpdateCheckResult.Success) {
-                    onCacheLatestRelease(res.latestRelease)
-                }
+        checkJob?.cancel()
+        isChecking = true
+        actionFeedback = null
+        checkJob = scope.launch {
+            val res = GithubUpdateChecker.checkLatestRelease(
+                context = context,
+                rawRepoInput = targetRepo,
+                channel = targetChannel
+            )
+            checkResult = res
+            installedVersion = GithubUpdateChecker.getInstalledAppVersionName(context)
+            isChecking = false
+            if (res is GithubUpdateCheckResult.Success) {
+                onCacheLatestRelease(res.latestRelease)
             }
         }
     }
@@ -425,6 +488,7 @@ fun GithubUpdateSectionContent(
     val executeSelfInstallNow: (GithubReleaseInfo, File) -> Unit = { targetRelease, file ->
         if (!isSelfInstalling) {
             isSelfInstalling = true
+            selfInstallCompletedTag = null
             signatureConflictApk = null
             signatureConflictDetail = null
             scope.launch {
@@ -444,7 +508,7 @@ fun GithubUpdateSectionContent(
                         is GithubSelfInstallOutcome.DirectPackageInstallerStarted -> {
                             pendingInstallApkFile = outcome.stagedApk
                             downloadedApkFile = outcome.stagedApk
-                            selfInstallCompletedTag = outcome.versionTag
+                            stagedInstallTag = outcome.versionTag
                             verifiedShaHex = outcome.sha256Short.take(8).uppercase()
                             val sizeLabel = GithubUpdateChecker.formatByteSize(outcome.stagedApk.length())
                             actionFeedback = if (isSw) {
@@ -456,7 +520,7 @@ fun GithubUpdateSectionContent(
                         is GithubSelfInstallOutcome.LaunchedSystemInstaller -> {
                             pendingInstallApkFile = outcome.stagedApk
                             downloadedApkFile = outcome.stagedApk
-                            selfInstallCompletedTag = outcome.versionTag
+                            stagedInstallTag = outcome.versionTag
                             verifiedShaHex = outcome.sha256Short.take(8).uppercase()
                             val sizeLabel = GithubUpdateChecker.formatByteSize(outcome.stagedApk.length())
                             actionFeedback = if (isSw) {
@@ -468,7 +532,7 @@ fun GithubUpdateSectionContent(
                         is GithubSelfInstallOutcome.NeedsInstallPermission -> {
                             pendingInstallApkFile = outcome.stagedApk
                             downloadedApkFile = outcome.stagedApk
-                            selfInstallCompletedTag = outcome.versionTag
+                            stagedInstallTag = outcome.versionTag
                             verifiedShaHex = outcome.sha256Short.take(8).uppercase()
                             awaitingInstallPermission = true
                             actionFeedback = if (isSw) {
@@ -487,6 +551,7 @@ fun GithubUpdateSectionContent(
                         is GithubSelfInstallOutcome.SignatureConflict -> {
                             pendingInstallApkFile = outcome.stagedApk
                             downloadedApkFile = outcome.stagedApk
+                            stagedInstallTag = outcome.versionTag
                             verifiedShaHex = outcome.sha256Short.take(8).uppercase()
                             signatureConflictApk = outcome.stagedApk
                             val keyPairInfo = if (outcome.installedCertShort.isNotBlank() && outcome.archiveCertShort.isNotBlank()) {
@@ -512,8 +577,10 @@ fun GithubUpdateSectionContent(
         if (!isDownloadingApk && !isSelfInstalling) {
             val targetUrl = targetRelease.apkAssetUrl.orEmpty()
             val staged = pendingInstallApkFile
-            if (staged != null && staged.exists() && selfInstallCompletedTag != null &&
-                targetRelease.tagName.removePrefix("v").equals(selfInstallCompletedTag!!.removePrefix("v"), ignoreCase = true)
+            val activeStagedTag = stagedInstallTag
+            if (staged != null && staged.exists() && activeStagedTag != null &&
+                targetRelease.tagName.removePrefix("v").removePrefix("V")
+                    .equals(activeStagedTag.removePrefix("v").removePrefix("V"), ignoreCase = true)
             ) {
                 executeSelfInstallNow(targetRelease, staged)
             } else if (!targetUrl.startsWith("https://", ignoreCase = true) &&
@@ -528,7 +595,10 @@ fun GithubUpdateSectionContent(
                 GithubUpdateChecker.markAutoTriggeredForTag(targetRelease.tagName)
                 isDownloadingApk = true
                 selfInstallProgress = null
+                stagedInstallTag = null
                 selfInstallCompletedTag = null
+                signatureConflictApk = null
+                signatureConflictDetail = null
                 actionFeedback = null
                 downloadProgress = GithubDownloadProgress(
                     bytesDownloaded = 0L,
@@ -576,6 +646,7 @@ fun GithubUpdateSectionContent(
         isSelfInstalling -> (selfInstallProgress?.percent ?: 0) / 100f
         isDownloadingApk -> (downloadProgress?.percent ?: 0) / 100f
         selfInstallCompletedTag != null -> 1f
+        stagedInstallTag != null && pendingInstallApkFile?.exists() == true -> 0.85f
         else -> 0f
     }.coerceIn(0f, 1f)
     val animatedProgress by animateFloatAsState(
@@ -878,6 +949,7 @@ fun GithubUpdateSectionContent(
                                 shape = RoundedCornerShape(50),
                                 color = when {
                                     selfInstallCompletedTag != null -> primaryContainer
+                                    stagedInstallTag != null && pendingInstallApkFile?.exists() == true -> primaryContainer
                                     isNewerAvailable -> tertiaryContainer
                                     else -> secondaryContainer
                                 }
@@ -885,6 +957,7 @@ fun GithubUpdateSectionContent(
                                 Text(
                                     text = when {
                                         selfInstallCompletedTag != null -> if (isSw) "Imeboreshwa" else "Upgraded"
+                                        stagedInstallTag != null && pendingInstallApkFile?.exists() == true -> if (isSw) "Tayari Kusakinisha" else "Ready to Install"
                                         isNewerAvailable -> if (isSw) "Toleo Jipya" else "Upgrade Ready"
                                         else -> if (isSw) "Kisasa" else "Current"
                                     },
@@ -893,6 +966,7 @@ fun GithubUpdateSectionContent(
                                     fontWeight = FontWeight.Bold,
                                     color = when {
                                         selfInstallCompletedTag != null -> onPrimaryContainer
+                                        stagedInstallTag != null && pendingInstallApkFile?.exists() == true -> onPrimaryContainer
                                         isNewerAvailable -> onTertiaryContainer
                                         else -> onSecondaryContainer
                                     },
@@ -930,7 +1004,7 @@ fun GithubUpdateSectionContent(
                     val ctaLabel = when {
                         isSelfInstalling -> "${selfInstallProgress?.percent ?: 0}%"
                         isDownloadingApk -> "${downloadProgress?.percent ?: 0}%"
-                        isUpgradingAllSystems -> if (isSw) "Inaboresha..." else "Upgrading..."
+                        isAllSystemsBusy -> if (isSw) "Inaboresha..." else "Upgrading..."
                         pendingInstallApkFile?.exists() == true -> if (isSw) "Sakinisha" else "Install"
                         !hasApkAsset -> if (isSw) "Boresha Wote" else "Upgrade All"
                         isNewerAvailable -> if (isSw) "Boresha" else "Upgrade"
@@ -960,7 +1034,7 @@ fun GithubUpdateSectionContent(
                                 startDownloadAndInstall(activeRelease)
                             }
                         },
-                        enabled = !ctaBusy && !isUpgradingAllSystems,
+                        enabled = !ctaBusy && !isAllSystemsBusy,
                         shape = RoundedCornerShape(50),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
                         colors = ButtonDefaults.buttonColors(
@@ -971,7 +1045,7 @@ fun GithubUpdateSectionContent(
                             .heightIn(min = 40.dp)
                             .testTag("settings_github_download_latest_button")
                     ) {
-                        if (!ctaBusy && !isUpgradingAllSystems) {
+                        if (!ctaBusy && !isAllSystemsBusy) {
                             Icon(
                                 imageVector = if (selfInstallCompletedTag != null) Icons.Filled.Check else Icons.Filled.Bolt,
                                 contentDescription = null,
@@ -992,7 +1066,7 @@ fun GithubUpdateSectionContent(
                 CompactSystemPartsStrip(
                     state = systemUpgradeState,
                     isSw = isSw,
-                    enabled = !ctaBusy && !isUpgradingAllSystems,
+                    enabled = !ctaBusy && !isAllSystemsBusy,
                     onUpgradeAllParts = {
                         isUpgradingAllSystems = true
                         actionFeedback = if (isSw) {
@@ -1052,12 +1126,13 @@ fun GithubUpdateSectionContent(
 
                 // 4. Live 4-Stage Upgrade Pipeline & 10-Stream Meter (Expands smoothly when active)
                 AnimatedVisibility(
-                    visible = isDownloadingApk || isSelfInstalling || selfInstallCompletedTag != null,
+                    visible = isDownloadingApk || isSelfInstalling || selfInstallCompletedTag != null || (stagedInstallTag != null && pendingInstallApkFile?.exists() == true),
                     enter = com.example.ui.components.mengiExpandEnter(),
                     exit = com.example.ui.components.mengiExpandExit()
                 ) {
                     val activeStage = when {
                         selfInstallCompletedTag != null -> 4
+                        stagedInstallTag != null && pendingInstallApkFile?.exists() == true -> 3
                         isSelfInstalling -> (selfInstallProgress?.stageIndex ?: 1).coerceIn(1, 4)
                         isDownloadingApk -> 1
                         else -> 0
@@ -1081,6 +1156,7 @@ fun GithubUpdateSectionContent(
                                 Text(
                                     text = when {
                                         selfInstallCompletedTag != null -> if (isSw) "Maboresho Yamekamilika" else "Upgrade Complete"
+                                        stagedInstallTag != null && pendingInstallApkFile?.exists() == true -> if (isSw) "APK Imeandaliwa" else "APK Ready to Install"
                                         isSelfInstalling -> if (isSw) "Uthibitisho na Usakinishaji" else "Verification & Staging"
                                         else -> if (isSw) "Injini ya Mikondo 10" else "10-Stream Parallel Transfer"
                                     },

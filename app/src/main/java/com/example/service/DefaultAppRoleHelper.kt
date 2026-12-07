@@ -95,6 +95,7 @@ object DefaultAppRoleHelper {
                 put(Telephony.Sms.SEEN, 0)
                 put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_INBOX)
             }
+            AndroidSystemDbBridge.markSelfSmsProviderWrite()
             context.contentResolver.insert(Telephony.Sms.Inbox.CONTENT_URI, values)
         }
     }
@@ -121,6 +122,7 @@ object DefaultAppRoleHelper {
                 put(Telephony.Sms.STATUS, Telephony.Sms.STATUS_COMPLETE)
                 put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_SENT)
             }
+            AndroidSystemDbBridge.markSelfSmsProviderWrite()
             context.contentResolver.insert(Telephony.Sms.Sent.CONTENT_URI, values)
         }
     }
@@ -135,6 +137,7 @@ object DefaultAppRoleHelper {
             val values = ContentValues().apply {
                 put(Telephony.Sms.STATUS, Telephony.Sms.STATUS_COMPLETE)
             }
+            AndroidSystemDbBridge.markSelfSmsProviderWrite()
             context.contentResolver.update(
                 Telephony.Sms.Sent.CONTENT_URI,
                 values,

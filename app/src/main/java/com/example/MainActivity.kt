@@ -862,6 +862,8 @@ private fun MengiTexAppRoot(
                                         DrawerDestination.CONVERSATION -> {
                                             val messagesByThreadKey by viewModel.messagesByThreadKey.collectAsStateWithLifecycle()
                                             val activeThreadFullHistory by viewModel.activeThreadFullHistory.collectAsStateWithLifecycle()
+                                            val inFlightOptimisticMessages by viewModel.inFlightOptimisticMessages.collectAsStateWithLifecycle()
+                                            val realIdToOptimisticKey by viewModel.realIdToOptimisticKey.collectAsStateWithLifecycle()
                                             val activeTemplates by viewModel.activeTemplates.collectAsStateWithLifecycle()
                                             val messageReactions by viewModel.messageReactions.collectAsStateWithLifecycle()
                                             val pinnedChats by viewModel.pinnedChats.collectAsStateWithLifecycle()
@@ -872,6 +874,7 @@ private fun MengiTexAppRoot(
                                                     uiState.activeConversationName
                                                 )
                                             }
+                                            val preIndexedForThread = messagesByThreadKey[activeThreadKey]
                                             val fullHistoryForThread = remember(activeThreadFullHistory, activeThreadKey) {
                                                 if (activeThreadFullHistory.first == activeThreadKey) {
                                                     activeThreadFullHistory.second
@@ -887,9 +890,11 @@ private fun MengiTexAppRoot(
                                                 initialFocusMessageId = uiState.activeConversationFocusMessageId,
                                                 initialSearchQuery = uiState.activeConversationSearchQuery,
                                                 onConsumeInitialSearchFocus = viewModel::clearActiveConversationSearchFocus,
-                                                allActiveMessages = activeMessages,
-                                                preIndexedThreadMessages = messagesByThreadKey[activeThreadKey],
+                                                allActiveMessages = if (preIndexedForThread != null) emptyList() else activeMessages,
+                                                preIndexedThreadMessages = preIndexedForThread,
                                                 fullThreadHistoryMessages = fullHistoryForThread,
+                                                inFlightOptimisticMessages = inFlightOptimisticMessages,
+                                                realIdToStableKey = realIdToOptimisticKey,
                                                 messageReactions = messageReactions,
                                                 isChatPinned = activeThreadKey in pinnedChats,
                                                 pinnedMessages = pinnedMessages,

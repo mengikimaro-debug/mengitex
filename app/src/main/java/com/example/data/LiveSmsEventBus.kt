@@ -65,7 +65,7 @@ object LiveSmsEventBus {
     private const val RECENT_WINDOW_MS = 120_000L
     private const val BROADCAST_DEDUP_WINDOW_MS = 8_000L
 
-    private fun statusRank(status: String): Int = when (status) {
+    fun statusRank(status: String): Int = when (status) {
         MessageStatus.DELIVERED -> 4
         MessageStatus.SENT -> 3
         MessageStatus.FAILED -> 2
@@ -140,10 +140,17 @@ object LiveSmsEventBus {
         _statusUpdates.tryEmit(ev)
     }
 
+    fun hasRecentStatusOverrides(): Boolean = recentStatusOverrides.isNotEmpty()
+
     fun getHigherStatusOverride(messageId: Long, currentStatus: String): SmsStatusUpdateEvent? {
         if (messageId <= 0L) return null
         val ov = recentStatusOverrides[messageId] ?: return null
         return if (statusRank(ov.status) > statusRank(currentStatus)) ov else null
+    }
+
+    fun applyHigherStatusOverride(message: DecryptedSmsMessage): DecryptedSmsMessage {
+        val ov = getHigherStatusOverride(message.id, message.status) ?: return message
+        return message.copy(status = ov.status, statusNote = ov.statusNote)
     }
 
     fun rememberLocalMessage(

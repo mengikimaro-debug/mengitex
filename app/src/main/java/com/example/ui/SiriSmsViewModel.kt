@@ -343,13 +343,159 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
     // Zero-latency optimistic chat & settings coordinators
     private val tempOptimisticIdSeq = AtomicLong(1L)
     private val pendingOptimisticMessages = ConcurrentHashMap<Long, DecryptedSmsMessage>()
+    private val _inFlightOptimisticMessages = MutableStateFlow<List<DecryptedSmsMessage>>(emptyList())
+    val inFlightOptimisticMessages: StateFlow<List<DecryptedSmsMessage>> = _inFlightOptimisticMessages.asStateFlow()
+    private val _realIdToOptimisticKey = MutableStateFlow<Map<Long, Long>>(emptyMap())
+    val realIdToOptimisticKey: StateFlow<Map<Long, Long>> = _realIdToOptimisticKey.asStateFlow()
     private val trackedPopReplyRecipients = ConcurrentHashMap<Long, String>()
     @Volatile
     private var lastDirectSendFingerprint: String = ""
     @Volatile
     private var lastDirectSendMillis: Long = 0L
+    @Volatile
+    private var lastBroadcastSendFingerprint: String = ""
+    @Volatile
+    private var lastBroadcastSendMillis: Long = 0L
     private val pendingSettingsWrites = AtomicInteger(0)
     private val settingsWriteMutex = Mutex()
+
+    private fun recordOptimisticPromotion(realId: Long, tempId: Long) {
+        if (realId <= 0L || tempId >= 0L) return
+        _realIdToOptimisticKey.update { current ->
+            if (current[realId] == tempId) return@update current
+            val next = LinkedHashMap<Long, Long>(current.size + 2)
+            next.putAll(current)
+            next[realId] = tempId
+            while (next.size > 96) {
+                val oldestKey = next.keys.firstOrNull() ?: break
+                next.remove(oldestKey)
+            }
+            next
+        }
+    }
+
+    private fun publishInFlightOptimisticSnapshot() {
+        _inFlightOptimisticMessages.value = if (pendingOptimisticMessages.isEmpty()) {
+            emptyList()
+        } else {
+            pendingOptimisticMessages.values.sortedBy { it.timestamp }
+        }
+    }
+
+    private fun appendOptimisticToActiveThreadHistory(optimistic: DecryptedSmsMessage) {
+        _activeThreadFullHistory.update { (threadKey, list) ->
+            if (threadKey != optimistic.canonicalThreadKey) {
+                threadKey to list
+            } else if (list.any { it.id == optimistic.id }) {
+                threadKey to list
+            } else {
+                threadKey to (list + optimistic)
+            }
+        }
+    }
+
+    private fun promoteOptimisticMessageAtomically(tempId: Long, persisted: DecryptedSmsMessage) {
+        val finalMsg = com.example.data.LiveSmsEventBus.applyHigherStatusOverride(persisted)
+        recordOptimisticPromotion(finalMsg.id, tempId)
+        _activeThreadFullHistory.update { (threadKey, list) ->
+            if (threadKey != finalMsg.canonicalThreadKey) {
+                threadKey to list
+            } else {
+                val realIdx = list.indexOfFirst { it.id == finalMsg.id }
+                val tempIdx = list.indexOfFirst { it.id == tempId }
+                when {
+                    realIdx >= 0 && tempIdx >= 0 -> {
+                        val updated = ArrayList<DecryptedSmsMessage>(list.size - 1)
+                        for (i in 0 until list.size) {
+                            if (i == tempIdx) continue
+                            if (i == realIdx) {
+                                val existing = list[i]
+                                updated.add(
+                                    if (com.example.data.LiveSmsEventBus.statusRank(existing.status) >=
+                                        com.example.data.LiveSmsEventBus.statusRank(finalMsg.status)
+                                    ) existing else finalMsg
+                                )
+                            } else {
+                                updated.add(list[i])
+                            }
+                        }
+                        threadKey to updated
+                    }
+                    tempIdx >= 0 -> {
+                        val updated = ArrayList(list)
+                        updated[tempIdx] = finalMsg
+                        threadKey to updated
+                    }
+                    realIdx >= 0 -> threadKey to list
+                    else -> threadKey to (list + finalMsg)
+                }
+            }
+        }
+        _activeMessages.update { current ->
+            val realIdx = current.indexOfFirst { it.id == finalMsg.id }
+            val tempIdx = current.indexOfFirst { it.id == tempId }
+            when {
+                realIdx >= 0 && tempIdx >= 0 -> {
+                    val updated = ArrayList<DecryptedSmsMessage>(current.size - 1)
+                    for (i in 0 until current.size) {
+                        if (i == tempIdx) continue
+                        if (i == realIdx) {
+                            val existing = current[i]
+                            updated.add(
+                                if (com.example.data.LiveSmsEventBus.statusRank(existing.status) >=
+                                    com.example.data.LiveSmsEventBus.statusRank(finalMsg.status)
+                                ) existing else finalMsg
+                            )
+                        } else {
+                            updated.add(current[i])
+                        }
+                    }
+                    updated
+                }
+                tempIdx >= 0 -> {
+                    val updated = ArrayList(current)
+                    updated[tempIdx] = finalMsg
+                    updated
+                }
+                realIdx >= 0 -> current
+                else -> listOf(finalMsg) + current
+            }
+        }
+        pendingOptimisticMessages.remove(tempId)
+        publishInFlightOptimisticSnapshot()
+    }
+
+    private fun updateMessageStatusInActiveListFast(
+        messageId: Long,
+        status: String,
+        statusNote: String,
+        forceOverride: Boolean = false
+    ) {
+        if (messageId <= 0L) return
+        val newRank = com.example.data.LiveSmsEventBus.statusRank(status)
+        _activeMessages.update { current ->
+            val idx = current.indexOfFirst { it.id == messageId }
+            if (idx < 0) return@update current
+            val existing = current[idx]
+            val curRank = com.example.data.LiveSmsEventBus.statusRank(existing.status)
+            if (!forceOverride && curRank > newRank) return@update current
+            if (existing.status == status && existing.statusNote == statusNote) return@update current
+            val updated = ArrayList(current)
+            updated[idx] = existing.copy(status = status, statusNote = statusNote)
+            updated
+        }
+        _activeThreadFullHistory.update { (threadKey, list) ->
+            val idx = list.indexOfFirst { it.id == messageId }
+            if (idx < 0) return@update threadKey to list
+            val existing = list[idx]
+            val curRank = com.example.data.LiveSmsEventBus.statusRank(existing.status)
+            if (!forceOverride && curRank > newRank) return@update threadKey to list
+            if (existing.status == status && existing.statusNote == statusNote) return@update threadKey to list
+            val updated = ArrayList(list)
+            updated[idx] = existing.copy(status = status, statusNote = statusNote)
+            threadKey to updated
+        }
+    }
     @Volatile
     private var vaultDataDirty: Boolean = true
     private var lastBurnAfterReadSetting: Boolean? = null
@@ -477,30 +623,59 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                     }
                 }
 
-                val mergedList = if (pendingOptimisticMessages.isEmpty()) {
+                val normalizedRoomList = if (!com.example.data.LiveSmsEventBus.hasRecentStatusOverrides() || fullList.isEmpty()) {
                     fullList
                 } else {
+                    val inspectLimit = minOf(fullList.size, 64)
+                    var anyOverride = false
+                    for (i in 0 until inspectLimit) {
+                        val m = fullList[i]
+                        if (com.example.data.LiveSmsEventBus.getHigherStatusOverride(m.id, m.status) != null) {
+                            anyOverride = true
+                            break
+                        }
+                    }
+                    if (!anyOverride) {
+                        fullList
+                    } else {
+                        val copy = ArrayList(fullList)
+                        for (i in 0 until inspectLimit) {
+                            copy[i] = com.example.data.LiveSmsEventBus.applyHigherStatusOverride(copy[i])
+                        }
+                        copy
+                    }
+                }
+
+                val mergedList = if (pendingOptimisticMessages.isEmpty()) {
+                    normalizedRoomList
+                } else {
                     // Drop any in-flight optimistic placeholder that Room has already committed
-                    val recentPersisted = fullList.take(24)
+                    val recentPersisted = normalizedRoomList.take(24)
+                    var removedAny = false
                     val remainingInFlight = pendingOptimisticMessages.values
                         .filter { opt ->
-                            val alreadyInRoom = recentPersisted.any { persisted ->
+                            val matchedPersisted = recentPersisted.firstOrNull { persisted ->
                                 persisted.direction == opt.direction &&
                                     persisted.canonicalThreadKey == opt.canonicalThreadKey &&
                                     persisted.body == opt.body &&
                                     kotlin.math.abs(persisted.timestamp - opt.timestamp) <= 15_000L
                             }
-                            if (alreadyInRoom) {
+                            if (matchedPersisted != null) {
+                                recordOptimisticPromotion(matchedPersisted.id, opt.id)
                                 pendingOptimisticMessages.remove(opt.id)
+                                removedAny = true
                             }
-                            !alreadyInRoom
+                            matchedPersisted == null
                         }
                         .sortedByDescending { it.timestamp }
-                    if (remainingInFlight.isEmpty()) fullList else remainingInFlight + fullList
+                    if (removedAny) {
+                        publishInFlightOptimisticSnapshot()
+                    }
+                    if (remainingInFlight.isEmpty()) normalizedRoomList else remainingInFlight + normalizedRoomList
                 }
                 val currentDisplayed = _activeMessages.value
                 val listChanged = !areMessageListsEquivalent(currentDisplayed, mergedList)
-                SmsInstantCache.updateMemory(fullList)
+                SmsInstantCache.updateMemory(normalizedRoomList)
                 if (listChanged) {
                     _activeMessages.value = mergedList
                 }
@@ -508,14 +683,14 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                     _uiState.update { it.copy(isInitialMessagesLoaded = true) }
                 }
                 if (listChanged) {
-                    scheduleInstantCachePersist(fullList)
+                    scheduleInstantCachePersist(normalizedRoomList)
                 }
-                scheduleAutoGuardianBackup(fullList)
+                scheduleAutoGuardianBackup(normalizedRoomList)
             }
         }
 
         // 1b. Zero-latency live incoming SMS push (<5ms Frame-0 arrival from SmsStealthReceiver)
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.Default) {
             com.example.data.LiveSmsEventBus.incomingMessages.collect { incoming ->
                 _activeMessages.update { current ->
                     val alreadyExists = current.take(30).any { existing ->
@@ -527,6 +702,15 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                     }
                     if (alreadyExists) current else listOf(incoming) + current
                 }
+                _activeThreadFullHistory.update { (threadKey, list) ->
+                    if (threadKey != incoming.canonicalThreadKey) {
+                        threadKey to list
+                    } else if (list.any { it.id == incoming.id }) {
+                        threadKey to list
+                    } else {
+                        threadKey to (list + incoming)
+                    }
+                }
                 if (!_uiState.value.isInitialMessagesLoaded) {
                     _uiState.update { it.copy(isInitialMessagesLoaded = true) }
                 }
@@ -534,20 +718,13 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         }
 
         // 1c. Zero-latency live Sent / Delivered / Failed status tick push from SmsDeliveryReceiver
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.Default) {
             com.example.data.LiveSmsEventBus.statusUpdates.collect { update ->
-                _activeMessages.update { current ->
-                    var changed = false
-                    val mapped = current.map { m ->
-                        if (m.id == update.messageId && (m.status != update.status || m.statusNote != update.statusNote)) {
-                            changed = true
-                            m.copy(status = update.status, statusNote = update.statusNote)
-                        } else {
-                            m
-                        }
-                    }
-                    if (changed) mapped else current
-                }
+                updateMessageStatusInActiveListFast(
+                    messageId = update.messageId,
+                    status = update.status,
+                    statusNote = update.statusNote
+                )
                 SmsInstantCache.updateMessageStatus(
                     appContext,
                     crypto,
@@ -723,10 +900,12 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
             val currentSettings = _uiState.value.settings
             val installed = GithubUpdateChecker.getInstalledAppVersionName(appContext)
             val cachedTag = currentSettings.githubCachedLatestTag
-            if (cachedTag.isNotBlank() && GithubUpdateChecker.isRemoteVersionNewer(installed, cachedTag)) {
-                _uiState.update {
-                    it.copy(hasUpgradeAvailable = true, latestUpgradeTag = cachedTag)
-                }
+            val cachedIsNewer = cachedTag.isNotBlank() && GithubUpdateChecker.isRemoteVersionNewer(installed, cachedTag)
+            _uiState.update {
+                it.copy(
+                    hasUpgradeAvailable = cachedIsNewer,
+                    latestUpgradeTag = if (cachedIsNewer) cachedTag else ""
+                )
             }
             if (!currentSettings.githubAutoCheckUpdates) return@launch
             val res = runCatching {
@@ -746,6 +925,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 if (res.isNewerAvailable &&
                     hasApk &&
                     !_uiState.value.isLocked &&
+                    !GithubUpdateChecker.isAutoUpdateActive() &&
                     !GithubUpdateChecker.hasAutoTriggeredForTag(release.tagName)
                 ) {
                     if (GithubUpdateChecker.canRequestPackageInstalls(appContext)) {
@@ -769,7 +949,14 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                                         )
                                     )
                                 }
-                                is GithubSelfInstallOutcome.SignatureConflict -> Unit
+                                is GithubSelfInstallOutcome.SignatureConflict -> {
+                                    showBanner(
+                                        msg(
+                                            "Toleo ${release.tagName} lina saini tofauti — fungua Maboresho kuhifadhi APK.",
+                                            "Update ${release.tagName} has a different signing key — open Updates to save APK."
+                                        )
+                                    )
+                                }
                             }
                         }
                     } else {
@@ -1472,13 +1659,17 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                     }
                     repository.ingestStreamingBatch(activeSession, chunk, "Phone SMS")
                 }
-                runCatching {
-                    repository.recordSystemSyncState(
-                        context = appContext,
-                        smsSynced = true,
-                        systemContactsCount = _uiState.value.deviceContacts.size
-                    )
-                    refreshDatabaseEngineStatsAsync()
+                if (session != null) {
+                    runCatching {
+                        repository.recordSystemSyncState(
+                            context = appContext,
+                            smsSynced = true,
+                            systemContactsCount = _uiState.value.deviceContacts.size
+                        )
+                        if (_uiState.value.activeDestination != DrawerDestination.CONVERSATION) {
+                            refreshDatabaseEngineStatsAsync()
+                        }
+                    }
                 }
             } catch (_: Exception) {
                 // Keep existing remembered messages untouched on transient ContentResolver error
@@ -1724,7 +1915,23 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 repository.getFullThreadMessagesOnce(phoneNumber, contactName)
             }.getOrDefault(emptyList())
             if (fullHistory.isNotEmpty()) {
-                _activeThreadFullHistory.value = normTarget to fullHistory
+                val normalizedHistory = if (com.example.data.LiveSmsEventBus.hasRecentStatusOverrides()) {
+                    fullHistory.map { com.example.data.LiveSmsEventBus.applyHigherStatusOverride(it) }
+                } else {
+                    fullHistory
+                }
+                _activeThreadFullHistory.update { (currentKey, currentList) ->
+                    if (currentKey != normTarget) {
+                        currentKey to currentList
+                    } else {
+                        val mergedHistory = com.example.ui.screens.mergeConversationThreadMessages(
+                            liveMessages = currentList,
+                            fullHistoryMessages = normalizedHistory,
+                            realIdToStableKey = _realIdToOptimisticKey.value
+                        )
+                        normTarget to mergedHistory
+                    }
+                }
             }
             // Fast check for unread items inside the target thread before scheduling UI mutation
             val sourceToScan = fullHistory.ifEmpty { instantThreadMsgs ?: emptyList() }
@@ -1797,7 +2004,6 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         val state = _uiState.value
         val activeSim = state.detectedSims.firstOrNull { it.subscriptionId == state.settings.selectedSimSubId }
             ?: state.detectedSims.firstOrNull()
-            ?: SimCardManager.resolveEffectiveSim(appContext, state.settings.selectedSimSubId)
         val simLabel = activeSim?.displayName ?: "SIM"
         val simSubId = activeSim?.subscriptionId ?: state.settings.selectedSimSubId
         val fastParts = SmsDispatchManager.estimateSmsPartsFast(body)
@@ -1813,7 +2019,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         lastDirectSendFingerprint = sendFingerprint
         lastDirectSendMillis = now
 
-        // Clear saved per-thread draft immediately once user sends the message
+        // Clear saved per-thread draft immediately once user sends the message (memory instant, disk on IO)
         com.example.data.DraftMessageStore.clearDraft(appContext, threadKey)
 
         // Register in LiveSmsEventBus BEFORE dispatch so Telephony ContentObserver NEVER duplicates it
@@ -1854,40 +2060,49 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 canonicalThreadKey = threadKey
             )
             pendingOptimisticMessages[tempId] = optimisticMsg
+            publishInFlightOptimisticSnapshot()
+            appendOptimisticToActiveThreadHistory(optimisticMsg)
             _activeMessages.update { listOf(optimisticMsg) + it }
             ChatEngineRuntime.ioScope.launch {
-                val exactParts = SmsDispatchManager.calculateSmsParts(appContext, body, simSubId)
+                val resolvedSim = activeSim ?: SimCardManager.resolveEffectiveSim(appContext, state.settings.selectedSimSubId)
+                val finalSimLabel = resolvedSim?.displayName ?: simLabel
+                val finalSimSubId = resolvedSim?.subscriptionId ?: simSubId
+                val exactParts = SmsDispatchManager.calculateSmsParts(appContext, body, finalSimSubId)
                 val realId = repository.insertOutgoingOrScheduled(
                     contactName = resolvedName,
                     phoneNumber = cleanPhone,
                     plainBody = body,
                     status = MessageStatus.SENDING,
                     statusNote = fallbackNote,
-                    simSlotLabel = simLabel,
-                    simSubId = simSubId,
+                    simSlotLabel = finalSimLabel,
+                    simSubId = finalSimSubId,
                     partCount = exactParts,
                     isSecretBurnAfterRead = isSecretBurn,
                     timestamp = now
                 )
-                val persisted = optimisticMsg.copy(id = realId, partCount = exactParts)
-                pendingOptimisticMessages.remove(tempId)
-                _activeMessages.update { current ->
-                    val hasRealAlready = current.any { it.id == realId }
-                    if (hasRealAlready) {
-                        current.filterNot { it.id == tempId }
-                    } else {
-                        current.map { m -> if (m.id == tempId) persisted else m }
-                    }
-                }
-                SmsInstantCache.prependMessage(appContext, crypto, persisted)
+                val persisted = optimisticMsg.copy(
+                    id = realId,
+                    simSlotLabel = finalSimLabel,
+                    simSubId = finalSimSubId,
+                    partCount = exactParts
+                )
+                promoteOptimisticMessageAtomically(tempId, persisted)
+                SmsInstantCache.prependMessageMemoryOnly(persisted)
+                SmsInstantCache.scheduleDebouncedDiskPersist(appContext, crypto)
                 refreshVaultData()
             }
             return
         }
 
-        // Frame-0 optimistic chat bubble insertion — user sees sent text instantaneously (0ms delay)
+        // Frame-0 optimistic chat bubble insertion — user sees sent text instantaneously (0ms delay, 0 Binder IPC)
         val tempId = -tempOptimisticIdSeq.incrementAndGet()
-        val rcsSession = RcsChatEngine.resolveSession(appContext, cleanPhone, state.settings, activeSim)
+        val rcsSession = RcsChatEngine.resolveSession(
+            context = appContext,
+            phoneNumber = cleanPhone,
+            settings = state.settings,
+            activeSim = activeSim,
+            liveSnapshot = RcsChatEngine.networkSnapshot.value
+        )
         val isWaitingData = rcsSession.mode == RcsTransportMode.RCS_WAITING_DATA
         val useRcs = rcsSession.mode == RcsTransportMode.RCS_ACTIVE
         val transportTag = RcsChatEngine.formatTransportTag(rcsSession.mode, simLabel)
@@ -1919,6 +2134,8 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 canonicalThreadKey = threadKey
             )
             pendingOptimisticMessages[tempId] = optimisticFailed
+            publishInFlightOptimisticSnapshot()
+            appendOptimisticToActiveThreadHistory(optimisticFailed)
             _activeMessages.update { listOf(optimisticFailed) + it }
             showBanner(waitingNote)
             viewModelScope.launch(Dispatchers.IO) {
@@ -1935,12 +2152,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                     timestamp = now
                 )
                 val persisted = optimisticFailed.copy(id = realId)
-                pendingOptimisticMessages.remove(tempId)
-                _activeMessages.update { current ->
-                    val hasRealAlready = current.any { it.id == realId }
-                    if (hasRealAlready) current.filterNot { it.id == tempId }
-                    else current.map { m -> if (m.id == tempId) persisted else m }
-                }
+                promoteOptimisticMessageAtomically(tempId, persisted)
                 SmsInstantCache.prependMessageMemoryOnly(persisted)
                 SmsInstantCache.scheduleDebouncedDiskPersist(appContext, crypto)
             }
@@ -1983,6 +2195,8 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
             canonicalThreadKey = threadKey
         )
         pendingOptimisticMessages[tempId] = optimisticMsg
+        publishInFlightOptimisticSnapshot()
+        appendOptimisticToActiveThreadHistory(optimisticMsg)
         _activeMessages.update { listOf(optimisticMsg) + it }
 
         // Process-scoped ChatEngineRuntime.ioScope guarantees outgoing SMS persistence & dispatch
@@ -1990,14 +2204,19 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         ChatEngineRuntime.ioScope.launch {
             // Ordered per-thread send lock ensures rapid-fire messages always dispatch in exact order
             ChatEngineRuntime.withThreadSendLock(threadKey) {
+                val resolvedSim = activeSim ?: SimCardManager.resolveEffectiveSim(appContext, state.settings.selectedSimSubId)
+                val finalSimLabel = resolvedSim?.displayName ?: simLabel
+                val finalSimSubId = resolvedSim?.subscriptionId ?: simSubId
+                val finalTransportTag = RcsChatEngine.formatTransportTag(rcsSession.mode, finalSimLabel)
+
                 val id = repository.insertOutgoingOrScheduled(
                     contactName = resolvedName,
                     phoneNumber = cleanPhone,
                     plainBody = body,
                     status = MessageStatus.SENDING,
                     statusNote = sendingNote,
-                    simSlotLabel = transportTag,
-                    simSubId = simSubId,
+                    simSlotLabel = finalTransportTag,
+                    simSubId = finalSimSubId,
                     partCount = fastParts,
                     isSecretBurnAfterRead = isSecretBurn,
                     timestamp = now
@@ -2009,16 +2228,13 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                         if (oldestKey != null) trackedPopReplyRecipients.remove(oldestKey)
                     }
                 }
-                val persisted = optimisticMsg.copy(id = id, partCount = fastParts)
-                pendingOptimisticMessages.remove(tempId)
-                _activeMessages.update { current ->
-                    val hasRealAlready = current.any { it.id == id }
-                    if (hasRealAlready) {
-                        current.filterNot { it.id == tempId }
-                    } else {
-                        current.map { m -> if (m.id == tempId) persisted else m }
-                    }
-                }
+                val persisted = optimisticMsg.copy(
+                    id = id,
+                    simSlotLabel = finalTransportTag,
+                    simSubId = finalSimSubId,
+                    partCount = fastParts
+                )
+                promoteOptimisticMessageAtomically(tempId, persisted)
                 // 0.1ms RAM-only update BEFORE modem dispatch (zero blocking GZIP/AES disk I/O!)
                 SmsInstantCache.prependMessageMemoryOnly(persisted)
 
@@ -2027,7 +2243,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                     messageId = id,
                     phoneNumber = cleanPhone,
                     body = body,
-                    simSubId = simSubId,
+                    simSubId = finalSimSubId,
                     requestDeliveryReport = state.settings.deliveryReportsEnabled || useRcs,
                     useRcsTransport = useRcs
                 )
@@ -2074,10 +2290,15 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         val state = _uiState.value
         val activeSim = state.detectedSims.firstOrNull { it.subscriptionId == state.settings.selectedSimSubId }
             ?: state.detectedSims.firstOrNull()
-            ?: SimCardManager.resolveEffectiveSim(appContext, state.settings.selectedSimSubId)
         val simLabel = activeSim?.displayName ?: "SIM"
         val simSubId = activeSim?.subscriptionId ?: state.settings.selectedSimSubId
-        val session = RcsChatEngine.resolveSession(appContext, cleanPhone, state.settings, activeSim)
+        val session = RcsChatEngine.resolveSession(
+            context = appContext,
+            phoneNumber = cleanPhone,
+            settings = state.settings,
+            activeSim = activeSim,
+            liveSnapshot = RcsChatEngine.networkSnapshot.value
+        )
         val useRcs = !forceSmsFallback && session.mode == RcsTransportMode.RCS_ACTIVE
         val transportTag = if (forceSmsFallback) simLabel else RcsChatEngine.formatTransportTag(session.mode, simLabel)
         val now = System.currentTimeMillis()
@@ -2089,20 +2310,20 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         )
 
         com.example.data.LiveSmsEventBus.resetStatusForRetry(message.id)
+        val retriedCopy = message.copy(
+            status = MessageStatus.SENDING,
+            statusNote = sendingNote,
+            simSlotLabel = transportTag,
+            simSubId = simSubId,
+            timestamp = now
+        )
         _activeMessages.update { current ->
-            current.map { m ->
-                if (m.id == message.id) {
-                    m.copy(
-                        status = MessageStatus.SENDING,
-                        statusNote = sendingNote,
-                        simSlotLabel = transportTag,
-                        simSubId = simSubId,
-                        timestamp = now
-                    )
-                } else {
-                    m
-                }
-            }
+            val idx = current.indexOfFirst { it.id == message.id }
+            if (idx < 0) current else ArrayList(current).also { it[idx] = retriedCopy }
+        }
+        _activeThreadFullHistory.update { (threadKey, list) ->
+            val idx = list.indexOfFirst { it.id == message.id }
+            if (idx < 0) threadKey to list else threadKey to ArrayList(list).also { it[idx] = retriedCopy }
         }
         com.example.data.LiveSmsEventBus.emitStatusUpdate(
             messageId = message.id,
@@ -2254,7 +2475,13 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 if (index > 0 && index % 10 == 0) {
                     delay(10L)
                 }
-                val rcsSession = RcsChatEngine.resolveSession(appContext, recipient.phoneNumber, state.settings, activeSim)
+                val rcsSession = RcsChatEngine.resolveSession(
+                    context = appContext,
+                    phoneNumber = recipient.phoneNumber,
+                    settings = state.settings,
+                    activeSim = activeSim,
+                    liveSnapshot = RcsChatEngine.networkSnapshot.value
+                )
                 val useRcs = rcsSession.mode == RcsTransportMode.RCS_ACTIVE
                 val transportTag = RcsChatEngine.formatTransportTag(rcsSession.mode, simLabel)
                 val sendNote = if (useRcs) {
@@ -3080,6 +3307,14 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
             return
         }
 
+        val now = System.currentTimeMillis()
+        val broadcastFp = "${recipients.size}|${recipients.first().phoneNumber}|${body.hashCode()}|${body.length}"
+        if (broadcastFp == lastBroadcastSendFingerprint && (now - lastBroadcastSendMillis) < 900L) {
+            return
+        }
+        lastBroadcastSendFingerprint = broadcastFp
+        lastBroadcastSendMillis = now
+
         val activeSim = state.detectedSims.firstOrNull { it.subscriptionId == state.settings.selectedSimSubId }
             ?: state.detectedSims.firstOrNull()
         val simLabel = activeSim?.displayName ?: "SIM"
@@ -3113,6 +3348,31 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
             return
         }
 
+        // Immediately clear draft & return cleanly to Messages (or single conversation) to prevent double-tap sends
+        com.example.data.DraftMessageStore.clearDraft(appContext, com.example.data.DraftMessageStore.COMPOSE_DRAFT_KEY)
+        if (recipients.size == 1) {
+            val single = recipients.first()
+            openConversation(contactName = single.name, phoneNumber = single.phoneNumber)
+            _uiState.update { it.copy(composeBody = "", composePartsCount = 0) }
+            sendDirectConversationMessage(
+                contactName = single.name,
+                phoneNumber = single.phoneNumber,
+                plainBody = body,
+                isSecretBurn = state.composeIsSecretBurn,
+                useSystemFallbackIfDenied = useSystemFallbackIfDenied
+            )
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                composeBody = "",
+                composePartsCount = 0,
+                selectedTab = MainTab.MESSAGES,
+                activeDestination = DrawerDestination.NONE
+            )
+        }
+
         ChatEngineRuntime.ioScope.launch {
             var successCount = 0
             var failCount = 0
@@ -3120,7 +3380,13 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 if (index > 0 && index % 10 == 0) {
                     delay(10L)
                 }
-                val rcsSession = RcsChatEngine.resolveSession(appContext, recipient.phoneNumber, state.settings, activeSim)
+                val rcsSession = RcsChatEngine.resolveSession(
+                    context = appContext,
+                    phoneNumber = recipient.phoneNumber,
+                    settings = state.settings,
+                    activeSim = activeSim,
+                    liveSnapshot = RcsChatEngine.networkSnapshot.value
+                )
                 val useRcs = rcsSession.mode == RcsTransportMode.RCS_ACTIVE
                 val transportTag = RcsChatEngine.formatTransportTag(rcsSession.mode, simLabel)
                 val sendNote = if (useRcs) {
@@ -3167,25 +3433,13 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
             }
             SmsInstantCache.scheduleDebouncedDiskPersist(appContext, crypto)
             refreshVaultData()
-            withContext(Dispatchers.Main) {
-                if (successCount > 0) {
-                    com.example.data.DraftMessageStore.clearDraft(appContext, com.example.data.DraftMessageStore.COMPOSE_DRAFT_KEY)
-                    _uiState.update {
-                        it.copy(
-                            composeBody = "",
-                            composePartsCount = 0,
-                            selectedTab = MainTab.MESSAGES,
-                            activeDestination = DrawerDestination.NONE
-                        )
-                    }
-                } else {
-                    showBanner(
-                        msg(
-                            "Imeshindwa ($failCount). Toa ruhusa ya SMS au tumia Mfumo wa Simu.",
-                            "Failed ($failCount). Grant SMS permission or use Device SMS App."
-                        )
+            if (successCount == 0 && failCount > 0) {
+                showBanner(
+                    msg(
+                        "Imeshindwa ($failCount). Toa ruhusa ya SMS au tumia Mfumo wa Simu.",
+                        "Failed ($failCount). Grant SMS permission or use Device SMS App."
                     )
-                }
+                )
             }
         }
     }
@@ -3821,7 +4075,10 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private suspend fun runSystemPartUpgradeStep(partId: SystemPartId): Pair<String, String> {
+    private suspend fun runSystemPartUpgradeStep(
+        partId: SystemPartId,
+        allowAutoOtaInstall: Boolean = false
+    ): Pair<String, String> {
         updateSystemPartStage(
             partId = partId,
             stage = SystemPartUpgradeStage.UPGRADING,
@@ -4006,38 +4263,76 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                     .substringBefore('+')
                     .removePrefix("v")
                     .removePrefix("V")
-                if (checkRes is GithubUpdateCheckResult.Success) {
-                    val rel = checkRes.latestRelease
-                    cacheGithubLatestRelease(rel)
-                    val cleanRemote = rel.tagName.removePrefix("v").removePrefix("V")
-                    val newer = GithubUpdateChecker.isRemoteVersionNewer(installedVer, rel.tagName)
-                    val apkUrl = rel.apkAssetUrl.orEmpty()
-                    val hasApk = apkUrl.startsWith("https://", ignoreCase = true) ||
-                        apkUrl.startsWith("http://", ignoreCase = true)
-                    if (newer && hasApk && GithubUpdateChecker.canRequestPackageInstalls(appContext) &&
-                        !GithubUpdateChecker.hasAutoTriggeredForTag(rel.tagName)
-                    ) {
-                        GithubUpdateChecker.performAutoSystemUpdate(appContext, rel)
-                        val dSw = "Inasakinisha v$cleanRemote kiotomatiki"
-                        val dEn = "Auto-installing v$cleanRemote"
-                        updateSystemPartStage(partId, SystemPartUpgradeStage.UPGRADED, dSw, dEn)
-                        dSw to dEn
-                    } else if (newer) {
-                        val dSw = "Toleo jipya v$cleanRemote tayari"
-                        val dEn = "Update v$cleanRemote ready"
+                when (checkRes) {
+                    is GithubUpdateCheckResult.Success -> {
+                        val rel = checkRes.latestRelease
+                        cacheGithubLatestRelease(rel)
+                        val cleanRemote = rel.tagName.removePrefix("v").removePrefix("V")
+                        val newer = GithubUpdateChecker.isRemoteVersionNewer(installedVer, rel.tagName)
+                        val apkUrl = rel.apkAssetUrl.orEmpty()
+                        val hasApk = apkUrl.startsWith("https://", ignoreCase = true) ||
+                            apkUrl.startsWith("http://", ignoreCase = true)
+                        if (newer && hasApk && allowAutoOtaInstall &&
+                            GithubUpdateChecker.canRequestPackageInstalls(appContext) &&
+                            !GithubUpdateChecker.isAutoUpdateActive() &&
+                            !GithubUpdateChecker.hasAutoTriggeredForTag(rel.tagName)
+                        ) {
+                            val autoRes = GithubUpdateChecker.performAutoSystemUpdate(appContext, rel)
+                            val (stage, dSw, dEn) = autoRes.fold(
+                                onSuccess = { outcome ->
+                                    when (outcome) {
+                                        is GithubSelfInstallOutcome.DirectPackageInstallerStarted,
+                                        is GithubSelfInstallOutcome.LaunchedSystemInstaller -> Triple(
+                                            SystemPartUpgradeStage.UPGRADED,
+                                            "Kisakinishi cha v$cleanRemote kimeanzishwa",
+                                            "Installer started for v$cleanRemote"
+                                        )
+                                        is GithubSelfInstallOutcome.NeedsInstallPermission -> Triple(
+                                            SystemPartUpgradeStage.ATTENTION,
+                                            "Ruhusu usakinishaji wa APK (v$cleanRemote)",
+                                            "Allow install permission for v$cleanRemote"
+                                        )
+                                        is GithubSelfInstallOutcome.SignatureConflict -> Triple(
+                                            SystemPartUpgradeStage.ATTENTION,
+                                            "Saini ya v$cleanRemote inatofautiana",
+                                            "Signing key mismatch on v$cleanRemote"
+                                        )
+                                    }
+                                },
+                                onFailure = {
+                                    Triple(
+                                        SystemPartUpgradeStage.ATTENTION,
+                                        "Imeshindwa kupakua v$cleanRemote",
+                                        "Download failed for v$cleanRemote"
+                                    )
+                                }
+                            )
+                            updateSystemPartStage(partId, stage, dSw, dEn)
+                            dSw to dEn
+                        } else if (newer) {
+                            val dSw = if (hasApk) "Toleo jipya v$cleanRemote tayari" else "Toleo v$cleanRemote (hakuna APK)"
+                            val dEn = if (hasApk) "Update v$cleanRemote ready" else "Release v$cleanRemote (no APK)"
+                            updateSystemPartStage(partId, SystemPartUpgradeStage.ATTENTION, dSw, dEn)
+                            dSw to dEn
+                        } else {
+                            val dSw = "Toleo la kisasa v$installedVer"
+                            val dEn = "Up to date v$installedVer"
+                            updateSystemPartStage(partId, SystemPartUpgradeStage.UPGRADED, dSw, dEn)
+                            dSw to dEn
+                        }
+                    }
+                    is GithubUpdateCheckResult.Error -> {
+                        val dSw = "v$installedVer • Hakuna intaneti"
+                        val dEn = "v$installedVer • Network unavailable"
                         updateSystemPartStage(partId, SystemPartUpgradeStage.ATTENTION, dSw, dEn)
                         dSw to dEn
-                    } else {
-                        val dSw = "Toleo la kisasa v$installedVer"
-                        val dEn = "Up to date v$installedVer"
+                    }
+                    else -> {
+                        val dSw = "v$installedVer • Auto-OTA tayari"
+                        val dEn = "v$installedVer • Auto-OTA ready"
                         updateSystemPartStage(partId, SystemPartUpgradeStage.UPGRADED, dSw, dEn)
                         dSw to dEn
                     }
-                } else {
-                    val dSw = "v$installedVer • Auto-OTA tayari"
-                    val dEn = "v$installedVer • Auto-OTA ready"
-                    updateSystemPartStage(partId, SystemPartUpgradeStage.UPGRADED, dSw, dEn)
-                    dSw to dEn
                 }
             }
         }
@@ -4056,7 +4351,14 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 )
             }
             val result = try {
-                runCatching { runSystemPartUpgradeStep(partId) }.getOrNull()
+                runCatching {
+                    runSystemPartUpgradeStep(partId, allowAutoOtaInstall = true)
+                }.getOrElse {
+                    val fallbackSw = "Kagua tena"
+                    val fallbackEn = "Check required"
+                    updateSystemPartStage(partId, SystemPartUpgradeStage.ATTENTION, fallbackSw, fallbackEn)
+                    fallbackSw to fallbackEn
+                }
             } finally {
                 _uiState.update { state ->
                     state.copy(
@@ -4067,9 +4369,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                     )
                 }
             }
-            if (result != null) {
-                showBanner(msg(result.first, result.second))
-            }
+            showBanner(msg(result.first, result.second))
         }
     }
 
@@ -4083,7 +4383,10 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
      * 5. Hardware Profile, SQLite WAL Optimize/Quick-Check, AES-256 Vault & Instant Cache
      * 6. Live GitHub OTA & Android PackageInstaller Auto-Update
      */
-    fun upgradeAllSystemsNow(onDone: ((String) -> Unit)? = null) {
+    fun upgradeAllSystemsNow(
+        onDone: ((String) -> Unit)? = null,
+        allowAutoOtaInstall: Boolean = false
+    ) {
         recordUserInteraction()
         if (_uiState.value.systemUpgradeState.isRunning) return
         viewModelScope.launch(Dispatchers.IO) {
@@ -4103,9 +4406,11 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
             var otaEn = ""
             try {
                 for (partId in SystemPartId.entries) {
-                    val stepResult = runCatching { runSystemPartUpgradeStep(partId) }.getOrElse {
-                        val fallbackSw = "Tayari"
-                        val fallbackEn = "Ready"
+                    val stepResult = runCatching {
+                        runSystemPartUpgradeStep(partId, allowAutoOtaInstall = allowAutoOtaInstall)
+                    }.getOrElse {
+                        val fallbackSw = "Kagua tena"
+                        val fallbackEn = "Check required"
                         updateSystemPartStage(partId, SystemPartUpgradeStage.ATTENTION, fallbackSw, fallbackEn)
                         fallbackSw to fallbackEn
                     }
@@ -4117,10 +4422,13 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
             } finally {
                 val completedAt = System.currentTimeMillis()
                 _uiState.update { state ->
+                    val finishedParts = state.systemUpgradeState.parts.count {
+                        it.stage == SystemPartUpgradeStage.UPGRADED || it.stage == SystemPartUpgradeStage.ATTENTION
+                    }
                     state.copy(
                         systemUpgradeState = state.systemUpgradeState.copy(
                             isRunning = false,
-                            completedCount = SystemPartId.entries.size,
+                            completedCount = finishedParts,
                             lastUpgradedMillis = completedAt
                         )
                     )
@@ -4132,8 +4440,16 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 .removePrefix("v")
                 .removePrefix("V")
             val summary = msg(
-                "Sehemu zote 6 za mfumo zimeboreshwa kikamilifu (v$installedVer • $otaSw).",
-                "All 6 system parts upgraded & synced (v$installedVer • $otaEn)."
+                if (otaSw.isNotBlank()) {
+                    "Sehemu zote 6 za mfumo zimeboreshwa kikamilifu (v$installedVer • $otaSw)."
+                } else {
+                    "Sehemu zote 6 za mfumo zimeboreshwa kikamilifu (v$installedVer)."
+                },
+                if (otaEn.isNotBlank()) {
+                    "All 6 system parts upgraded & synced (v$installedVer • $otaEn)."
+                } else {
+                    "All 6 system parts upgraded & synced (v$installedVer)."
+                }
             )
 
             showBanner(summary)

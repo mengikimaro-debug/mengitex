@@ -43,9 +43,7 @@ class BootRescheduleReceiver : BroadcastReceiver() {
                 }
                 if (action == Intent.ACTION_MY_PACKAGE_REPLACED) {
                     runCatching {
-                        java.io.File(appContext.cacheDir, "github_updates").listFiles()?.forEach { f ->
-                            runCatching { f.delete() }
-                        }
+                        GithubUpdateChecker.cleanupCachedDownloads(appContext, keepFile = null)
                         MengiTexNotificationManager.ensureAllChannelsCreated(appContext, prefs)
                     }
                 }

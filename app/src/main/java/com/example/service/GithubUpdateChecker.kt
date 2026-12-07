@@ -53,7 +53,8 @@ data class GithubReleaseAsset(
     val name: String,
     val downloadUrl: String,
     val sizeBytes: Long,
-    val contentType: String
+    val contentType: String,
+    val apiAssetUrl: String? = null
 )
 
 data class GithubReleaseInfo(
@@ -67,7 +68,8 @@ data class GithubReleaseInfo(
     val apkAssetName: String?,
     val apkSizeBytes: Long,
     val assets: List<GithubReleaseAsset> = emptyList(),
-    val discoveredUserRepos: List<String> = emptyList()
+    val discoveredUserRepos: List<String> = emptyList(),
+    val apkApiAssetUrl: String? = null
 )
 
 data class GithubDownloadProgress(
@@ -132,7 +134,8 @@ sealed class PackageInstallSessionEvent {
     data class FailureError(
         val sessionId: Int,
         val status: Int,
-        val message: String
+        val message: String,
+        val fallbackLaunched: Boolean = false
     ) : PackageInstallSessionEvent()
 }
 
@@ -206,6 +209,8 @@ object GithubUpdateChecker {
     private val lastCallbackSessionId = AtomicInteger(-1)
     private val lastCallbackStatus = AtomicInteger(-999)
     private val lastCallbackTimeMs = AtomicLong(0L)
+    private val fallbackLaunchedSessionId = AtomicInteger(-1)
+    private val uiActionLaunchedSessionId = AtomicInteger(-1)
     private val isAutoUpdateRunning = AtomicInteger(0)
     @Volatile
     private var lastAutoTriggeredTag: String = ""
@@ -219,6 +224,38 @@ object GithubUpdateChecker {
     }
 
     fun hasActiveInstallCollector(): Boolean = activeCollectorCount.get() > 0
+
+    fun isAutoUpdateActive(): Boolean = isAutoUpdateRunning.get() != 0
+
+    internal fun resetSessionCoordination(sessionId: Int) {
+        if (sessionId >= 0) {
+            if (fallbackLaunchedSessionId.get() == sessionId) {
+                fallbackLaunchedSessionId.set(-1)
+            }
+            if (uiActionLaunchedSessionId.get() == sessionId) {
+                uiActionLaunchedSessionId.set(-1)
+            }
+        }
+    }
+
+    internal fun tryClaimSessionFallback(sessionId: Int): Boolean {
+        if (sessionId < 0) return true
+        val current = fallbackLaunchedSessionId.get()
+        if (current == sessionId) return false
+        return fallbackLaunchedSessionId.compareAndSet(current, sessionId)
+    }
+
+    internal fun hasSessionFallbackLaunched(sessionId: Int): Boolean {
+        return sessionId >= 0 && fallbackLaunchedSessionId.get() == sessionId
+    }
+
+    internal fun tryClaimSessionUiAction(sessionId: Int): Boolean {
+        if (sessionId < 0) return true
+        if (hasSessionFallbackLaunched(sessionId)) return false
+        val current = uiActionLaunchedSessionId.get()
+        if (current == sessionId) return false
+        return uiActionLaunchedSessionId.compareAndSet(current, sessionId)
+    }
 
     internal fun markInstallSessionCallbackReceived(sessionId: Int, status: Int) {
         if (sessionId >= 0) {
@@ -237,6 +274,23 @@ object GithubUpdateChecker {
 
     internal fun emitInstallSessionEvent(event: PackageInstallSessionEvent) {
         _installSessionEvents.tryEmit(event)
+    }
+
+    internal fun cleanupCachedDownloads(context: Context, keepFile: File? = null) {
+        val keepCanonical = keepFile?.let { runCatching { it.canonicalFile }.getOrNull() }
+        val dirs = listOf(
+            File(context.cacheDir, "github_updates"),
+            File(context.filesDir, "apk_exports")
+        )
+        dirs.forEach { dir ->
+            if (!dir.exists()) return@forEach
+            dir.listFiles()?.forEach { file ->
+                val canon = runCatching { file.canonicalFile }.getOrNull()
+                if (keepCanonical == null || canon != keepCanonical) {
+                    runCatching { file.delete() }
+                }
+            }
+        }
     }
 
     fun getSavedGithubToken(context: Context): String {
@@ -656,30 +710,51 @@ object GithubUpdateChecker {
         }
     }
 
-    fun isRemoteVersionNewer(installedVersion: String, remoteTag: String): Boolean {
-        val localClean = installedVersion.trim().removePrefix("v").removePrefix("V")
-        val remoteClean = remoteTag.trim().removePrefix("v").removePrefix("V")
-        if (remoteClean.isEmpty()) return false
-        if (localClean.equals(remoteClean, ignoreCase = true)) return false
+    fun compareVersions(versionA: String, versionB: String): Int {
+        val cleanA = versionA.trim().removePrefix("v").removePrefix("V").substringBefore('+')
+        val cleanB = versionB.trim().removePrefix("v").removePrefix("V").substringBefore('+')
+        if (cleanA.isEmpty() && cleanB.isEmpty()) return 0
+        if (cleanA.isEmpty()) return -1
+        if (cleanB.isEmpty()) return 1
 
-        val localNums = localClean.substringBefore('-').substringBefore('+').split('.').map { it.toIntOrNull() ?: 0 }
-        val remoteNums = remoteClean.substringBefore('-').substringBefore('+').split('.').map { it.toIntOrNull() ?: 0 }
-        val maxLen = maxOf(localNums.size, remoteNums.size)
-
+        val numsA = cleanA.substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
+        val numsB = cleanB.substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
+        val maxLen = maxOf(numsA.size, numsB.size)
         for (i in 0 until maxLen) {
-            val l = localNums.getOrElse(i) { 0 }
-            val r = remoteNums.getOrElse(i) { 0 }
-            if (r > l) return true
-            if (r < l) return false
+            val a = numsA.getOrElse(i) { 0 }
+            val b = numsB.getOrElse(i) { 0 }
+            if (a != b) return a.compareTo(b)
         }
-        val localPlus = localClean.substringAfter('+', "")
-        val remotePlus = remoteClean.substringAfter('+', "")
-        if (remotePlus.isNotEmpty() && remotePlus != localPlus) return true
 
-        val localHasPre = localClean.contains('-')
-        val remoteHasPre = remoteClean.contains('-')
-        if (localHasPre && !remoteHasPre) return true
-        return remoteClean != localClean && !remoteHasPre
+        val preA = cleanA.substringAfter('-', "")
+        val preB = cleanB.substringAfter('-', "")
+        if (preA.isEmpty() && preB.isEmpty()) return 0
+        if (preA.isEmpty()) return 1
+        if (preB.isEmpty()) return -1
+
+        val partsA = preA.split('.')
+        val partsB = preB.split('.')
+        val preMax = maxOf(partsA.size, partsB.size)
+        for (i in 0 until preMax) {
+            val pa = partsA.getOrNull(i) ?: return -1
+            val pb = partsB.getOrNull(i) ?: return 1
+            val na = pa.toIntOrNull()
+            val nb = pb.toIntOrNull()
+            val cmp = when {
+                na != null && nb != null -> na.compareTo(nb)
+                na != null -> -1
+                nb != null -> 1
+                else -> pa.compareTo(pb, ignoreCase = true)
+            }
+            if (cmp != 0) return cmp
+        }
+        return 0
+    }
+
+    fun isRemoteVersionNewer(installedVersion: String, remoteTag: String): Boolean {
+        val remoteClean = remoteTag.trim().removePrefix("v").removePrefix("V").substringBefore('+')
+        if (remoteClean.isEmpty()) return false
+        return compareVersions(remoteTag, installedVersion) > 0
     }
 
     fun formatByteSize(bytes: Long): String {
@@ -746,25 +821,19 @@ object GithubUpdateChecker {
                     }
 
                     if (eligible.isNotEmpty()) {
-                        var latest = eligible.first()
+                        val sortedEligible = eligible.sortedWith { a, b ->
+                            compareVersions(b.tagName, a.tagName)
+                        }
+                        var latest = sortedEligible.first()
                         if (latest.apkAssetUrl.isNullOrBlank()) {
-                            val fallbackAssetRelease = eligible.firstOrNull { !it.apkAssetUrl.isNullOrBlank() }
                             val resolvedApk = findApkInRepoTree(slug, latest.tagName, token)
-                                ?: findApkInRepoTree(slug, "HEAD", token)
-                                ?: fallbackAssetRelease?.let {
-                                    GithubReleaseAsset(
-                                        name = it.apkAssetName ?: "MengiTex-${it.tagName}.apk",
-                                        downloadUrl = it.apkAssetUrl.orEmpty(),
-                                        sizeBytes = it.apkSizeBytes,
-                                        contentType = "application/vnd.android.package-archive"
-                                    )
-                                }
-                                ?: probeDirectReleaseApkAsset(slug, latest.tagName, token)
+                                ?: probeDirectReleaseApkAsset(slug, latest.tagName, token, includeLatestRedirect = false)
                             if (resolvedApk != null) {
                                 latest = latest.copy(
                                     apkAssetUrl = resolvedApk.downloadUrl,
                                     apkAssetName = resolvedApk.name,
-                                    apkSizeBytes = resolvedApk.sizeBytes
+                                    apkSizeBytes = resolvedApk.sizeBytes,
+                                    apkApiAssetUrl = resolvedApk.apiAssetUrl
                                 )
                             }
                         }
@@ -779,7 +848,7 @@ object GithubUpdateChecker {
                             currentVersion = currentVersion,
                             latestRelease = latest,
                             isNewerAvailable = isNewer,
-                            recentReleases = eligible.take(5),
+                            recentReleases = sortedEligible.take(5),
                             statusNoticeSw = missingApkSw,
                             statusNoticeEn = missingApkEn
                         )
@@ -881,7 +950,12 @@ object GithubUpdateChecker {
         }.getOrNull()
     }
 
-    private fun probeDirectReleaseApkAsset(slug: String, tagName: String, token: String): GithubReleaseAsset? {
+    private fun probeDirectReleaseApkAsset(
+        slug: String,
+        tagName: String,
+        token: String,
+        includeLatestRedirect: Boolean = true
+    ): GithubReleaseAsset? {
         if (slug.isBlank()) return null
         val safeTag = tagName.trim()
         val candidateUrls = buildList {
@@ -889,7 +963,9 @@ object GithubUpdateChecker {
                 add("https://github.com/$slug/releases/download/$safeTag/MengiTex-$safeTag.apk" to "MengiTex-$safeTag.apk")
                 add("https://github.com/$slug/releases/download/$safeTag/MengiTex.apk" to "MengiTex-$safeTag.apk")
             }
-            add("https://github.com/$slug/releases/latest/download/MengiTex.apk" to "MengiTex-latest.apk")
+            if (includeLatestRedirect) {
+                add("https://github.com/$slug/releases/latest/download/MengiTex.apk" to "MengiTex-latest.apk")
+            }
         }
         for ((candidateUrl, defaultName) in candidateUrls) {
             val probed = runCatching {
@@ -1056,7 +1132,16 @@ object GithubUpdateChecker {
         val partFile = File(updatesDir, "$finalName.part")
 
         runCatching {
-            val targetUrl = release.apkAssetUrl?.trim().orEmpty()
+            val token = getSavedGithubToken(context)
+            val apiAssetUrl = release.apkApiAssetUrl?.trim().orEmpty()
+            val browserAssetUrl = release.apkAssetUrl?.trim().orEmpty()
+            val targetUrl = if (token.isNotBlank() &&
+                (apiAssetUrl.startsWith("https://", ignoreCase = true) || apiAssetUrl.startsWith("http://", ignoreCase = true))
+            ) {
+                apiAssetUrl
+            } else {
+                browserAssetUrl
+            }
             require(
                 targetUrl.startsWith("https://", ignoreCase = true) ||
                     targetUrl.startsWith("http://", ignoreCase = true)
@@ -1065,7 +1150,6 @@ object GithubUpdateChecker {
             }
 
             if (partFile.exists()) partFile.delete()
-            val token = getSavedGithubToken(context)
             val activeConn = openConnectionFollowingRedirects(targetUrl, token)
             val status = activeConn.responseCode
             if (status !in 200..299) {
@@ -1091,8 +1175,9 @@ object GithubUpdateChecker {
                 }.isSuccess
                 if (!parallelOk || !partFile.exists() || partFile.length() != contentLength) {
                     if (partFile.exists()) partFile.delete()
+                    // Re-resolve from original targetUrl in case the redirected CDN signed URL expired
                     downloadSingleTurboStream(
-                        urlString = finalUrl,
+                        urlString = targetUrl,
                         token = token,
                         expectedSize = contentLength,
                         destFile = partFile,
@@ -1208,11 +1293,8 @@ object GithubUpdateChecker {
                 )
                 try {
                     val code = conn.responseCode
-                    if (code != HttpURLConnection.HTTP_PARTIAL && code != HttpURLConnection.HTTP_OK) {
-                        error("Range HTTP $code on stream $idx")
-                    }
-                    if (code == HttpURLConnection.HTTP_OK && idx > 0) {
-                        error("Server ignored Range header")
+                    if (code != HttpURLConnection.HTTP_PARTIAL) {
+                        error("Range HTTP $code on stream $idx (expected 206 Partial Content)")
                     }
                     val buf = ByteArray(TURBO_BUFFER_BYTES)
                     var writePos = start
@@ -1255,6 +1337,9 @@ object GithubUpdateChecker {
             }
         }
         jobs.awaitAll()
+        if (totalDownloaded.get() != totalBytes) {
+            error("Parallel stream byte mismatch (${totalDownloaded.get()} != $totalBytes)")
+        }
         val finalElapsed = ((System.nanoTime() - startTime) / 1_000_000_000.0).coerceAtLeast(0.02)
         onProgress(
             GithubDownloadProgress(
@@ -1390,20 +1475,61 @@ object GithubUpdateChecker {
                     sha256Short = shaHex
                 )
             )
-            val compat = inspectApkCompatibility(context, downloadedFile).getOrNull()
+            val compat = inspectApkCompatibility(context, downloadedFile).getOrThrow()
+            require(!compat.isTestOnly) {
+                "APK hii ni ya majaribio (testOnly) na haiwezi kusakinishwa moja kwa moja."
+            }
+            require(!compat.isVersionDowngrade) {
+                "Toleo hili (build ${compat.versionCode}) ni la chini kuliko lililopo kwenye simu (build ${compat.installedVersionCode})."
+            }
 
             val stagedDir = File(context.filesDir, "apk_exports").apply {
                 if (!exists()) mkdirs()
             }
             val safeTag = release.tagName.replace(Regex("[^A-Za-z0-9._+-]"), "_").ifBlank { "latest" }
             val stagedApk = File(stagedDir, "MengiTex-$safeTag.apk")
-            downloadedFile.copyTo(stagedApk, overwrite = true)
+            val sameFile = runCatching {
+                downloadedFile.canonicalFile == stagedApk.canonicalFile
+            }.getOrDefault(false)
+            if (!sameFile) {
+                val stagingTmp = File(stagedDir, "MengiTex-$safeTag.apk.tmp")
+                if (stagingTmp.exists()) stagingTmp.delete()
+                downloadedFile.copyTo(stagingTmp, overwrite = true)
+                if (stagedApk.exists()) stagedApk.delete()
+                if (!stagingTmp.renameTo(stagedApk)) {
+                    stagingTmp.copyTo(stagedApk, overwrite = true)
+                    stagingTmp.delete()
+                }
+            }
+            // Prune stale older APKs in cache/exports while keeping the active staged file
+            cleanupCachedDownloads(context, keepFile = stagedApk)
+
+            val cleanTag = release.tagName.trim().removePrefix("v").removePrefix("V")
+
+            if (compat.signatureMatchesInstalled == false) {
+                onInstallProgress(
+                    GithubSelfInstallProgress(
+                        stageIndex = 2,
+                        stageSw = "Hatua 2/4: Saini ya APK hailingani na toleo lililopo kwenye simu.",
+                        stageEn = "Stage 2/4: Signing certificate differs from installed build.",
+                        percent = 58,
+                        sha256Short = shaHex
+                    )
+                )
+                return@runCatching GithubSelfInstallOutcome.SignatureConflict(
+                    versionTag = cleanTag,
+                    sha256Short = shaHex,
+                    stagedApk = stagedApk,
+                    installedCertShort = compat.installedCertShort,
+                    archiveCertShort = compat.archiveCertShort
+                )
+            }
 
             onInstallProgress(
                 GithubSelfInstallProgress(
                     stageIndex = 2,
-                    stageSw = "Hatua 2/4: Kifurushi cha APK ni halali ✓",
-                    stageEn = "Stage 2/4: APK package validated ✓",
+                    stageSw = "Hatua 2/4: Kifurushi cha APK na saini ni halali ✓",
+                    stageEn = "Stage 2/4: APK package & signature validated ✓",
                     percent = 58,
                     sha256Short = shaHex
                 )
@@ -1414,8 +1540,6 @@ object GithubUpdateChecker {
                 .edit()
                 .putString(KEY_SELF_INSTALLED_SHA, shaHex)
                 .apply()
-
-            val cleanTag = release.tagName.trim().removePrefix("v").removePrefix("V")
 
             onInstallProgress(
                 GithubSelfInstallProgress(
@@ -1444,21 +1568,22 @@ object GithubUpdateChecker {
                 )
             }
 
-            // Stage 4: Stream directly into Android PackageInstaller.Session (with automatic system-installer watchdog fallback)
+            // Stage 4: Stream directly into Android PackageInstaller.Session (with coordinated single-shot fallback watchdog)
             val commitTimestampMs = System.currentTimeMillis()
             val sessionResult = installApkViaPackageInstallerSession(context, stagedApk, cleanTag)
             if (sessionResult.isSuccess) {
                 val sessionId = sessionResult.getOrThrow()
-                // Wait up to 1100ms for Android PackageInstaller to deliver STATUS_PENDING_USER_ACTION or STATUS_SUCCESS
+                resetSessionCoordination(sessionId)
+                // Wait up to 3500ms for Android PackageInstaller to verify the APK and emit STATUS_PENDING_USER_ACTION or STATUS_SUCCESS
                 var receivedCallback = false
-                for (attempt in 0 until 11) {
+                for (attempt in 0 until 35) {
                     if (hasReceivedCallbackForSession(sessionId, commitTimestampMs)) {
                         receivedCallback = true
                         break
                     }
                     delay(100L)
                 }
-                if (!receivedCallback) {
+                if (!receivedCallback && tryClaimSessionFallback(sessionId)) {
                     withContext(Dispatchers.Main) {
                         runCatching { launchSystemApkInstaller(context, stagedApk) }
                     }
@@ -1523,19 +1648,22 @@ object GithubUpdateChecker {
                 error("Auto-update is already running.")
             }
             try {
-                lastAutoTriggeredTag = tag
                 val downloadedFile = downloadReleaseApkInApp(
                     context = context,
                     release = release,
                     onProgress = {}
                 ).getOrThrow()
 
-                runInAppSelfInstaller(
+                val outcome = runInAppSelfInstaller(
                     context = context,
                     release = release,
                     downloadedFile = downloadedFile,
                     onInstallProgress = {}
                 ).getOrThrow()
+                if (tag.isNotBlank()) {
+                    lastAutoTriggeredTag = tag
+                }
+                outcome
             } finally {
                 isAutoUpdateRunning.set(0)
             }
@@ -1691,6 +1819,21 @@ object GithubUpdateChecker {
         return list
     }
 
+    private fun scoreApkAsset(name: String, tagName: String): Int {
+        val lower = name.lowercase()
+        var score = 0
+        if (lower.endsWith(".apk")) score += 10
+        if (lower.contains("mengitex")) score += 20
+        val cleanTag = tagName.trim().lowercase()
+        if (cleanTag.isNotBlank() && lower.contains(cleanTag)) score += 15
+        if (lower == "mengitex.apk") score += 12
+        if (lower.contains("release")) score += 8
+        if (lower.contains("universal") || lower.contains("arm64")) score += 5
+        if (lower.contains("debug")) score -= 25
+        if (lower.contains("androidtest") || lower.contains("-test")) score -= 40
+        return score
+    }
+
     private fun parseReleaseObject(obj: JSONObject, slug: String): GithubReleaseInfo {
         val tagName = obj.optString("tag_name", "").ifBlank { "v1.0" }
         val releaseName = obj.optString("name", "").ifBlank { "MengiTex $tagName" }
@@ -1701,13 +1844,14 @@ object GithubUpdateChecker {
 
         val assetsArr = obj.optJSONArray("assets")
         val assets = ArrayList<GithubReleaseAsset>()
-        var apkAsset: GithubReleaseAsset? = null
+        val apkCandidates = ArrayList<GithubReleaseAsset>()
 
         if (assetsArr != null) {
             for (j in 0 until assetsArr.length()) {
                 val aObj = assetsArr.optJSONObject(j) ?: continue
                 val aName = aObj.optString("name", "")
                 val aUrl = aObj.optString("browser_download_url", "")
+                val aApiUrl = aObj.optString("url", "").takeIf { it.isNotBlank() }
                 val aSize = aObj.optLong("size", 0L)
                 val aType = aObj.optString("content_type", "")
                 if (aName.isNotBlank() && aUrl.isNotBlank()) {
@@ -1715,17 +1859,19 @@ object GithubUpdateChecker {
                         name = aName,
                         downloadUrl = aUrl,
                         sizeBytes = aSize,
-                        contentType = aType
+                        contentType = aType,
+                        apiAssetUrl = aApiUrl
                     )
                     assets.add(asset)
-                    if (apkAsset == null && (aName.endsWith(".apk", ignoreCase = true) ||
-                            aType.contains("android.package-archive", ignoreCase = true))
+                    if (aName.endsWith(".apk", ignoreCase = true) ||
+                        aType.contains("android.package-archive", ignoreCase = true)
                     ) {
-                        apkAsset = asset
+                        apkCandidates.add(asset)
                     }
                 }
             }
         }
+        val apkAsset = apkCandidates.maxByOrNull { scoreApkAsset(it.name, tagName) }
 
         return GithubReleaseInfo(
             tagName = tagName,
@@ -1737,7 +1883,8 @@ object GithubUpdateChecker {
             apkAssetUrl = apkAsset?.downloadUrl,
             apkAssetName = apkAsset?.name,
             apkSizeBytes = apkAsset?.sizeBytes ?: 0L,
-            assets = assets
+            assets = assets,
+            apkApiAssetUrl = apkAsset?.apiAssetUrl
         )
     }
 
@@ -1747,44 +1894,45 @@ object GithubUpdateChecker {
         token: String
     ): GithubUpdateCheckResult? {
         return runCatching {
-            val (code, body) = executeGithubGet("https://api.github.com/repos/$slug/tags?per_page=5", token)
+            val (code, body) = executeGithubGet("https://api.github.com/repos/$slug/tags?per_page=10", token)
             if (code != HttpURLConnection.HTTP_OK) return null
             val arr = JSONArray(body)
             if (arr.length() == 0) return null
-            val firstTag = arr.optJSONObject(0)?.optString("name", "").orEmpty()
-            val treeApk = findApkInRepoTree(slug, firstTag.ifBlank { "HEAD" }, token)
-                ?: findApkInRepoTree(slug, "HEAD", token)
-                ?: probeDirectReleaseApkAsset(slug, firstTag, token)
-            val tags = ArrayList<GithubReleaseInfo>()
+            val rawTagNames = ArrayList<String>()
             for (i in 0 until arr.length()) {
-                val tObj = arr.optJSONObject(i) ?: continue
-                val tagName = tObj.optString("name", "")
-                if (tagName.isBlank()) continue
-                tags.add(
-                    GithubReleaseInfo(
-                        tagName = tagName,
-                        releaseName = "MengiTex $tagName",
-                        bodyNotes = "GitHub Tag $tagName ($slug)",
-                        htmlUrl = "https://github.com/$slug/releases/tag/$tagName",
-                        publishedAt = "GitHub Tag",
-                        isPrerelease = tagName.contains('-'),
-                        apkAssetUrl = treeApk?.downloadUrl,
-                        apkAssetName = treeApk?.name,
-                        apkSizeBytes = treeApk?.sizeBytes ?: 0L
-                    )
+                val tagName = arr.optJSONObject(i)?.optString("name", "").orEmpty()
+                if (tagName.isNotBlank()) rawTagNames.add(tagName)
+            }
+            if (rawTagNames.isEmpty()) return null
+            val sortedTags = rawTagNames.sortedWith { a, b -> compareVersions(b, a) }
+            val topTag = sortedTags.first()
+            val topTagApk = findApkInRepoTree(slug, topTag, token)
+                ?: probeDirectReleaseApkAsset(slug, topTag, token, includeLatestRedirect = false)
+            val tags = sortedTags.take(5).mapIndexed { index, tagName ->
+                val apk = if (index == 0) topTagApk else null
+                GithubReleaseInfo(
+                    tagName = tagName,
+                    releaseName = "MengiTex $tagName",
+                    bodyNotes = "GitHub Tag $tagName ($slug)",
+                    htmlUrl = "https://github.com/$slug/releases/tag/$tagName",
+                    publishedAt = "GitHub Tag",
+                    isPrerelease = tagName.contains('-'),
+                    apkAssetUrl = apk?.downloadUrl,
+                    apkAssetName = apk?.name,
+                    apkSizeBytes = apk?.sizeBytes ?: 0L,
+                    apkApiAssetUrl = apk?.apiAssetUrl
                 )
             }
-            if (tags.isEmpty()) return null
             val latest = tags.first()
             GithubUpdateCheckResult.Success(
                 currentVersion = currentVersion,
                 latestRelease = latest,
                 isNewerAvailable = isRemoteVersionNewer(currentVersion, latest.tagName),
                 recentReleases = tags,
-                statusNoticeSw = if (treeApk == null) {
+                statusNoticeSw = if (topTagApk == null) {
                     "Toleo ${latest.tagName} lipo GitHub, lakini faili la .apk bado halijaambatanishwa."
                 } else null,
-                statusNoticeEn = if (treeApk == null) {
+                statusNoticeEn = if (topTagApk == null) {
                     "Tag ${latest.tagName} is on GitHub, but no .apk file is attached yet."
                 } else null
             )

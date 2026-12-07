@@ -36,8 +36,13 @@ class SelfUpdateInstallReceiver : BroadcastReceiver() {
                     intent.getParcelableExtra(Intent.EXTRA_INTENT)
                 }
                 if (confirmIntent != null) {
+                    if (GithubUpdateChecker.hasSessionFallbackLaunched(sessionId)) {
+                        return
+                    }
                     confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    if (!GithubUpdateChecker.hasActiveInstallCollector()) {
+                    if (!GithubUpdateChecker.hasActiveInstallCollector() &&
+                        GithubUpdateChecker.tryClaimSessionUiAction(sessionId)
+                    ) {
                         runCatching {
                             context.startActivity(confirmIntent)
                         }
@@ -48,21 +53,24 @@ class SelfUpdateInstallReceiver : BroadcastReceiver() {
                         confirmIntent = confirmIntent
                     )
                 } else {
-                    if (apkPath.isNotBlank()) {
+                    var fallbackLaunched = false
+                    if (apkPath.isNotBlank() && GithubUpdateChecker.tryClaimSessionFallback(sessionId)) {
                         val fallbackApk = File(apkPath)
                         if (fallbackApk.exists()) {
-                            GithubUpdateChecker.launchSystemApkInstaller(context, fallbackApk)
+                            fallbackLaunched = GithubUpdateChecker.launchSystemApkInstaller(context, fallbackApk).isSuccess
                         }
                     }
                     PackageInstallSessionEvent.FailureError(
                         sessionId = sessionId,
                         status = status,
-                        message = "Android confirmation intent missing."
+                        message = "Android confirmation intent missing.",
+                        fallbackLaunched = fallbackLaunched
                     )
                 }
             }
 
             PackageInstaller.STATUS_SUCCESS -> {
+                GithubUpdateChecker.cleanupCachedDownloads(context, keepFile = null)
                 PackageInstallSessionEvent.Success(
                     sessionId = sessionId,
                     versionTag = versionTag
@@ -86,18 +94,34 @@ class SelfUpdateInstallReceiver : BroadcastReceiver() {
 
             PackageInstaller.STATUS_FAILURE_INCOMPATIBLE,
             PackageInstaller.STATUS_FAILURE_INVALID,
-            PackageInstaller.STATUS_FAILURE_STORAGE,
+            PackageInstaller.STATUS_FAILURE_STORAGE -> {
+                PackageInstallSessionEvent.FailureError(
+                    sessionId = sessionId,
+                    status = status,
+                    message = statusMessage.ifBlank {
+                        when (status) {
+                            PackageInstaller.STATUS_FAILURE_STORAGE -> "Insufficient device storage to install update."
+                            PackageInstaller.STATUS_FAILURE_INVALID -> "APK package could not be verified by Android."
+                            else -> "APK is incompatible with this device."
+                        }
+                    },
+                    fallbackLaunched = false
+                )
+            }
+
             PackageInstaller.STATUS_FAILURE -> {
-                if (apkPath.isNotBlank()) {
+                var fallbackLaunched = false
+                if (apkPath.isNotBlank() && GithubUpdateChecker.tryClaimSessionFallback(sessionId)) {
                     val fallbackApk = File(apkPath)
                     if (fallbackApk.exists()) {
-                        GithubUpdateChecker.launchSystemApkInstaller(context, fallbackApk)
+                        fallbackLaunched = GithubUpdateChecker.launchSystemApkInstaller(context, fallbackApk).isSuccess
                     }
                 }
                 PackageInstallSessionEvent.FailureError(
                     sessionId = sessionId,
                     status = status,
-                    message = statusMessage
+                    message = statusMessage,
+                    fallbackLaunched = fallbackLaunched
                 )
             }
 
@@ -105,7 +129,8 @@ class SelfUpdateInstallReceiver : BroadcastReceiver() {
                 PackageInstallSessionEvent.FailureError(
                     sessionId = sessionId,
                     status = status,
-                    message = statusMessage
+                    message = statusMessage,
+                    fallbackLaunched = false
                 )
             }
         }

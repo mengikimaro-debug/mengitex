@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.ContactsContract
 import android.provider.Telephony
 import androidx.core.content.ContextCompat
@@ -28,6 +29,33 @@ class AndroidSystemDbBridge(
     private val onSystemSmsChanged: () -> Unit,
     private val onSystemContactsChanged: () -> Unit
 ) {
+    companion object {
+        @Volatile
+        private var suppressSmsObserverUntilElapsedMs: Long = 0L
+
+        /**
+         * Temporarily suppresses self-triggered Telephony ContentObserver echoes when MengiTex
+         * itself writes an outgoing/delivered/incoming row to Android's Telephony provider,
+         * preventing redundant 6-hour delta sync storms right in the middle of active chatting.
+         */
+        fun markSelfSmsProviderWrite(windowMs: Long = 1_800L) {
+            val now = runCatching { SystemClock.elapsedRealtime() }.getOrDefault(0L)
+            if (now > 0L) {
+                val target = now + windowMs.coerceIn(300L, 5_000L)
+                if (target > suppressSmsObserverUntilElapsedMs) {
+                    suppressSmsObserverUntilElapsedMs = target
+                }
+            }
+        }
+
+        private fun isWithinSelfWriteSuppressionWindow(): Boolean {
+            val until = suppressSmsObserverUntilElapsedMs
+            if (until <= 0L) return false
+            val now = runCatching { SystemClock.elapsedRealtime() }.getOrDefault(0L)
+            return now in 1L..until
+        }
+    }
+
     private val appContext = context.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -64,13 +92,18 @@ class AndroidSystemDbBridge(
                 val obs = object : ContentObserver(mainHandler) {
                     override fun onChange(selfChange: Boolean) {
                         super.onChange(selfChange)
+                        if (selfChange || isWithinSelfWriteSuppressionWindow()) {
+                            return
+                        }
                         val debounceMs = DevicePerformanceEngine.currentOrDefault()
                             .systemObserverDebounceMs
-                            .coerceAtMost(220L)
+                            .coerceIn(220L, 450L)
                         smsDebounceJob?.cancel()
                         smsDebounceJob = scope.launch {
                             delay(debounceMs)
-                            onSystemSmsChanged()
+                            if (!isWithinSelfWriteSuppressionWindow()) {
+                                onSystemSmsChanged()
+                            }
                         }
                     }
                 }

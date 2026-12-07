@@ -239,9 +239,11 @@ fun ConversationScreen(
     initialFocusMessageId: Long? = null,
     initialSearchQuery: String = "",
     onConsumeInitialSearchFocus: () -> Unit = {},
-    allActiveMessages: List<DecryptedSmsMessage>,
+    allActiveMessages: List<DecryptedSmsMessage> = emptyList(),
     preIndexedThreadMessages: List<DecryptedSmsMessage>? = null,
     fullThreadHistoryMessages: List<DecryptedSmsMessage> = emptyList(),
+    inFlightOptimisticMessages: List<DecryptedSmsMessage> = emptyList(),
+    realIdToStableKey: Map<Long, Long> = emptyMap(),
     messageReactions: Map<Long, MessageReactionEntry> = emptyMap(),
     isChatPinned: Boolean = false,
     pinnedMessages: Map<Long, Long> = emptyMap(),
@@ -299,8 +301,11 @@ fun ConversationScreen(
             onConsumeInitialDraft()
         }
     }
-    // Automatically remember typed draft text per conversation across navigation & app restarts
+    // Automatically remember typed draft text per conversation (debounced so typing stays 120fps)
     LaunchedEffect(normPhone, draftText) {
+        if (draftText.isNotEmpty()) {
+            delay(250L)
+        }
         com.example.data.DraftMessageStore.saveDraft(context, normPhone, draftText)
     }
     var isSecretBurnArmed by remember { mutableStateOf(false) }
@@ -385,16 +390,16 @@ fun ConversationScreen(
         if (cleaned.equals(normPhone, ignoreCase = true)) "" else cleaned
     }
 
-    // 6G O(1) Thread Resolution + Full SQLite History Merge:
-    // Renders instantly from pre-indexed RAM bucket, AND seamlessly merges 100% of older
-    // SQLite messages from fullThreadHistoryMessages so NO past text ever disappears.
+    // 6G O(1) Thread Resolution + Zero-Gap Optimistic & Full SQLite History Merge:
+    // Renders instantly from pre-indexed RAM bucket, merges in-flight optimistic bubbles and
+    // 100% of SQLite history by stable UI identity so newly sent bubbles NEVER vanish, flash,
+    // duplicate, or downgrade status across tempId -> realId promotion.
     val liveThreadMessages = if (preIndexedThreadMessages != null) {
-        remember(preIndexedThreadMessages, allActiveMessages, normPhone, cleanTargetName) {
-            val optimisticInFlight = allActiveMessages.takeWhile { it.id < 0L }
-            if (optimisticInFlight.isEmpty()) {
+        remember(preIndexedThreadMessages, inFlightOptimisticMessages, normPhone, cleanTargetName) {
+            if (inFlightOptimisticMessages.isEmpty()) {
                 preIndexedThreadMessages
             } else {
-                val matchingOptimistic = filterConversationMessagesFast(optimisticInFlight, normPhone, cleanTargetName)
+                val matchingOptimistic = filterConversationMessagesFast(inFlightOptimisticMessages, normPhone, cleanTargetName)
                 if (matchingOptimistic.isEmpty()) {
                     preIndexedThreadMessages
                 } else {
@@ -405,8 +410,13 @@ fun ConversationScreen(
             }
         }
     } else if (allActiveMessages.size <= 6000) {
-        remember(allActiveMessages, normPhone, cleanTargetName) {
-            filterConversationMessagesFast(allActiveMessages, normPhone, cleanTargetName)
+        remember(allActiveMessages, inFlightOptimisticMessages, normPhone, cleanTargetName) {
+            val base = filterConversationMessagesFast(allActiveMessages, normPhone, cleanTargetName)
+            if (inFlightOptimisticMessages.isEmpty()) base
+            else {
+                val matchingOptimistic = filterConversationMessagesFast(inFlightOptimisticMessages, normPhone, cleanTargetName)
+                if (matchingOptimistic.isEmpty()) base else base + matchingOptimistic
+            }
         }
     } else {
         val asyncFiltered by androidx.compose.runtime.produceState(
@@ -421,12 +431,16 @@ fun ConversationScreen(
                 filterConversationMessagesFast(allActiveMessages, normPhone, cleanTargetName)
             }
         }
-        remember(asyncFiltered, allActiveMessages, normPhone, cleanTargetName) {
-            val optimisticInFlight = allActiveMessages.takeWhile { it.id < 0L }
-            if (optimisticInFlight.isEmpty()) {
+        remember(asyncFiltered, inFlightOptimisticMessages, allActiveMessages, normPhone, cleanTargetName) {
+            val optimisticSource = if (inFlightOptimisticMessages.isNotEmpty()) {
+                inFlightOptimisticMessages
+            } else {
+                allActiveMessages.takeWhile { it.id < 0L }
+            }
+            if (optimisticSource.isEmpty()) {
                 asyncFiltered
             } else {
-                val matchingOptimistic = filterConversationMessagesFast(optimisticInFlight, normPhone, cleanTargetName)
+                val matchingOptimistic = filterConversationMessagesFast(optimisticSource, normPhone, cleanTargetName)
                 if (matchingOptimistic.isEmpty()) {
                     asyncFiltered
                 } else {
@@ -438,32 +452,12 @@ fun ConversationScreen(
         }
     }
 
-    val threadMessages = remember(liveThreadMessages, fullThreadHistoryMessages) {
-        if (fullThreadHistoryMessages.isEmpty()) {
-            liveThreadMessages
-        } else if (liveThreadMessages.isEmpty()) {
-            fullThreadHistoryMessages
-        } else {
-            val liveById = HashMap<Long, DecryptedSmsMessage>(liveThreadMessages.size * 2)
-            for (m in liveThreadMessages) {
-                if (m.id > 0L) liveById[m.id] = m
-            }
-            val merged = ArrayList<DecryptedSmsMessage>(maxOf(liveThreadMessages.size, fullThreadHistoryMessages.size) + 8)
-            val addedIds = HashSet<Long>(fullThreadHistoryMessages.size + liveThreadMessages.size)
-            for (hist in fullThreadHistoryMessages) {
-                val freshest = liveById[hist.id] ?: hist
-                if (addedIds.add(freshest.id)) {
-                    merged.add(freshest)
-                }
-            }
-            for (live in liveThreadMessages) {
-                if (live.id <= 0L || addedIds.add(live.id)) {
-                    merged.add(live)
-                }
-            }
-            merged.sortWith(compareBy<DecryptedSmsMessage> { it.timestamp }.thenBy { it.id })
-            merged
-        }
+    val threadMessages = remember(liveThreadMessages, fullThreadHistoryMessages, realIdToStableKey) {
+        mergeConversationThreadMessages(
+            liveMessages = liveThreadMessages,
+            fullHistoryMessages = fullThreadHistoryMessages,
+            realIdToStableKey = realIdToStableKey
+        )
     }
 
     val secretMessagesCount = remember(threadMessages) {
@@ -596,12 +590,19 @@ fun ConversationScreen(
     }
 
     val listState = rememberLazyListState()
-    val newestMessageId = displayedMessages.lastOrNull()?.id
-    var lastObservedNewestId by remember(normPhone) { mutableStateOf(newestMessageId) }
-    LaunchedEffect(newestMessageId) {
-        val prev = lastObservedNewestId
-        lastObservedNewestId = newestMessageId
-        if (prev != null && newestMessageId != null && prev != newestMessageId && listState.firstVisibleItemIndex <= 2 && pendingFocusMessageId == null) {
+    val newestMessageStableKey = displayedMessages.lastOrNull()?.let { msg ->
+        realIdToStableKey[msg.id] ?: msg.id
+    }
+    var lastObservedNewestStableKey by remember(normPhone) { mutableStateOf(newestMessageStableKey) }
+    LaunchedEffect(newestMessageStableKey) {
+        val prev = lastObservedNewestStableKey
+        lastObservedNewestStableKey = newestMessageStableKey
+        if (prev != null &&
+            newestMessageStableKey != null &&
+            prev != newestMessageStableKey &&
+            pendingFocusMessageId == null &&
+            listState.firstVisibleItemIndex in 1..3
+        ) {
             listState.animateScrollToItem(0)
         }
     }
@@ -1315,7 +1316,10 @@ fun ConversationScreen(
                         key = { item ->
                             when (item) {
                                 is ChatTimelineItem.DateHeader -> "date_${item.label}"
-                                is ChatTimelineItem.MessageRow -> "msg_${item.message.id}"
+                                is ChatTimelineItem.MessageRow -> {
+                                    val stableKey = realIdToStableKey[item.message.id] ?: item.message.id
+                                    "msg_$stableKey"
+                                }
                             }
                         },
                         contentType = { item ->
@@ -1330,7 +1334,6 @@ fun ConversationScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .animateItem()
                                         .padding(vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1374,7 +1377,6 @@ fun ConversationScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(top = if (item.isFirstInGroup) 6.dp else 0.dp)
-                                        .animateItem()
                                 ) {
                                     PremiumChatBubble(
                                         message = item.message,
@@ -2174,6 +2176,9 @@ fun ConversationScreen(
                                         )
                                     } else {
                                         draftText = ""
+                                        if (listState.firstVisibleItemIndex > 0) {
+                                            scrollScope.launch { listState.scrollToItem(0) }
+                                        }
                                         onSendDirectMessage(textToSend, isSecretBurnArmed, !hasSmsPermission)
                                     }
                                 },
@@ -2442,7 +2447,7 @@ private fun PremiumChatBubble(
     val s = LocalAppStrings.current
     val isSw = s.btnCancel == "Ghairi"
     val view = LocalView.current
-    var bubbleYFraction by remember { mutableFloatStateOf(0.5f) }
+    val bubbleYFractionRef = remember { floatArrayOf(0.5f) }
     val isOutgoing = message.direction == MessageDirection.OUTGOING
     val timeText = remember(message.timestamp) {
         (chatBubbleTimeFormatter.get() ?: SimpleDateFormat("HH:mm", Locale.getDefault()))
@@ -2481,7 +2486,7 @@ private fun PremiumChatBubble(
             .onGloballyPositioned { coords ->
                 val h = view.height
                 if (h > 0) {
-                    bubbleYFraction = ((coords.positionInWindow().y + coords.size.height * 0.5f) / h.toFloat())
+                    bubbleYFractionRef[0] = ((coords.positionInWindow().y + coords.size.height * 0.5f) / h.toFloat())
                         .coerceIn(0.15f, 0.85f)
                 }
             }
@@ -2511,7 +2516,7 @@ private fun PremiumChatBubble(
                         .clip(bubbleShape)
                         .combinedClickable(
                             onClick = onTapSecret,
-                            onLongClick = { onLongPress(bubbleYFraction) }
+                            onLongClick = { onLongPress(bubbleYFractionRef[0]) }
                         )
                         .testTag("chat_secret_bubble_${message.id}")
                 ) {
@@ -2576,7 +2581,7 @@ private fun PremiumChatBubble(
                     BubbleReactionBadge(
                         emoji = reaction.emoji,
                         messageId = message.id,
-                        onClick = if (isSelectionMode) onTapSecret else { { onLongPress(bubbleYFraction) } },
+                        onClick = if (isSelectionMode) onTapSecret else { { onLongPress(bubbleYFractionRef[0]) } },
                         modifier = Modifier
                             .align(if (isOutgoing) Alignment.BottomStart else Alignment.BottomEnd)
                             .padding(horizontal = 8.dp)
@@ -2638,8 +2643,8 @@ private fun PremiumChatBubble(
                         .clip(bubbleShape)
                         .background(outBubbleBg)
                         .combinedClickable(
-                            onClick = { onTapNormal(bubbleYFraction) },
-                            onLongClick = { onLongPress(bubbleYFraction) }
+                            onClick = { onTapNormal(bubbleYFractionRef[0]) },
+                            onLongClick = { onLongPress(bubbleYFractionRef[0]) }
                         )
                         .padding(horizontal = scaledHorizontalPad, vertical = scaledVerticalPad)
                         .testTag("chat_bubble_${message.id}")
@@ -2846,7 +2851,7 @@ private fun PremiumChatBubble(
                     BubbleReactionBadge(
                         emoji = reaction.emoji,
                         messageId = message.id,
-                        onClick = { onTapNormal(bubbleYFraction) },
+                        onClick = { onTapNormal(bubbleYFractionRef[0]) },
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .padding(start = 8.dp)
@@ -2867,8 +2872,8 @@ private fun PremiumChatBubble(
                         .clip(bubbleShape)
                         .background(inBubbleBg)
                         .combinedClickable(
-                            onClick = { onTapNormal(bubbleYFraction) },
-                            onLongClick = { onLongPress(bubbleYFraction) }
+                            onClick = { onTapNormal(bubbleYFractionRef[0]) },
+                            onLongClick = { onLongPress(bubbleYFractionRef[0]) }
                         )
                         .testTag("chat_bubble_${message.id}")
                 ) {
@@ -2964,7 +2969,7 @@ private fun PremiumChatBubble(
                     BubbleReactionBadge(
                         emoji = reaction.emoji,
                         messageId = message.id,
-                        onClick = { onTapNormal(bubbleYFraction) },
+                        onClick = { onTapNormal(bubbleYFractionRef[0]) },
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(end = 8.dp)
@@ -3160,6 +3165,53 @@ internal fun buildPhoneAndSearchHighlightedText(
             }
         }
     }
+}
+
+internal fun mergeConversationThreadMessages(
+    liveMessages: List<DecryptedSmsMessage>,
+    fullHistoryMessages: List<DecryptedSmsMessage>,
+    realIdToStableKey: Map<Long, Long>
+): List<DecryptedSmsMessage> {
+    if (liveMessages.isEmpty() && fullHistoryMessages.isEmpty()) return emptyList()
+
+    fun stableKeyOf(m: DecryptedSmsMessage): Long = realIdToStableKey[m.id] ?: m.id
+
+    fun choosePreferred(existing: DecryptedSmsMessage, candidate: DecryptedSmsMessage): DecryptedSmsMessage {
+        // Always prefer the persisted positive Room ID over its negative optimistic placeholder
+        if (existing.id <= 0L && candidate.id > 0L) return candidate
+        if (existing.id > 0L && candidate.id <= 0L) return existing
+        // Between two copies of the same persisted message, prefer the higher delivery status rank
+        val existingRank = com.example.data.LiveSmsEventBus.statusRank(existing.status)
+        val candidateRank = com.example.data.LiveSmsEventBus.statusRank(candidate.status)
+        if (candidateRank > existingRank) return candidate
+        if (existingRank > candidateRank) return existing
+        // Prefer read=true or newer timestamp if ranks match
+        if (!existing.isRead && candidate.isRead) return candidate
+        return if (candidate.timestamp >= existing.timestamp) candidate else existing
+    }
+
+    val byStableKey = LinkedHashMap<Long, DecryptedSmsMessage>(
+        maxOf(liveMessages.size, fullHistoryMessages.size) + 8
+    )
+    for (i in 0 until fullHistoryMessages.size) {
+        val m = fullHistoryMessages[i]
+        val key = stableKeyOf(m)
+        val prev = byStableKey[key]
+        byStableKey[key] = if (prev == null) m else choosePreferred(prev, m)
+    }
+    for (i in 0 until liveMessages.size) {
+        val m = liveMessages[i]
+        val key = stableKeyOf(m)
+        val prev = byStableKey[key]
+        byStableKey[key] = if (prev == null) m else choosePreferred(prev, m)
+    }
+    val merged = ArrayList<DecryptedSmsMessage>(byStableKey.size)
+    merged.addAll(byStableKey.values)
+    merged.sortWith(
+        compareBy<DecryptedSmsMessage> { it.timestamp }
+            .thenBy { stableKeyOf(it) }
+    )
+    return merged
 }
 
 private fun filterConversationMessagesFast(
