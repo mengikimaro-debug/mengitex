@@ -394,10 +394,16 @@ fun GithubUpdateSectionContent(
         }
     }
 
-    val runLiveCheck: (String, GithubUpdateChannel) -> Unit = { targetRepo, targetChannel ->
+    fun runLiveCheck(
+        targetRepo: String,
+        targetChannel: GithubUpdateChannel,
+        onSuccessCallback: ((GithubUpdateCheckResult.Success) -> Unit)? = null
+    ) {
         checkJob?.cancel()
         isChecking = true
-        actionFeedback = null
+        if (onSuccessCallback == null) {
+            actionFeedback = null
+        }
         checkJob = scope.launch {
             val res = GithubUpdateChecker.checkLatestRelease(
                 context = context,
@@ -409,7 +415,14 @@ fun GithubUpdateSectionContent(
             isChecking = false
             if (res is GithubUpdateCheckResult.Success) {
                 onCacheLatestRelease(res.latestRelease)
+                onSuccessCallback?.invoke(res)
             }
+        }
+    }
+
+    LaunchedEffect(systemUpgradeState.isRunning) {
+        if (!systemUpgradeState.isRunning && isUpgradingAllSystems) {
+            isUpgradingAllSystems = false
         }
     }
 
@@ -446,35 +459,44 @@ fun GithubUpdateSectionContent(
         )
     }
 
+    val cachedRelease: GithubReleaseInfo? = if (
+        settings.githubCachedLatestTag.isNotBlank() &&
+        !GithubUpdateChecker.isRemoteVersionNewer(settings.githubCachedLatestTag, installedVersion)
+    ) {
+        GithubReleaseInfo(
+            tagName = settings.githubCachedLatestTag,
+            releaseName = settings.githubCachedReleaseName.ifBlank { "MengiTex ${settings.githubCachedLatestTag}" },
+            bodyNotes = settings.githubCachedReleaseNotes,
+            htmlUrl = settings.githubCachedReleaseUrl.ifBlank {
+                GithubUpdateChecker.buildRepoReleasesWebUrl(settings.githubUpdateRepo)
+            },
+            publishedAt = settings.githubCachedPublishedAt,
+            isPrerelease = settings.githubUpdateChannel == GithubUpdateChannel.PRE_RELEASE,
+            apkAssetUrl = settings.githubCachedApkUrl.takeIf {
+                it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true)
+            },
+            apkAssetName = settings.githubCachedApkName.takeIf { it.isNotBlank() }
+                ?: defaultFallbackRelease.apkAssetName,
+            apkSizeBytes = if (settings.githubCachedApkSizeBytes > 0L) {
+                settings.githubCachedApkSizeBytes
+            } else {
+                0L
+            }
+        )
+    } else null
+
     val activeRelease: GithubReleaseInfo = when (val res = checkResult) {
-        is GithubUpdateCheckResult.Success -> res.latestRelease
-        else -> if (
-            settings.githubCachedLatestTag.isNotBlank() &&
-            !GithubUpdateChecker.isRemoteVersionNewer(settings.githubCachedLatestTag, installedVersion)
-        ) {
-            GithubReleaseInfo(
-                tagName = settings.githubCachedLatestTag,
-                releaseName = settings.githubCachedReleaseName.ifBlank { "MengiTex ${settings.githubCachedLatestTag}" },
-                bodyNotes = settings.githubCachedReleaseNotes,
-                htmlUrl = settings.githubCachedReleaseUrl.ifBlank {
-                    GithubUpdateChecker.buildRepoReleasesWebUrl(settings.githubUpdateRepo)
-                },
-                publishedAt = settings.githubCachedPublishedAt,
-                isPrerelease = settings.githubUpdateChannel == GithubUpdateChannel.PRE_RELEASE,
-                apkAssetUrl = settings.githubCachedApkUrl.takeIf {
-                    it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true)
-                },
-                apkAssetName = settings.githubCachedApkName.takeIf { it.isNotBlank() }
-                    ?: defaultFallbackRelease.apkAssetName,
-                apkSizeBytes = if (settings.githubCachedApkSizeBytes > 0L) {
-                    settings.githubCachedApkSizeBytes
-                } else {
-                    0L
-                }
-            )
-        } else {
-            defaultFallbackRelease
+        is GithubUpdateCheckResult.Success -> {
+            val live = res.latestRelease
+            if (cachedRelease != null &&
+                GithubUpdateChecker.isRemoteVersionNewer(live.tagName, cachedRelease.tagName)
+            ) {
+                cachedRelease
+            } else {
+                live
+            }
         }
+        else -> cachedRelease ?: defaultFallbackRelease
     }
 
     val hasApkAsset = !activeRelease.apkAssetUrl.isNullOrBlank() &&
@@ -1024,11 +1046,26 @@ fun GithubUpdateSectionContent(
                                         isUpgradingAllSystems = false
                                         allSystemsUpgradedDone = true
                                         actionFeedback = summaryMsg
+                                        runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel) { res ->
+                                            val apk = res.latestRelease.apkAssetUrl.orEmpty()
+                                            if (res.isNewerAvailable &&
+                                                (apk.startsWith("https://", ignoreCase = true) || apk.startsWith("http://", ignoreCase = true))
+                                            ) {
+                                                startDownloadAndInstall(res.latestRelease)
+                                            }
+                                        }
                                     }
                                 } else {
                                     isUpgradingAllSystems = false
                                     allSystemsUpgradedDone = true
-                                    runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel)
+                                    runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel) { res ->
+                                        val apk = res.latestRelease.apkAssetUrl.orEmpty()
+                                        if (res.isNewerAvailable &&
+                                            (apk.startsWith("https://", ignoreCase = true) || apk.startsWith("http://", ignoreCase = true))
+                                        ) {
+                                            startDownloadAndInstall(res.latestRelease)
+                                        }
+                                    }
                                 }
                             } else {
                                 startDownloadAndInstall(activeRelease)
@@ -1079,14 +1116,26 @@ fun GithubUpdateSectionContent(
                                 isUpgradingAllSystems = false
                                 allSystemsUpgradedDone = true
                                 actionFeedback = summaryMsg
+                                runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel) { res ->
+                                    val apk = res.latestRelease.apkAssetUrl.orEmpty()
+                                    if (res.isNewerAvailable &&
+                                        (apk.startsWith("https://", ignoreCase = true) || apk.startsWith("http://", ignoreCase = true))
+                                    ) {
+                                        startDownloadAndInstall(res.latestRelease)
+                                    }
+                                }
                             }
                         } else {
                             isUpgradingAllSystems = false
                             allSystemsUpgradedDone = true
-                            runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel)
-                        }
-                        if (hasApkAsset && isNewerAvailable) {
-                            startDownloadAndInstall(activeRelease)
+                            runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel) { res ->
+                                val apk = res.latestRelease.apkAssetUrl.orEmpty()
+                                if (res.isNewerAvailable &&
+                                    (apk.startsWith("https://", ignoreCase = true) || apk.startsWith("http://", ignoreCase = true))
+                                ) {
+                                    startDownloadAndInstall(res.latestRelease)
+                                }
+                            }
                         }
                     }
                 )

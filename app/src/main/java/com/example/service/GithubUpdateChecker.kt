@@ -807,7 +807,7 @@ object GithubUpdateChecker {
         }
 
         val owner = slug.substringBefore('/')
-        val releasesApiUrl = "https://api.github.com/repos/$slug/releases?per_page=10"
+        val releasesApiUrl = "https://api.github.com/repos/$slug/releases?per_page=20"
 
         try {
             val (code, body) = executeGithubGet(releasesApiUrl, token)
@@ -854,6 +854,9 @@ object GithubUpdateChecker {
                         )
                     }
 
+                    val webLatest = fetchLatestReleaseWebFallback(slug, currentVersion, token)
+                    if (webLatest != null) return@withContext webLatest
+
                     val tagsResult = fetchTagsFallback(slug, currentVersion, token)
                     if (tagsResult != null) return@withContext tagsResult
 
@@ -867,11 +870,22 @@ object GithubUpdateChecker {
                 }
 
                 HttpURLConnection.HTTP_NOT_FOUND -> {
+                    val webLatest = fetchLatestReleaseWebFallback(slug, currentVersion, token)
+                    if (webLatest != null) return@withContext webLatest
+
                     val discoveredRepos = fetchOwnerPublicRepos(owner, token)
                     val matchingRepo = discoveredRepos.firstOrNull {
                         it.contains("mengi", ignoreCase = true) || it.contains("sms", ignoreCase = true)
                     }
                     if (matchingRepo != null && !matchingRepo.equals(slug, ignoreCase = true)) {
+                        val altWeb = fetchLatestReleaseWebFallback(matchingRepo, currentVersion, token)
+                        if (altWeb != null) {
+                            return@withContext altWeb.copy(
+                                latestRelease = altWeb.latestRelease.copy(discoveredUserRepos = discoveredRepos),
+                                statusNoticeSw = "Hazina imependekezwa: $matchingRepo",
+                                statusNoticeEn = "Suggested repository: $matchingRepo"
+                            )
+                        }
                         val altCommits = fetchCommitsFallback(matchingRepo, currentVersion, token)
                         if (altCommits != null) {
                             return@withContext altCommits.copy(
@@ -887,7 +901,10 @@ object GithubUpdateChecker {
                     )
                 }
 
-                HttpURLConnection.HTTP_UNAUTHORIZED, HttpURLConnection.HTTP_FORBIDDEN -> {
+                HttpURLConnection.HTTP_UNAUTHORIZED, HttpURLConnection.HTTP_FORBIDDEN, 429 -> {
+                    // Bypass GitHub REST API rate limits (60 req/hr unauthenticated) via direct web redirect
+                    val webLatest = fetchLatestReleaseWebFallback(slug, currentVersion, token)
+                    if (webLatest != null) return@withContext webLatest
                     return@withContext GithubUpdateCheckResult.Error(
                         messageSw = "GitHub imezuia ombi (HTTP $code). Jaribu tena baadaye au weka Access Token.",
                         messageEn = "GitHub denied request (HTTP $code). Try again later or add an Access Token."
@@ -895,6 +912,8 @@ object GithubUpdateChecker {
                 }
 
                 else -> {
+                    val webLatest = fetchLatestReleaseWebFallback(slug, currentVersion, token)
+                    if (webLatest != null) return@withContext webLatest
                     return@withContext GithubUpdateCheckResult.Error(
                         messageSw = "Hitilafu ya GitHub API (HTTP $code). Tafadhali jaribu tena.",
                         messageEn = "GitHub API error (HTTP $code). Please retry."
@@ -902,11 +921,104 @@ object GithubUpdateChecker {
                 }
             }
         } catch (_: Exception) {
+            val webLatest = fetchLatestReleaseWebFallback(slug, currentVersion, token)
+            if (webLatest != null) return@withContext webLatest
             return@withContext GithubUpdateCheckResult.Error(
                 messageSw = "Hakuna intaneti ya kukagua GitHub sasa. Washa data/Wi-Fi na ujaribu tena.",
                 messageEn = "Unable to reach GitHub right now. Check your internet connection and retry."
             )
         }
+    }
+
+    /**
+     * Extracts the GitHub release tag from a redirected `/releases/tag/<tag>` URL.
+     */
+    fun extractTagFromReleaseUrl(urlString: String): String? {
+        val trimmed = urlString.trim()
+        if (trimmed.isEmpty()) return null
+        val marker = "/releases/tag/"
+        val idx = trimmed.indexOf(marker, ignoreCase = true)
+        if (idx < 0) return null
+        val rawTag = trimmed.substring(idx + marker.length)
+            .substringBefore('?')
+            .substringBefore('#')
+            .trim('/')
+        if (rawTag.isBlank()) return null
+        return runCatching {
+            java.net.URLDecoder.decode(rawTag, "UTF-8").trim()
+        }.getOrDefault(rawTag).takeIf { it.isNotBlank() }
+    }
+
+    /**
+     * Zero-API-rate-limit release discovery via `https://github.com/<slug>/releases/latest` redirect.
+     * Works reliably even when mobile carrier IPs exhaust GitHub's 60 req/hr unauthenticated REST quota.
+     */
+    private fun fetchLatestReleaseWebFallback(
+        slug: String,
+        currentVersion: String,
+        token: String
+    ): GithubUpdateCheckResult.Success? {
+        return runCatching {
+            var currentUrl = "https://github.com/$slug/releases/latest"
+            var resolvedTag: String? = null
+            var hops = 0
+            while (hops < 6) {
+                val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                    instanceFollowRedirects = false
+                    requestMethod = "HEAD"
+                    connectTimeout = 7000
+                    readTimeout = 7000
+                    setRequestProperty("User-Agent", "MengiTex-OTA/${BuildConfig.VERSION_NAME}")
+                    if (token.isNotBlank() && shouldSendAuthHeader(currentUrl)) {
+                        setRequestProperty("Authorization", "Bearer $token")
+                    }
+                }
+                var status = -1
+                var locationHeader: String? = null
+                try {
+                    status = conn.responseCode
+                    locationHeader = conn.getHeaderField("Location")
+                } finally {
+                    conn.disconnect()
+                }
+                if (status in 300..399 && !locationHeader.isNullOrBlank()) {
+                    currentUrl = URL(URL(currentUrl), locationHeader).toString()
+                }
+                val candidateTag = extractTagFromReleaseUrl(currentUrl)
+                if (!candidateTag.isNullOrBlank()) {
+                    resolvedTag = candidateTag
+                    break
+                }
+                if (status !in 300..399) break
+                hops++
+            }
+            val tag = resolvedTag ?: return null
+            val probedApk = probeDirectReleaseApkAsset(slug, tag, token, includeLatestRedirect = true)
+            val release = GithubReleaseInfo(
+                tagName = tag,
+                releaseName = "MengiTex $tag",
+                bodyNotes = "Toleo rasmi la MengiTex $tag kutoka github.com/$slug",
+                htmlUrl = "https://github.com/$slug/releases/tag/$tag",
+                publishedAt = "GitHub Release",
+                isPrerelease = tag.contains('-'),
+                apkAssetUrl = probedApk?.downloadUrl,
+                apkAssetName = probedApk?.name,
+                apkSizeBytes = probedApk?.sizeBytes ?: 0L,
+                apkApiAssetUrl = probedApk?.apiAssetUrl
+            )
+            GithubUpdateCheckResult.Success(
+                currentVersion = currentVersion,
+                latestRelease = release,
+                isNewerAvailable = isRemoteVersionNewer(currentVersion, tag),
+                recentReleases = listOf(release),
+                statusNoticeSw = if (probedApk == null) {
+                    "Toleo $tag lipo GitHub, lakini faili la .apk bado halijaambatanishwa."
+                } else null,
+                statusNoticeEn = if (probedApk == null) {
+                    "Release $tag is on GitHub, but no .apk file is attached yet."
+                } else null
+            )
+        }.getOrNull()
     }
 
     private fun fetchOwnerPublicRepos(owner: String, token: String): List<String> {

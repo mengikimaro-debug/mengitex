@@ -6,6 +6,8 @@ on:
   release:
     types: [published, created]
   push:
+    branches:
+      - main
     tags:
       - 'v*'
       - 'V*'
@@ -19,6 +21,10 @@ on:
         description: 'Optional monotonic Android versionCode override'
         required: false
         default: ''
+
+concurrency:
+  group: mengitex-apk-release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -45,14 +51,19 @@ jobs:
           RUN_NUM: ${{ github.run_number }}
         run: |
           GRADLE_VER=$(grep -E '^\s*\?: "[0-9]+\.[0-9]+\.[0-9]+' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/' || true)
-          GRADLE_VER=${GRADLE_VER:-10.0.0}
+          GRADLE_VER=${GRADLE_VER:-11.0.0}
+
+          IS_TAG_REF=false
+          if echo "$FULL_REF" | grep -q '^refs/tags/'; then
+            IS_TAG_REF=true
+          fi
 
           RAW_TAG=""
           if [ -n "$INPUT_TAG" ]; then
             RAW_TAG="$INPUT_TAG"
           elif [ -n "$EVENT_TAG" ]; then
             RAW_TAG="$EVENT_TAG"
-          elif echo "$FULL_REF" | grep -q '^refs/tags/'; then
+          elif [ "$IS_TAG_REF" = "true" ]; then
             RAW_TAG="$REF_NAME"
           else
             RAW_TAG="v${GRADLE_VER}"
@@ -61,7 +72,7 @@ jobs:
           # Strip whitespace and invalid characters so GitHub release tag_name is always well-formed
           SANITIZED_TAG=$(printf '%s' "$RAW_TAG" | tr -d '[:space:]' | tr -cd 'A-Za-z0-9._+-' | sed -E 's/\.\.+/./g; s/^[._+-]+//; s/[._+-]+$//')
 
-          # For manual workflow_dispatch runs, enforce a clean semver tag (e.g. v10.0.0)
+          # For manual workflow_dispatch runs, enforce a clean semver tag (e.g. v11.0.0)
           if [ -n "$INPUT_TAG" ]; then
             if ! echo "$SANITIZED_TAG" | grep -qE '^[vV]?[0-9]+\.[0-9]+'; then
               EXTRACTED=$(printf '%s' "$RAW_TAG" | grep -oE '[vV]?[0-9]+\.[0-9]+(\.[0-9]+)?([._+-][A-Za-z0-9._-]+)?' | head -n1 || true)
@@ -85,7 +96,10 @@ jobs:
               IS_IMMUTABLE=$(printf '%s' "$EXISTING_JSON" | jq -r '.immutable // false')
               IS_DRAFT=$(printf '%s' "$EXISTING_JSON" | jq -r '.draft // false')
               HAS_APK=$(printf '%s' "$EXISTING_JSON" | jq -r '[.assets[]?.name | select(endswith(".apk"))] | length')
-              if [ "$IS_IMMUTABLE" = "true" ] && [ "$IS_DRAFT" != "true" ]; then
+              if [ "${HAS_APK:-0}" -gt 0 ] && [ "$IS_DRAFT" != "true" ] && [ "$EVENT_NAME" = "push" ] && [ "$IS_TAG_REF" != "true" ]; then
+                echo "Release ${SANITIZED_TAG} already exists with APK asset(s); skipping duplicate branch push."
+                RELEASE_MODE="skip"
+              elif [ "$IS_IMMUTABLE" = "true" ] && [ "$IS_DRAFT" != "true" ]; then
                 if [ "${HAS_APK:-0}" -gt 0 ] && [ "$EVENT_NAME" = "release" ]; then
                   echo "Release ${SANITIZED_TAG} is immutable and already has APK asset(s) attached; skipping duplicate run."
                   RELEASE_MODE="skip"
@@ -115,12 +129,12 @@ jobs:
             MAJOR=$(printf '%s' "$CLEAN_VER" | cut -d. -f1 | tr -cd '0-9')
             MINOR=$(printf '%s' "$CLEAN_VER" | cut -d. -f2 | tr -cd '0-9')
             PATCH=$(printf '%s' "$CLEAN_VER" | cut -d. -f3 | cut -d- -f1 | cut -d+ -f1 | tr -cd '0-9')
-            MAJOR=${MAJOR:-9}
+            MAJOR=${MAJOR:-11}
             MINOR=${MINOR:-0}
             PATCH=${PATCH:-0}
             BASE_CODE=$(( MAJOR * 1000000 + MINOR * 10000 + PATCH * 100 ))
-            if [ "$BASE_CODE" -lt 10000000 ]; then
-              BASE_CODE=10000000
+            if [ "$BASE_CODE" -lt 11000000 ]; then
+              BASE_CODE=11000000
             fi
             RUN_OFFSET=$(( ${RUN_NUM:-0} % 99 ))
             FINAL_CODE=$(( BASE_CODE + RUN_OFFSET ))
@@ -210,7 +224,7 @@ jobs:
           path: release_apks/*.apk
 
       - name: Publish APK to GitHub Release (Immutable-Release Safe)
-        if: steps.meta.outputs.release_mode != 'skip' && (github.event_name == 'release' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/'))
+        if: steps.meta.outputs.release_mode != 'skip' && (github.event_name == 'release' || github.event_name == 'workflow_dispatch' || github.event_name == 'push')
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}

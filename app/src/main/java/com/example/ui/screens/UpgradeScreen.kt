@@ -399,28 +399,38 @@ fun UpgradeScreen(
         }
     }
 
-    val runLiveCheck: (String, GithubUpdateChannel) -> Unit = { targetRepo, targetChannel ->
-        checkJob?.cancel()
-        isChecking = true
-        actionFeedback = null
-        checkJob = scope.launch {
-            val res = GithubUpdateChecker.checkLatestRelease(
-                context = context,
-                rawRepoInput = targetRepo,
-                channel = targetChannel
-            )
-            checkResult = res
-            installedVersion = GithubUpdateChecker.getInstalledAppVersionName(context)
-            isChecking = false
-            if (res is GithubUpdateCheckResult.Success) {
-                onCacheLatestRelease(res.latestRelease)
+    val runLiveCheck: (String, GithubUpdateChannel, ((GithubUpdateCheckResult.Success) -> Unit)?) -> Unit =
+        { targetRepo, targetChannel, onSuccessCallback ->
+            checkJob?.cancel()
+            isChecking = true
+            if (onSuccessCallback == null) {
+                actionFeedback = null
             }
+            checkJob = scope.launch {
+                val res = GithubUpdateChecker.checkLatestRelease(
+                    context = context,
+                    rawRepoInput = targetRepo,
+                    channel = targetChannel
+                )
+                checkResult = res
+                installedVersion = GithubUpdateChecker.getInstalledAppVersionName(context)
+                isChecking = false
+                if (res is GithubUpdateCheckResult.Success) {
+                    onCacheLatestRelease(res.latestRelease)
+                    onSuccessCallback?.invoke(res)
+                }
+            }
+        }
+
+    LaunchedEffect(systemUpgradeState.isRunning) {
+        if (!systemUpgradeState.isRunning && isUpgradingAllSystems) {
+            isUpgradingAllSystems = false
         }
     }
 
     LaunchedEffect(Unit) {
         if (checkResult == null) {
-            runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel)
+            runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel, null)
         }
     }
 
@@ -451,35 +461,44 @@ fun UpgradeScreen(
         )
     }
 
+    val cachedRelease: GithubReleaseInfo? = if (
+        settings.githubCachedLatestTag.isNotBlank() &&
+        !GithubUpdateChecker.isRemoteVersionNewer(settings.githubCachedLatestTag, installedVersion)
+    ) {
+        GithubReleaseInfo(
+            tagName = settings.githubCachedLatestTag,
+            releaseName = settings.githubCachedReleaseName.ifBlank { "MengiTex ${settings.githubCachedLatestTag}" },
+            bodyNotes = settings.githubCachedReleaseNotes,
+            htmlUrl = settings.githubCachedReleaseUrl.ifBlank {
+                GithubUpdateChecker.buildRepoReleasesWebUrl(settings.githubUpdateRepo)
+            },
+            publishedAt = settings.githubCachedPublishedAt,
+            isPrerelease = settings.githubUpdateChannel == GithubUpdateChannel.PRE_RELEASE,
+            apkAssetUrl = settings.githubCachedApkUrl.takeIf {
+                it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true)
+            },
+            apkAssetName = settings.githubCachedApkName.takeIf { it.isNotBlank() }
+                ?: defaultFallbackRelease.apkAssetName,
+            apkSizeBytes = if (settings.githubCachedApkSizeBytes > 0L) {
+                settings.githubCachedApkSizeBytes
+            } else {
+                0L
+            }
+        )
+    } else null
+
     val activeRelease: GithubReleaseInfo = when (val res = checkResult) {
-        is GithubUpdateCheckResult.Success -> res.latestRelease
-        else -> if (
-            settings.githubCachedLatestTag.isNotBlank() &&
-            !GithubUpdateChecker.isRemoteVersionNewer(settings.githubCachedLatestTag, installedVersion)
-        ) {
-            GithubReleaseInfo(
-                tagName = settings.githubCachedLatestTag,
-                releaseName = settings.githubCachedReleaseName.ifBlank { "MengiTex ${settings.githubCachedLatestTag}" },
-                bodyNotes = settings.githubCachedReleaseNotes,
-                htmlUrl = settings.githubCachedReleaseUrl.ifBlank {
-                    GithubUpdateChecker.buildRepoReleasesWebUrl(settings.githubUpdateRepo)
-                },
-                publishedAt = settings.githubCachedPublishedAt,
-                isPrerelease = settings.githubUpdateChannel == GithubUpdateChannel.PRE_RELEASE,
-                apkAssetUrl = settings.githubCachedApkUrl.takeIf {
-                    it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true)
-                },
-                apkAssetName = settings.githubCachedApkName.takeIf { it.isNotBlank() }
-                    ?: defaultFallbackRelease.apkAssetName,
-                apkSizeBytes = if (settings.githubCachedApkSizeBytes > 0L) {
-                    settings.githubCachedApkSizeBytes
-                } else {
-                    0L
-                }
-            )
-        } else {
-            defaultFallbackRelease
+        is GithubUpdateCheckResult.Success -> {
+            val live = res.latestRelease
+            if (cachedRelease != null &&
+                GithubUpdateChecker.isRemoteVersionNewer(live.tagName, cachedRelease.tagName)
+            ) {
+                cachedRelease
+            } else {
+                live
+            }
         }
+        else -> cachedRelease ?: defaultFallbackRelease
     }
 
     val hasApkAsset = !activeRelease.apkAssetUrl.isNullOrBlank() &&
@@ -578,7 +597,7 @@ fun UpgradeScreen(
         }
     }
 
-    val startDownloadAndInstall: (GithubReleaseInfo) -> Unit = { targetRelease ->
+    fun startDownloadAndInstall(targetRelease: GithubReleaseInfo) {
         if (!isDownloadingApk && !isSelfInstalling) {
             val targetUrl = targetRelease.apkAssetUrl.orEmpty()
             val staged = pendingInstallApkFile
@@ -602,11 +621,26 @@ fun UpgradeScreen(
                         isUpgradingAllSystems = false
                         allSystemsUpgradedDone = true
                         actionFeedback = msg
+                        runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel) { res ->
+                            val apk = res.latestRelease.apkAssetUrl.orEmpty()
+                            if (res.isNewerAvailable &&
+                                (apk.startsWith("https://", ignoreCase = true) || apk.startsWith("http://", ignoreCase = true))
+                            ) {
+                                startDownloadAndInstall(res.latestRelease)
+                            }
+                        }
                     }
                 } else {
                     isUpgradingAllSystems = false
                     allSystemsUpgradedDone = true
-                    runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel)
+                    runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel) { res ->
+                        val apk = res.latestRelease.apkAssetUrl.orEmpty()
+                        if (res.isNewerAvailable &&
+                            (apk.startsWith("https://", ignoreCase = true) || apk.startsWith("http://", ignoreCase = true))
+                        ) {
+                            startDownloadAndInstall(res.latestRelease)
+                        }
+                    }
                 }
             } else {
                 GithubUpdateChecker.markAutoTriggeredForTag(targetRelease.tagName)
@@ -708,7 +742,7 @@ fun UpgradeScreen(
                 ) {
                     IconButton(
                         onClick = {
-                            runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel)
+                            runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel, null)
                         },
                         enabled = !isChecking && !ctaBusy,
                         modifier = Modifier
@@ -938,20 +972,32 @@ fun UpgradeScreen(
                                     isUpgradingAllSystems = false
                                     allSystemsUpgradedDone = true
                                     actionFeedback = summaryMsg
+                                    runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel) { res ->
+                                        val apk = res.latestRelease.apkAssetUrl.orEmpty()
+                                        if (res.isNewerAvailable &&
+                                            (apk.startsWith("https://", ignoreCase = true) || apk.startsWith("http://", ignoreCase = true))
+                                        ) {
+                                            startDownloadAndInstall(res.latestRelease)
+                                        }
+                                    }
                                 }
                             } else {
                                 isUpgradingAllSystems = false
                                 allSystemsUpgradedDone = true
-                                runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel)
-                            }
-                            if (hasApkAsset && isNewerAvailable) {
-                                startDownloadAndInstall(activeRelease)
+                                runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel) { res ->
+                                    val apk = res.latestRelease.apkAssetUrl.orEmpty()
+                                    if (res.isNewerAvailable &&
+                                        (apk.startsWith("https://", ignoreCase = true) || apk.startsWith("http://", ignoreCase = true))
+                                    ) {
+                                        startDownloadAndInstall(res.latestRelease)
+                                    }
+                                }
                             }
                         },
                         onUpgradeSinglePart = { partId ->
                             onUpgradeSinglePart(partId)
                             if (partId == SystemPartId.OTA_INSTALLER) {
-                                runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel)
+                                runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel, null)
                             }
                         }
                     )
@@ -1241,7 +1287,7 @@ fun UpgradeScreen(
                                 if (isErr && !isChecking) {
                                     TextButton(
                                         onClick = {
-                                            runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel)
+                                            runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel, null)
                                         }
                                     ) {
                                         Text(
@@ -1348,7 +1394,7 @@ fun UpgradeScreen(
                                                 .background(bg)
                                                 .clickable {
                                                     onUpdateChannelChange(ch)
-                                                    runLiveCheck(settings.githubUpdateRepo, ch)
+                                                    runLiveCheck(settings.githubUpdateRepo, ch, null)
                                                 }
                                                 .padding(horizontal = 12.dp, vertical = 8.dp)
                                                 .testTag("upgrade_hub_channel_${ch.name.lowercase()}"),
@@ -1435,7 +1481,7 @@ fun UpgradeScreen(
                                         AssistChip(
                                             onClick = {
                                                 onUpdateRepoChange(repoName)
-                                                runLiveCheck(repoName, settings.githubUpdateChannel)
+                                                runLiveCheck(repoName, settings.githubUpdateChannel, null)
                                             },
                                             border = null,
                                             colors = AssistChipDefaults.assistChipColors(
@@ -1755,7 +1801,7 @@ fun UpgradeScreen(
                         GithubUpdateChecker.saveGithubToken(context, tokenDraft)
                         onUpdateRepoChange(normalized)
                         showEditRepoDialog = false
-                        runLiveCheck(normalized, settings.githubUpdateChannel)
+                        runLiveCheck(normalized, settings.githubUpdateChannel, null)
                     }
                 ) {
                     Text(if (isSw) "Hifadhi na Kagua" else "Save & Check")

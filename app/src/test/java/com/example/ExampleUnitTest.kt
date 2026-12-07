@@ -27,8 +27,10 @@ class ExampleUnitTest {
 
     @Test
     fun versionComparisonAndRepoNormalizationWork() {
-        assertEquals("10.0.0", BuildConfig.VERSION_NAME)
-        assertTrue(BuildConfig.VERSION_CODE >= 10_000_000)
+        assertEquals("11.0.0", BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE >= 11_000_000)
+        assertTrue(GithubUpdateChecker.isRemoteVersionNewer("10.0.0", "v11.0.0"))
+        assertFalse(GithubUpdateChecker.isRemoteVersionNewer("11.0.0", "v10.0.0"))
         assertTrue(GithubUpdateChecker.isRemoteVersionNewer("9.0.0", "v10.0.0"))
         assertFalse(GithubUpdateChecker.isRemoteVersionNewer("10.0.0", "v9.0.0"))
         assertFalse(GithubUpdateChecker.isRemoteVersionNewer("10.0.0", "v10.0"))
@@ -36,8 +38,19 @@ class ExampleUnitTest {
         assertTrue(GithubUpdateChecker.isRemoteVersionNewer("10.0.0-beta.1", "v10.0.0-beta.2"))
         assertTrue(GithubUpdateChecker.isRemoteVersionNewer("10.0.0-beta.2", "v10.0.0"))
         assertFalse(GithubUpdateChecker.isRemoteVersionNewer("10.0.0", "v10.0.0-beta.2"))
-        assertTrue(GithubUpdateChecker.compareVersions("v10.1.0", "v10.0.9") > 0)
-        assertEquals(0, GithubUpdateChecker.compareVersions("10.0.0", "v10.0"))
+        assertTrue(GithubUpdateChecker.compareVersions("v11.1.0", "v11.0.9") > 0)
+        assertEquals(0, GithubUpdateChecker.compareVersions("11.0.0", "v11.0"))
+        assertEquals(
+            "v11.0.0",
+            GithubUpdateChecker.extractTagFromReleaseUrl("https://github.com/mengikimaro-debug/mengitex/releases/tag/v11.0.0")
+        )
+        assertEquals(
+            "v11.0.0-beta.1",
+            GithubUpdateChecker.extractTagFromReleaseUrl("https://github.com/mengikimaro-debug/mengitex/releases/tag/v11.0.0-beta.1?ref=ota")
+        )
+        assertNull(
+            GithubUpdateChecker.extractTagFromReleaseUrl("https://github.com/mengikimaro-debug/mengitex/releases")
+        )
         assertTrue(GithubUpdateChecker.isRemoteVersionNewer("3.0.0", "v3.1.0"))
         assertTrue(GithubUpdateChecker.isRemoteVersionNewer("3.1.0", "v3.2.0"))
         assertFalse(GithubUpdateChecker.isRemoteVersionNewer("3.2.0", "v3.2.0"))

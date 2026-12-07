@@ -4388,7 +4388,15 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         allowAutoOtaInstall: Boolean = false
     ) {
         recordUserInteraction()
-        if (_uiState.value.systemUpgradeState.isRunning) return
+        if (_uiState.value.systemUpgradeState.isRunning) {
+            onDone?.invoke(
+                msg(
+                    "Maboresho ya mfumo tayari yanaendelea...",
+                    "System upgrade is already in progress..."
+                )
+            )
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
             _uiState.update { state ->
                 state.copy(
