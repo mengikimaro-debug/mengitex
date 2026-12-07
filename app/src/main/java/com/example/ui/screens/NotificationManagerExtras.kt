@@ -163,11 +163,11 @@ internal fun NotificationLedColorPicker(
 ) {
     val swatches = remember(isSw) {
         listOf(
-            0xFF33496EL to (if (isSw) "Bluu Tulivu" else "Slate Navy"),
-            0xFF4F5D75L to (if (isSw) "Kijivu Tulivu" else "Slate Grey"),
-            0xFF7D5342L to (if (isSw) "Udongo Tulivu" else "Muted Terracotta"),
-            0xFF8C3B38L to (if (isSw) "Nyekundu Tulivu" else "Dusty Crimson"),
-            0xFFA8A59DL to (if (isSw) "Jiwe Tulivu" else "Muted Stone")
+            0xFF5A606BL to (if (isSw) "Kijivu cha Moshi (Smoke Grey)" else "Smoke Grey"),
+            0xFF14161AL to (if (isSw) "Nyeusi Tii (Jet Black)" else "Jet Black"),
+            0xFFC4162EL to (if (isSw) "Nyekundu ya Cherry" else "Cherry Red"),
+            0xFF7A1424L to (if (isSw) "Cherry Nzito" else "Deep Cherry"),
+            0xFFA0A5B0L to (if (isSw) "Kijivu Chepesi" else "Ash Grey")
         )
     }
 

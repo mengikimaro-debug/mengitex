@@ -18,5 +18,5 @@
         <item name="android:windowLightStatusBar">true</item>
     </style>
 
-    <color name="mengitex_launch_bg">#B0B8C0</color>
+    <color name="mengitex_launch_bg">#FFFFFF</color>
 </resources>

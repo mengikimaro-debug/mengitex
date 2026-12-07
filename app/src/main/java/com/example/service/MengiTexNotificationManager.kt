@@ -192,7 +192,7 @@ object MengiTexNotificationManager {
                 "Personal SMS alerts"
             }
             enableLights(true)
-            lightColor = 0xFF33496E.toInt()
+            lightColor = 0xFF5A606B.toInt()
             setShowBadge(true)
             enableVibration(true)
             setSound(defaultRingtoneUri, audioAttrs)
@@ -213,7 +213,7 @@ object MengiTexNotificationManager {
                 "M-Pesa, Mixx/Tigo Pesa, Airtel Money, Banks, LUKU and OTP verification codes"
             }
             enableLights(true)
-            lightColor = 0xFF33496E.toInt()
+            lightColor = 0xFF5A606B.toInt()
             setShowBadge(true)
             enableVibration(true)
             setSound(defaultRingtoneUri, audioAttrs)
@@ -235,7 +235,7 @@ object MengiTexNotificationManager {
             }
             lockscreenVisibility = NotificationCompat.VISIBILITY_PRIVATE
             enableLights(true)
-            lightColor = 0xFF4F5D75.toInt()
+            lightColor = 0xFF5A606B.toInt()
             setShowBadge(true)
             enableVibration(true)
             setSound(defaultRingtoneUri, audioAttrs)
@@ -822,7 +822,7 @@ object MengiTexNotificationManager {
         val title = if (isSw) "SMS Imefika ✓✓ • $recipientName" else "SMS Delivered ✓✓ • $recipientName"
         val notification = NotificationCompat.Builder(context, CHANNEL_DELIVERY_REPORTS)
             .setSmallIcon(R.drawable.ic_pop_message)
-            .setColor(0xFF1B5D6E.toInt())
+            .setColor(0xFF5A606B.toInt())
             .setContentTitle(title)
             .setContentText(statusNote)
             .setAutoCancel(true)
@@ -1003,14 +1003,14 @@ object MengiTexNotificationManager {
         val canvas = Canvas(bmp)
 
         val palettes = if (isProtectedTxn) {
-            listOf(0xFF2F4354.toInt())
+            listOf(0xFF5A121F.toInt())
         } else {
             listOf(
-                0xFF2F4354.toInt(),
-                0xFF3E3854.toInt(),
-                0xFF4F4037.toInt(),
-                0xFF3D4754.toInt(),
-                0xFF443B4E.toInt()
+                0xFF1A1C21.toInt(),
+                0xFF282C34.toInt(),
+                0xFF42101A.toInt(),
+                0xFF333842.toInt(),
+                0xFF701423.toInt()
             )
         }
         val solidColor = palettes[(key.hashCode() and 0x7FFFFFFF) % palettes.size]
@@ -1027,7 +1027,7 @@ object MengiTexNotificationManager {
             else -> "${words[0].first()}${words[1].first()}".uppercase()
         }
 
-        val matteInk = 0xFFC5C2BA.toInt()
+        val matteInk = 0xFFF3F4F6.toInt()
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = matteInk
             textSize = 46f
@@ -1039,7 +1039,7 @@ object MengiTexNotificationManager {
 
         val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = matteInk }
         val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (isProtectedTxn) 0xFF544133.toInt() else 0xFF2F4354.toInt()
+            color = if (isProtectedTxn) 0xFFC4162E.toInt() else 0xFF30353E.toInt()
         }
         canvas.drawCircle(size - 24f, size - 24f, 18f, ringPaint)
         canvas.drawCircle(size - 24f, size - 24f, 13f, dotPaint)

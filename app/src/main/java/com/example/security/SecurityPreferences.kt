@@ -130,7 +130,7 @@ data class SecuritySettings(
     val notifRepeatCount: Int = 0,
     val notifRepeatIntervalMinutes: Int = 5,
     val inAppPopDurationSeconds: Int = 5,
-    val notifLedColorArgb: Long = 0xFF334E68L,
+    val notifLedColorArgb: Long = 0xFF5A606BL,
     val notifActionCopyOtpEnabled: Boolean = true,
     val notifActionCallEnabled: Boolean = false,
     val notifActionDeleteEnabled: Boolean = false,
@@ -348,7 +348,7 @@ class SecurityPreferences(private val context: Context) {
             notifRepeatCount = (prefs[Keys.NOTIF_REPEAT_COUNT] ?: 0).coerceIn(0, 5),
             notifRepeatIntervalMinutes = (prefs[Keys.NOTIF_REPEAT_INTERVAL_MIN] ?: 5).coerceIn(1, 30),
             inAppPopDurationSeconds = (prefs[Keys.IN_APP_POP_DURATION_SEC] ?: 5).coerceIn(2, 15),
-            notifLedColorArgb = prefs[Keys.NOTIF_LED_COLOR_ARGB] ?: 0xFF334E68L,
+            notifLedColorArgb = prefs[Keys.NOTIF_LED_COLOR_ARGB] ?: 0xFF5A606BL,
             notifActionCopyOtpEnabled = prefs[Keys.NOTIF_ACTION_COPY_OTP] ?: true,
             notifActionCallEnabled = prefs[Keys.NOTIF_ACTION_CALL] ?: false,
             notifActionDeleteEnabled = prefs[Keys.NOTIF_ACTION_DELETE] ?: false,
@@ -847,7 +847,7 @@ class SecurityPreferences(private val context: Context) {
             p[Keys.NOTIF_RINGTONE_NAME] = ""
             p[Keys.NOTIF_VIBRATE_PATTERN] = NotificationVibratePattern.DOUBLE.name
             p[Keys.NOTIF_LED_ENABLED] = true
-            p[Keys.NOTIF_LED_COLOR_ARGB] = 0xFF334E68L
+            p[Keys.NOTIF_LED_COLOR_ARGB] = 0xFF5A606BL
             p[Keys.NOTIF_HEADS_UP_ENABLED] = true
             p[Keys.NOTIF_BADGE_ENABLED] = true
             p[Keys.NOTIF_WAKE_SCREEN] = true

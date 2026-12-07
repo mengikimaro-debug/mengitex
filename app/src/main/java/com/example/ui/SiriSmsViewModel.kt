@@ -2982,7 +2982,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                     notifRingtoneName = "",
                     notifVibratePattern = NotificationVibratePattern.DOUBLE,
                     notifLedEnabled = true,
-                    notifLedColorArgb = 0xFF334E68L,
+                    notifLedColorArgb = 0xFF5A606BL,
                     notifHeadsUpEnabled = true,
                     notifBadgeEnabled = true,
                     notifWakeScreenEnabled = true,
