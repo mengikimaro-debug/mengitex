@@ -45,9 +45,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -501,15 +503,36 @@ fun InboxAndReportsScreen(
     onSetPinConversations: (Set<String>, Boolean) -> Unit = { _, _ -> },
     pinnedChats: Map<String, Long> = emptyMap(),
     onShowMessage: (String) -> Unit = {},
-    onQuickCompose: () -> Unit
+    onQuickCompose: () -> Unit,
+    listState: LazyListState = rememberLazyListState(),
+    externalSearchQuery: String? = null,
+    onExternalSearchQueryChange: ((String) -> Unit)? = null,
+    externalDismissedDefaultBanner: Boolean? = null,
+    onExternalDismissDefaultBanner: (() -> Unit)? = null
 ) {
     val s = LocalAppStrings.current
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val isSw = settings.language == AppLanguage.SW
-    var searchQuery by remember { mutableStateOf("") }
+    var internalSearchQuery by remember { mutableStateOf("") }
+    val searchQuery = externalSearchQuery ?: internalSearchQuery
+    val updateSearchQuery: (String) -> Unit = { next ->
+        if (onExternalSearchQueryChange != null) {
+            onExternalSearchQueryChange(next)
+        } else {
+            internalSearchQuery = next
+        }
+    }
     var searchScope by remember { mutableStateOf(SearchScope.ALL) }
-    var dismissedDefaultBanner by remember { mutableStateOf(false) }
+    var internalDismissedDefaultBanner by remember { mutableStateOf(false) }
+    val dismissedDefaultBanner = externalDismissedDefaultBanner ?: internalDismissedDefaultBanner
+    val dismissDefaultBanner: () -> Unit = {
+        if (onExternalDismissDefaultBanner != null) {
+            onExternalDismissDefaultBanner()
+        } else {
+            internalDismissedDefaultBanner = true
+        }
+    }
     var inspectedProfileTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     var selectedThreadKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
     var popViewAnchorThread by remember { mutableStateOf<ConversationThread?>(null) }
@@ -693,6 +716,7 @@ fun InboxAndReportsScreen(
             .fillMaxSize()
     ) {
         LazyColumn(
+            state = listState,
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 112.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.fillMaxSize()
@@ -928,7 +952,7 @@ fun InboxAndReportsScreen(
                             BasicTextField(
                                 value = searchQuery,
                                 onValueChange = {
-                                    searchQuery = it
+                                    updateSearchQuery(it)
                                     if (it.isBlank()) searchScope = SearchScope.ALL
                                 },
                                 singleLine = true,
@@ -963,7 +987,7 @@ fun InboxAndReportsScreen(
                         ) {
                             IconButton(
                                 onClick = {
-                                    searchQuery = ""
+                                    updateSearchQuery("")
                                     searchScope = SearchScope.ALL
                                 },
                                 modifier = Modifier.size(24.dp)
@@ -1131,7 +1155,7 @@ fun InboxAndReportsScreen(
                                     modifier = Modifier.weight(1f)
                                 )
                                 IconButton(
-                                    onClick = { dismissedDefaultBanner = true },
+                                    onClick = dismissDefaultBanner,
                                     modifier = Modifier.size(28.dp)
                                 ) {
                                     Icon(

@@ -18,8 +18,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -98,11 +100,22 @@ fun ContactsScreen(
     onOpenConversation: (name: String, phone: String) -> Unit = { _, _ -> },
     onSaveContactName: (phone: String, newName: String) -> Unit = { _, _ -> },
     onShowMessage: (String) -> Unit = {},
-    onSendToSelected: () -> Unit
+    onSendToSelected: () -> Unit,
+    listState: LazyListState = rememberLazyListState(),
+    externalSearchQuery: String? = null,
+    onExternalSearchQueryChange: ((String) -> Unit)? = null
 ) {
     val s = LocalAppStrings.current
     val context = LocalContext.current
-    var search by remember { mutableStateOf("") }
+    var internalSearch by remember { mutableStateOf("") }
+    val search = externalSearchQuery ?: internalSearch
+    val updateSearch: (String) -> Unit = { next ->
+        if (onExternalSearchQueryChange != null) {
+            onExternalSearchQueryChange(next)
+        } else {
+            internalSearch = next
+        }
+    }
     var showAddDialog by remember { mutableStateOf(false) }
     var inspectedContact by remember { mutableStateOf<ContactItem?>(null) }
 
@@ -125,6 +138,7 @@ fun ContactsScreen(
             .fillMaxSize()
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(9.dp)
@@ -217,7 +231,7 @@ fun ContactsScreen(
                                 }
                                 BasicTextField(
                                     value = search,
-                                    onValueChange = { search = it },
+                                    onValueChange = updateSearch,
                                     singleLine = true,
                                     textStyle = MaterialTheme.typography.bodyMedium.copy(
                                         fontFamily = PlusJakartaSansFontFamily,
@@ -235,7 +249,7 @@ fun ContactsScreen(
                                 exit = mengiPopScaleExit()
                             ) {
                                 IconButton(
-                                    onClick = { search = "" },
+                                    onClick = { updateSearch("") },
                                     modifier = Modifier.size(24.dp)
                                 ) {
                                     Icon(

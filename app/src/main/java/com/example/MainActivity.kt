@@ -60,6 +60,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -93,6 +94,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -409,6 +411,11 @@ private fun MengiTexAppRoot(
     var showIconStealthDialog by remember { mutableStateOf(false) }
     var pendingExportPassphrase by remember { mutableStateOf<String?>(null) }
     var pendingImportedBackupPayload by remember { mutableStateOf<String?>(null) }
+    val inboxListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    val contactsListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    var inboxSearchQuery by rememberSaveable { mutableStateOf("") }
+    var contactsSearchQuery by rememberSaveable { mutableStateOf("") }
+    var dismissedDefaultSmsBanner by rememberSaveable { mutableStateOf(false) }
 
     // Live In-App Pop Message tracker (pops incoming SMS card with Pop Icon + Pop Reply)
     val sessionStartedAt = remember { System.currentTimeMillis() }
@@ -1345,7 +1352,12 @@ private fun MengiTexAppRoot(
                                                                     onSetPinConversations = viewModel::setPinConversations,
                                                                     pinnedChats = pinnedChats,
                                                                     onShowMessage = viewModel::showBanner,
-                                                                    onQuickCompose = { viewModel.openDestination(DrawerDestination.COMPOSE) }
+                                                                    onQuickCompose = { viewModel.openDestination(DrawerDestination.COMPOSE) },
+                                                                    listState = inboxListState,
+                                                                    externalSearchQuery = inboxSearchQuery,
+                                                                    onExternalSearchQueryChange = { inboxSearchQuery = it },
+                                                                    externalDismissedDefaultBanner = dismissedDefaultSmsBanner,
+                                                                    onExternalDismissDefaultBanner = { dismissedDefaultSmsBanner = true }
                                                                 )
                                                             }
 
@@ -1368,7 +1380,10 @@ private fun MengiTexAppRoot(
                                                                     )
                                                                 },
                                                                 onShowMessage = viewModel::showBanner,
-                                                                onSendToSelected = { viewModel.openDestination(DrawerDestination.COMPOSE) }
+                                                                onSendToSelected = { viewModel.openDestination(DrawerDestination.COMPOSE) },
+                                                                listState = contactsListState,
+                                                                externalSearchQuery = contactsSearchQuery,
+                                                                onExternalSearchQueryChange = { contactsSearchQuery = it }
                                                             )
                                                         }
                                                     }
