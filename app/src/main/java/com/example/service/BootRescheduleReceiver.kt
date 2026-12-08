@@ -6,12 +6,9 @@ import android.content.Intent
 import com.example.data.LiveSmsEventBus
 import com.example.data.MessageStatus
 import com.example.data.SiriSmsDatabase
-import com.example.data.SiriSmsRepository
-import com.example.security.HiddenVaultLogger
+import com.example.data.SmsInstantCache
 import com.example.security.SecurityPreferences
 import com.example.security.VaultCryptoManager
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /**
@@ -31,9 +28,9 @@ class BootRescheduleReceiver : BroadcastReceiver() {
         }
 
         val pendingResult = goAsync()
-        CoroutineScope(Dispatchers.IO).launch {
+        val appContext = context.applicationContext
+        ChatEngineRuntime.ioScope.launch {
             try {
-                val appContext = context.applicationContext
                 BackgroundEngineScheduler.ensureScheduled(appContext, forceReschedulePeriodic = true)
                 com.example.security.SmsAdBlockerEngine.warmModel(appContext)
                 val prefs = SecurityPreferences(appContext).getSnapshot()
@@ -48,11 +45,11 @@ class BootRescheduleReceiver : BroadcastReceiver() {
                     }
                 }
                 VaultCryptoManager.bindContext(appContext)
-                val crypto = VaultCryptoManager(appContext)
-                val logger = HiddenVaultLogger(appContext, crypto)
+                val crypto = ChatEngineRuntime.crypto(appContext)
+                val repo = ChatEngineRuntime.repository(appContext)
                 val dao = SiriSmsDatabase.getInstance(appContext).dao()
-                val repo = SiriSmsRepository(dao, crypto, logger)
                 val now = System.currentTimeMillis()
+                var dispatchedAny = false
 
                 val scheduled = dao.getScheduledMessagesOnce()
                 scheduled.forEach { entity ->
@@ -66,21 +63,26 @@ class BootRescheduleReceiver : BroadcastReceiver() {
                             status = MessageStatus.SENDING,
                             note = sendingNote
                         )
-                        com.example.data.SmsInstantCache.prependMessage(
-                            appContext,
-                            crypto,
-                            decrypted.copy(status = MessageStatus.SENDING, statusNote = sendingNote, timestamp = System.currentTimeMillis())
+                        SmsInstantCache.prependMessageMemoryOnly(
+                            decrypted.copy(
+                                status = MessageStatus.SENDING,
+                                statusNote = sendingNote,
+                                timestamp = System.currentTimeMillis()
+                            )
                         )
                         LiveSmsEventBus.emitStatusUpdate(decrypted.id, MessageStatus.SENDING, sendingNote)
 
-                        val sendResult = SmsDispatchManager.sendMultipartSms(
-                            context = appContext,
-                            messageId = decrypted.id,
-                            phoneNumber = decrypted.phoneNumber,
-                            body = decrypted.body,
-                            simSubId = decrypted.simSubId,
-                            requestDeliveryReport = prefs.deliveryReportsEnabled
-                        )
+                        val sendResult = ChatEngineRuntime.withThreadSendLock(decrypted.canonicalThreadKey) {
+                            SmsDispatchManager.sendMultipartSms(
+                                context = appContext,
+                                messageId = decrypted.id,
+                                phoneNumber = decrypted.phoneNumber,
+                                body = decrypted.body,
+                                simSubId = decrypted.simSubId,
+                                requestDeliveryReport = prefs.deliveryReportsEnabled
+                            )
+                        }
+                        dispatchedAny = true
                         if (sendResult.isFailure) {
                             val note = sendResult.exceptionOrNull()?.message ?: "Imeshindwa kutuma baada ya kuwaka"
                             repo.updateMessageStatus(
@@ -88,14 +90,18 @@ class BootRescheduleReceiver : BroadcastReceiver() {
                                 status = MessageStatus.FAILED,
                                 note = note
                             )
-                            com.example.data.SmsInstantCache.updateMessageStatus(
-                                appContext, crypto, decrypted.id, MessageStatus.FAILED, note
+                            SmsInstantCache.updateMessageStatus(
+                                appContext, crypto, decrypted.id, MessageStatus.FAILED, note, persistToDisk = false
                             )
                             LiveSmsEventBus.emitStatusUpdate(decrypted.id, MessageStatus.FAILED, note)
                         }
                     } else {
                         SmsDispatchManager.scheduleAlarmForSms(appContext, entity.id, targetTime)
                     }
+                }
+                if (dispatchedAny) {
+                    SmsInstantCache.flushMemoryToDiskNow(appContext, crypto)
+                    SiriSmsDatabase.checkpointWalSafely(appContext)
                 }
             } finally {
                 pendingResult.finish()

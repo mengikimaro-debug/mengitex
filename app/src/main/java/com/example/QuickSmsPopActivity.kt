@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -62,6 +63,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SimCard
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -78,6 +80,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -105,6 +108,7 @@ import com.example.data.SiriSmsRepository
 import com.example.data.SmsInstantCache
 import com.example.security.SecurityPreferences
 import com.example.security.SecuritySettings
+import com.example.service.AndroidSystemDbBridge
 import com.example.service.ChatEngineRuntime
 import com.example.service.ContactsLoader
 import com.example.service.DefaultAppRoleHelper
@@ -266,14 +270,15 @@ private fun QuickSmsPopViewContent(
     val detectedSims by produceState(initialValue = emptyList<DetectedSimCard>()) {
         value = withContext(Dispatchers.IO) { SimCardManager.detectSimCards(context) }
     }
+    val defaultResolvedSim = remember(detectedSims, settings.selectedSimSubId) {
+        SimCardManager.resolveEffectiveSimFromList(detectedSims, settings.selectedSimSubId)
+    }
     var selectedSimSubId by remember(settings.selectedSimSubId, detectedSims) {
-        val initial = detectedSims.firstOrNull { it.subscriptionId == settings.selectedSimSubId }?.subscriptionId
-            ?: detectedSims.firstOrNull()?.subscriptionId
-            ?: settings.selectedSimSubId
+        val initial = defaultResolvedSim?.subscriptionId ?: settings.selectedSimSubId
         mutableIntStateOf(initial)
     }
     val activeSim = remember(detectedSims, selectedSimSubId) {
-        detectedSims.firstOrNull { it.subscriptionId == selectedSimSubId } ?: detectedSims.firstOrNull()
+        SimCardManager.resolveEffectiveSimFromList(detectedSims, selectedSimSubId)
     }
 
     // Contacts for lookup & recipient search
@@ -315,8 +320,10 @@ private fun QuickSmsPopViewContent(
         else allMessages
             .asSequence()
             .filter { it.canonicalThreadKey == activeCanonicalKey }
+            .distinctBy { it.id }
             .sortedByDescending { it.timestamp }
             .take(50)
+            .map { LiveSmsEventBus.applyHigherStatusOverride(it) }
             .toList()
     }
 
@@ -359,12 +366,19 @@ private fun QuickSmsPopViewContent(
     }
 
     val liveStatusOverrides = remember { mutableStateMapOf<Long, String>() }
+    var lastSentMsgId by remember { mutableStateOf<Long?>(null) }
+    val currentThreadMsgIds by rememberUpdatedState(
+        remember(threadMessagesNewestFirst) { threadMessagesNewestFirst.mapTo(HashSet()) { it.id } }
+    )
 
     LaunchedEffect(Unit) {
         LiveSmsEventBus.statusUpdates.collect { update ->
-            liveStatusOverrides[update.messageId] = update.status
-            if (update.status == MessageStatus.FAILED) {
-                errorNotice = update.statusNote.ifBlank { if (isSw) "Imeshindwa kutuma" else "Send failed" }
+            val existing = liveStatusOverrides[update.messageId]
+            if (existing == null ||
+                update.status == MessageStatus.SENDING ||
+                LiveSmsEventBus.statusRank(update.status) >= LiveSmsEventBus.statusRank(existing)
+            ) {
+                liveStatusOverrides[update.messageId] = update.status
             }
         }
     }
@@ -403,6 +417,8 @@ private fun QuickSmsPopViewContent(
                 val threadKey = ContactsLoader.resolveCanonicalThreadKey(targetPhone, recipientName)
                 ChatEngineRuntime.withThreadSendLock(threadKey) {
                     val now = System.currentTimeMillis()
+                    LiveSmsEventBus.rememberLocalMessage(threadKey, MessageDirection.OUTGOING, cleanBody, now)
+                    AndroidSystemDbBridge.markSelfSmsProviderWrite()
                     val msgId = repository.insertOutgoingOrScheduled(
                         contactName = recipientName,
                         phoneNumber = targetPhone,
@@ -415,22 +431,35 @@ private fun QuickSmsPopViewContent(
                         isSecretBurnAfterRead = isSecretBurn,
                         timestamp = now
                     )
+                    withContext(Dispatchers.Main) {
+                        lastSentMsgId = msgId
+                    }
                     runCatching {
                         repository.getMessageByIdDecrypted(msgId)?.let { dec ->
                             SmsInstantCache.prependMessageMemoryOnly(dec)
                             LiveSmsEventBus.emitIncoming(dec)
                         }
                     }
+                    val dispatchSubId = if (
+                        settings.selectedSimSubId > 0 ||
+                        (defaultResolvedSim != null && selectedSimSubId != defaultResolvedSim.subscriptionId)
+                    ) {
+                        subId
+                    } else {
+                        -1
+                    }
                     val result = SmsDispatchManager.sendMultipartSms(
                         context = appCtx,
                         messageId = msgId,
                         phoneNumber = targetPhone,
                         body = cleanBody,
-                        simSubId = subId,
-                        requestDeliveryReport = settings.deliveryReportsEnabled || useRcs,
+                        simSubId = dispatchSubId,
+                        requestDeliveryReport = settings.deliveryReportsEnabled,
                         useRcsTransport = useRcs
                     )
                     if (result.isFailure) {
+                        SmsDispatchManager.awaitMinimumLoadingPhase(msgId, minDurationMs = 750L)
+                        SmsDispatchManager.clearDispatchStartTimestamp(msgId)
                         val err = result.exceptionOrNull()?.message.orEmpty().ifBlank { "Failed" }
                         repository.updateMessageStatus(msgId, MessageStatus.FAILED, err)
                         SmsInstantCache.updateMessageStatus(
@@ -439,7 +468,6 @@ private fun QuickSmsPopViewContent(
                         LiveSmsEventBus.emitStatusUpdate(msgId, MessageStatus.FAILED, err)
                         withContext(Dispatchers.Main) {
                             isSending = false
-                            errorNotice = err
                         }
                     } else {
                         withContext(Dispatchers.Main) {
@@ -448,10 +476,9 @@ private fun QuickSmsPopViewContent(
                     }
                     SmsInstantCache.scheduleDebouncedDiskPersist(appCtx, repository.getCrypto())
                 }
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 withContext(Dispatchers.Main) {
                     isSending = false
-                    errorNotice = e.message ?: if (isSw) "Imeshindwa kutuma" else "Send error"
                 }
             }
         }
@@ -774,7 +801,10 @@ private fun QuickSmsPopViewContent(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 contentPadding = PaddingValues(horizontal = 2.dp)
                             ) {
-                                items(quickRecipientSuggestions, key = { it.second }) { (cName, cPhone) ->
+                                itemsIndexed(
+                                    quickRecipientSuggestions,
+                                    key = { idx, item -> "${item.second}_$idx" }
+                                ) { _, (cName, cPhone) ->
                                     Surface(
                                         onClick = {
                                             activePhone = cPhone
@@ -841,7 +871,11 @@ private fun QuickSmsPopViewContent(
                                 } else {
                                     msg.body
                                 }
-                                val effectiveStatus = liveStatusOverrides[msg.id] ?: msg.status
+                                val overrideStatus = liveStatusOverrides[msg.id]
+                                val effectiveStatus = if (
+                                    overrideStatus != null &&
+                                    LiveSmsEventBus.statusRank(overrideStatus) >= LiveSmsEventBus.statusRank(msg.status)
+                                ) overrideStatus else msg.status
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = if (isOut) Arrangement.End else Arrangement.Start
@@ -884,18 +918,31 @@ private fun QuickSmsPopViewContent(
                                                     color = if (isOut) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                                 if (isOut) {
-                                                    val (icon, tint) = when (effectiveStatus) {
-                                                        MessageStatus.DELIVERED -> Icons.Filled.DoneAll to deliveredAccent
-                                                        MessageStatus.SENDING -> Icons.Filled.Schedule to MaterialTheme.colorScheme.onPrimaryContainer
-                                                        MessageStatus.FAILED -> Icons.Filled.ErrorOutline to MaterialTheme.colorScheme.error
-                                                        else -> Icons.Filled.Done to MaterialTheme.colorScheme.onPrimaryContainer
+                                                    if (effectiveStatus == MessageStatus.SENDING) {
+                                                        Text(
+                                                            text = if (isSw) "Inatuma..." else "Sending...",
+                                                            fontFamily = OutfitFontFamily,
+                                                            fontSize = 10.5.sp,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = com.example.ui.theme.NeonCherryRed
+                                                        )
+                                                        com.example.ui.components.NeonCherrySendingLoader(
+                                                            size = 12.dp,
+                                                            strokeWidth = 1.05.dp
+                                                        )
+                                                    } else {
+                                                        val (icon, tint) = when (effectiveStatus) {
+                                                            MessageStatus.DELIVERED -> Icons.Filled.DoneAll to deliveredAccent
+                                                            MessageStatus.FAILED -> Icons.Filled.ErrorOutline to MaterialTheme.colorScheme.error
+                                                            else -> Icons.Filled.Done to MaterialTheme.colorScheme.onPrimaryContainer
+                                                        }
+                                                        Icon(
+                                                            imageVector = icon,
+                                                            contentDescription = null,
+                                                            tint = tint,
+                                                            modifier = Modifier.size(13.dp)
+                                                        )
                                                     }
-                                                    Icon(
-                                                        imageVector = icon,
-                                                        contentDescription = null,
-                                                        tint = tint,
-                                                        modifier = Modifier.size(13.dp)
-                                                    )
                                                 }
                                             }
                                         }

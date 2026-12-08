@@ -92,6 +92,7 @@ import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -523,8 +524,10 @@ fun ConversationScreen(
     }
 
     val activeSim = remember(detectedSims, settings.selectedSimSubId) {
-        detectedSims.firstOrNull { it.subscriptionId == settings.selectedSimSubId }
-            ?: detectedSims.firstOrNull()
+        com.example.service.SimCardManager.resolveEffectiveSimFromList(
+            detected = detectedSims,
+            preferredSubId = settings.selectedSimSubId
+        )
     }
     val rcsNetwork by RcsChatEngine.networkSnapshot.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) {
@@ -2684,20 +2687,22 @@ private fun PremiumChatBubble(
                         } else {
                             MatteDeliveredAccentOnPrimary
                         }
+                        val isFailedDelivery = message.status == MessageStatus.FAILED
+                        val isSendingDelivery = message.status == MessageStatus.SENDING
                         val (tickIcon, tickTint, deliveryLabel) = when {
                             isConfirmedDelivered -> Triple(
                                 Icons.Filled.DoneAll,
                                 deliveredAccent,
                                 s.deliveryLabelDelivered
                             )
-                            message.status == MessageStatus.SENDING -> Triple(
+                            isSendingDelivery -> Triple(
                                 Icons.Filled.Schedule,
-                                outMetaFg,
+                                com.example.ui.theme.NeonCherryRed,
                                 s.deliveryLabelSending
                             )
-                            message.status == MessageStatus.FAILED -> Triple(
+                            isFailedDelivery -> Triple(
                                 Icons.Filled.ErrorOutline,
-                                MaterialTheme.colorScheme.errorContainer,
+                                MaterialTheme.colorScheme.onErrorContainer,
                                 s.deliveryLabelFailed
                             )
                             else -> Triple(
@@ -2705,6 +2710,11 @@ private fun PremiumChatBubble(
                                 outBubbleFg,
                                 s.deliveryLabelSent
                             )
+                        }
+                        val deliveryPillBg = when {
+                            isFailedDelivery -> MaterialTheme.colorScheme.errorContainer
+                            isDarkTheme -> MaterialTheme.colorScheme.surfaceContainerHigh
+                            else -> MaterialTheme.colorScheme.secondary
                         }
 
                         Row(
@@ -2733,16 +2743,22 @@ private fun PremiumChatBubble(
                             )
                             Surface(
                                 shape = RoundedCornerShape(50),
-                                color = if (isDarkTheme) {
-                                    MaterialTheme.colorScheme.surfaceContainerHigh
-                                } else {
-                                    MaterialTheme.colorScheme.secondary
-                                }
+                                color = deliveryPillBg,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .then(
+                                        if (isFailedDelivery && !isSelectionMode) {
+                                            Modifier.clickable { onRetryMessage(message, true) }
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                                    .testTag("chat_delivery_status_${message.id}")
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Text(
                                         text = deliveryLabel,
@@ -2755,92 +2771,19 @@ private fun PremiumChatBubble(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    Icon(
-                                        imageVector = tickIcon,
-                                        contentDescription = deliveryLabel,
-                                        tint = tickTint,
-                                        modifier = Modifier.size(if (isConfirmedDelivered) 15.dp else 13.5.dp)
-                                    )
-                                }
-                            }
-                        }
-
-                        // 1-Tap Retry & Send-as-SMS Recovery Bar for Failed Outgoing Messages
-                        if (message.status == MessageStatus.FAILED && !isSelectionMode) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 4.dp),
-                                verticalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                if (message.statusNote.isNotBlank()) {
-                                    Text(
-                                        text = message.statusNote,
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontFamily = PlusJakartaSansFontFamily,
-                                            fontWeight = FontWeight.Medium,
-                                            fontSize = 11.5.sp
-                                        ),
-                                        color = if (isDarkTheme) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.errorContainer,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Row(
-                                    modifier = Modifier.align(Alignment.End),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(50),
-                                        color = MaterialTheme.colorScheme.errorContainer,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(50))
-                                            .clickable { onRetryMessage(message, false) }
-                                            .testTag("chat_retry_button_${message.id}")
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.Refresh,
-                                                contentDescription = if (isSw) "Jaribu Tena" else "Retry",
-                                                tint = MaterialTheme.colorScheme.onErrorContainer,
-                                                modifier = Modifier.size(12.dp)
-                                            )
-                                            Text(
-                                                text = if (isSw) "Jaribu Tena" else "Retry",
-                                                style = MaterialTheme.typography.labelSmall.copy(
-                                                    fontFamily = OutfitFontFamily,
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontSize = 11.5.sp
-                                                ),
-                                                color = MaterialTheme.colorScheme.onErrorContainer
-                                            )
-                                        }
-                                    }
-                                    if (isRcsMsg) {
-                                        Surface(
-                                            shape = RoundedCornerShape(50),
-                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(50))
-                                                .clickable { onRetryMessage(message, true) }
-                                                .testTag("chat_retry_sms_button_${message.id}")
-                                        ) {
-                                            Text(
-                                                text = if (isSw) "Tuma SMS" else "Send SMS",
-                                                style = MaterialTheme.typography.labelSmall.copy(
-                                                    fontFamily = OutfitFontFamily,
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontSize = 11.5.sp
-                                                ),
-                                                color = outBubbleFg,
-                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                                            )
-                                        }
+                                    if (isSendingDelivery) {
+                                        com.example.ui.components.NeonCherrySendingLoader(
+                                            size = 12.5.dp,
+                                            strokeWidth = 1.05.dp,
+                                            contentDesc = deliveryLabel
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = tickIcon,
+                                            contentDescription = deliveryLabel,
+                                            tint = tickTint,
+                                            modifier = Modifier.size(if (isConfirmedDelivered) 15.dp else 13.5.dp)
+                                        )
                                     }
                                 }
                             }
@@ -3180,6 +3123,19 @@ internal fun mergeConversationThreadMessages(
         // Always prefer the persisted positive Room ID over its negative optimistic placeholder
         if (existing.id <= 0L && candidate.id > 0L) return candidate
         if (existing.id > 0L && candidate.id <= 0L) return existing
+        // Preserve a fresh manual Retry (SENDING with strictly newer timestamp) over an older FAILED snapshot
+        if (candidate.status == MessageStatus.SENDING &&
+            existing.status == MessageStatus.FAILED &&
+            candidate.timestamp > existing.timestamp
+        ) {
+            return candidate
+        }
+        if (existing.status == MessageStatus.SENDING &&
+            candidate.status == MessageStatus.FAILED &&
+            existing.timestamp > candidate.timestamp
+        ) {
+            return existing
+        }
         // Between two copies of the same persisted message, prefer the higher delivery status rank
         val existingRank = com.example.data.LiveSmsEventBus.statusRank(existing.status)
         val candidateRank = com.example.data.LiveSmsEventBus.statusRank(candidate.status)

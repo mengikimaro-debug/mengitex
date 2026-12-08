@@ -1,6 +1,7 @@
 package com.example.security
 
 import android.content.Context
+import android.os.Looper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -110,9 +111,9 @@ class HiddenVaultLogger(
     }
 
     fun readAllLogs(maxEntries: Int = 150): List<VaultLogEntry> {
-        if (pendingWriteJobs.isNotEmpty()) {
+        if (pendingWriteJobs.isNotEmpty() && Looper.getMainLooper()?.thread != Thread.currentThread()) {
             runBlocking {
-                withTimeoutOrNull(3_000L) {
+                withTimeoutOrNull(1_500L) {
                     pendingWriteJobs.toList().forEach { it.join() }
                 }
             }

@@ -39,9 +39,10 @@ object ContactsLoader {
                 null,
                 "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} ASC"
             )?.use { cursor ->
-                val idIdx = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone._ID)
-                val nameIdx = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
-                val numIdx = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                val idIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone._ID)
+                val nameIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                val numIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                if (idIdx < 0 || nameIdx < 0 || numIdx < 0) return@use
 
                 while (cursor.moveToNext()) {
                     val rawNumber = cursor.getString(numIdx)?.trim().orEmpty()

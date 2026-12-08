@@ -93,7 +93,7 @@ data class SecuritySettings(
     val wipeOnIntruderEnabled: Boolean = false,
     val failedUnlockAttempts: Int = 0,
     val lockoutUntilMillis: Long = 0L,
-    val deliveryReportsEnabled: Boolean = true,
+    val deliveryReportsEnabled: Boolean = false,
     val autoBlockAdsEnabled: Boolean = true,
     val whitelistedAdSenders: Set<String> = emptySet(),
     // Full Notification Manager settings
@@ -310,7 +310,7 @@ class SecurityPreferences(private val context: Context) {
             wipeOnIntruderEnabled = prefs[Keys.WIPE_ON_INTRUDER] ?: false,
             failedUnlockAttempts = prefs[Keys.FAILED_UNLOCK_ATTEMPTS] ?: 0,
             lockoutUntilMillis = prefs[Keys.LOCKOUT_UNTIL_MILLIS] ?: 0L,
-            deliveryReportsEnabled = prefs[Keys.DELIVERY_REPORTS_ENABLED] ?: true,
+            deliveryReportsEnabled = prefs[Keys.DELIVERY_REPORTS_ENABLED] ?: false,
             autoBlockAdsEnabled = prefs[Keys.AUTO_BLOCK_ADS_ENABLED] ?: true,
             whitelistedAdSenders = prefs[Keys.WHITELISTED_AD_SENDERS] ?: emptySet(),
             notificationsMasterEnabled = prefs[Keys.NOTIF_MASTER_ENABLED] ?: true,

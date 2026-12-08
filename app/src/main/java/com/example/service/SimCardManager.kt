@@ -162,8 +162,11 @@ object SimCardManager {
         return frozen
     }
 
-    fun resolveEffectiveSim(context: Context, preferredSubId: Int): DetectedSimCard? {
-        val detected = detectSimCards(context)
+    fun resolveEffectiveSimFromList(
+        detected: List<DetectedSimCard>,
+        preferredSubId: Int
+    ): DetectedSimCard? {
+        if (detected.isEmpty()) return null
         if (preferredSubId > 0 && preferredSubId != SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
             detected.firstOrNull { it.subscriptionId == preferredSubId }?.let { return it }
         }
@@ -172,8 +175,15 @@ object SimCardManager {
         if (defaultSmsSubId > 0 && defaultSmsSubId != SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
             detected.firstOrNull { it.subscriptionId == defaultSmsSubId }?.let { return it }
         }
-        detected.firstOrNull()?.let { return it }
+        return detected.firstOrNull()
+    }
 
+    fun resolveEffectiveSim(context: Context, preferredSubId: Int): DetectedSimCard? {
+        val detected = detectSimCards(context)
+        resolveEffectiveSimFromList(detected, preferredSubId)?.let { return it }
+
+        val defaultSmsSubId = runCatching { SubscriptionManager.getDefaultSmsSubscriptionId() }
+            .getOrDefault(SubscriptionManager.INVALID_SUBSCRIPTION_ID)
         if (defaultSmsSubId > 0 && defaultSmsSubId != SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
             return DetectedSimCard(
                 subscriptionId = defaultSmsSubId,
@@ -190,7 +200,12 @@ object SimCardManager {
 
     fun getCandidateSubIds(context: Context, preferredSubId: Int): List<Int> {
         val candidates = LinkedHashSet<Int>(4)
-        if (preferredSubId > 0 && preferredSubId != SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
+        val detected = detectSimCards(context)
+        val activeIds = detected.mapNotNull { sim ->
+            sim.subscriptionId.takeIf { it > 0 && it != SubscriptionManager.INVALID_SUBSCRIPTION_ID }
+        }
+        val preferredValid = preferredSubId > 0 && preferredSubId != SubscriptionManager.INVALID_SUBSCRIPTION_ID
+        if (preferredValid && (activeIds.isEmpty() || preferredSubId in activeIds)) {
             candidates.add(preferredSubId)
         }
         val defaultSmsSubId = runCatching { SubscriptionManager.getDefaultSmsSubscriptionId() }
@@ -198,11 +213,7 @@ object SimCardManager {
         if (defaultSmsSubId > 0 && defaultSmsSubId != SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
             candidates.add(defaultSmsSubId)
         }
-        detectSimCards(context).forEach { sim ->
-            if (sim.subscriptionId > 0 && sim.subscriptionId != SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
-                candidates.add(sim.subscriptionId)
-            }
-        }
+        activeIds.forEach { candidates.add(it) }
         return candidates.toList()
     }
 

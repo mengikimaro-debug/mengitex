@@ -60,8 +60,9 @@ object PortableBackupCrypto {
         val jsonBytes = serializeArchive(archive).toByteArray(StandardCharsets.UTF_8)
         val compressed = gzipCompress(jsonBytes)
 
-        val useUserPass = !passphrase.isNullOrBlank()
-        val secretPhrase = if (useUserPass) passphrase!!.trim() else DEFAULT_PORTABLE_SEED
+        val cleanPassphrase = passphrase?.trim()?.takeIf { it.isNotEmpty() }
+        val useUserPass = cleanPassphrase != null
+        val secretPhrase = cleanPassphrase ?: DEFAULT_PORTABLE_SEED
         val prefix = if (useUserPass) PREFIX_PASSWORD else PREFIX_DEFAULT
 
         val salt = ByteArray(16).apply { SecureRandom().nextBytes(this) }
@@ -97,7 +98,8 @@ object PortableBackupCrypto {
                 }
             }
 
-            if (useUserPass && passphrase.isNullOrBlank()) {
+            val cleanPassphrase = passphrase?.trim()?.takeIf { it.isNotEmpty() }
+            if (useUserPass && cleanPassphrase == null) {
                 return Result.failure(SecurityException("PASSPHRASE_REQUIRED"))
             }
 
@@ -110,7 +112,11 @@ object PortableBackupCrypto {
             val iv = Base64.decode(parts[1], Base64.NO_WRAP)
             val cipherBytes = Base64.decode(parts[2], Base64.NO_WRAP)
 
-            val secretPhrase = if (useUserPass) passphrase!!.trim() else DEFAULT_PORTABLE_SEED
+            val secretPhrase = if (useUserPass) {
+                cleanPassphrase ?: return Result.failure(SecurityException("PASSPHRASE_REQUIRED"))
+            } else {
+                DEFAULT_PORTABLE_SEED
+            }
             val key = deriveAesKey(secretPhrase, salt)
 
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")

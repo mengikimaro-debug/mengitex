@@ -69,7 +69,7 @@ class ScheduledSmsReceiver : BroadcastReceiver() {
                             phoneNumber = msg.phoneNumber,
                             body = msg.body,
                             simSubId = msg.simSubId,
-                            requestDeliveryReport = prefs.deliveryReportsEnabled || useRcs,
+                            requestDeliveryReport = prefs.deliveryReportsEnabled,
                             useRcsTransport = useRcs
                         )
                     }

@@ -60,6 +60,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SimCard
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -395,7 +396,7 @@ private fun BubbleChatContent(
                     }
                     MessageStatus.FAILED -> {
                         trackedBubbleMessageIds.remove(update.messageId)
-                        if (isSw) "Imeshindwa kutuma: ${update.statusNote}" else "Failed to send: ${update.statusNote}"
+                        null
                     }
                     else -> update.statusNote
                 }
@@ -1334,10 +1335,12 @@ private fun BubbleChatContent(
                                             phoneNumber = targetDest,
                                             body = text,
                                             simSubId = effectiveSubId,
-                                            requestDeliveryReport = deliveryReportsEnabled || bubbleIsRcs,
+                                            requestDeliveryReport = deliveryReportsEnabled,
                                             useRcsTransport = bubbleIsRcs
                                         )
                                         if (result.isFailure) {
+                                            SmsDispatchManager.awaitMinimumLoadingPhase(msgId, minDurationMs = 750L)
+                                            SmsDispatchManager.clearDispatchStartTimestamp(msgId)
                                             trackedBubbleMessageIds.remove(msgId)
                                             val failNote = result.exceptionOrNull()?.message ?: "Imeshindwa kutuma"
                                             repository.updateMessageStatus(msgId, MessageStatus.FAILED, failNote)
@@ -1346,7 +1349,7 @@ private fun BubbleChatContent(
                                             )
                                             com.example.data.LiveSmsEventBus.emitStatusUpdate(msgId, MessageStatus.FAILED, failNote)
                                             withContext(Dispatchers.Main) {
-                                                statusText = if (isSw) "Imeshindwa kutuma: $failNote" else "Failed to send: $failNote"
+                                                statusText = null
                                             }
                                         }
                                         com.example.data.SmsInstantCache.scheduleDebouncedDiskPersist(appCtx, repository.getCrypto())
@@ -1666,7 +1669,7 @@ private fun BubbleMessageRow(
                         )
                         MessageStatus.SENDING -> Triple(
                             Icons.Filled.Schedule,
-                            MaterialTheme.colorScheme.tertiary,
+                            com.example.ui.theme.NeonCherryRed,
                             if (isSw) "Inatuma..." else "Sending..."
                         )
                         else -> Triple(
@@ -1693,12 +1696,20 @@ private fun BubbleMessageRow(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Icon(
-                            imageVector = tickIcon,
-                            contentDescription = deliveryReportLabel,
-                            tint = tickTint,
-                            modifier = Modifier.size(12.dp)
-                        )
+                        if (status == MessageStatus.SENDING) {
+                            com.example.ui.components.NeonCherrySendingLoader(
+                                size = 12.dp,
+                                strokeWidth = 1.05.dp,
+                                contentDesc = deliveryReportLabel
+                            )
+                        } else {
+                            Icon(
+                                imageVector = tickIcon,
+                                contentDescription = deliveryReportLabel,
+                                tint = tickTint,
+                                modifier = Modifier.size(12.dp)
+                            )
+                        }
                     }
                 }
             }

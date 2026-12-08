@@ -164,17 +164,9 @@ class SmsPopReplyReceiver : BroadcastReceiver() {
                                     SmsInstantCache.scheduleDebouncedDiskPersist(appContext, crypto)
                                 }
                             }
-                            MengiTexNotificationManager.postPopReplyProgressNotification(
-                                context = appContext,
-                                notificationId = notificationId,
-                                senderName = resolvedSenderName,
-                                phoneNumber = resolvedPhone,
-                                replyText = replyText,
-                                statusLine = permMsg,
-                                isTerminal = true,
-                                isFailure = true,
-                                settings = prefs
-                            )
+                            if (notificationId != 0) {
+                                appContext.getSystemService(NotificationManager::class.java)?.cancel(notificationId)
+                            }
                             return@launch
                         }
 
@@ -214,7 +206,7 @@ class SmsPopReplyReceiver : BroadcastReceiver() {
                                 phoneNumber = resolvedPhone,
                                 body = replyText,
                                 simSubId = simSubId,
-                                requestDeliveryReport = prefs.deliveryReportsEnabled || useRcs,
+                                requestDeliveryReport = prefs.deliveryReportsEnabled,
                                 useRcsTransport = useRcs
                             )
                         }

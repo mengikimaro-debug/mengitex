@@ -167,7 +167,7 @@ class AlwaysAwakeEngineService : Service() {
     override fun onDestroy() {
         watchdogJob?.cancel()
         runCatching { dbBridge?.stop() }
-        screenReceiver?.let { r -> runCatching { unregisterReceiver(r) } }
+        screenReceiver?.let { r -> runCatching { applicationContext.unregisterReceiver(r) } }
         screenReceiver = null
         serviceScope.cancel()
         _status.value = _status.value.copy(isServiceRunning = false)

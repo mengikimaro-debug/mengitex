@@ -34,10 +34,19 @@ class SmsDeliveryReceiver : BroadcastReceiver() {
         val messageId = intent.getLongExtra(SmsDispatchManager.EXTRA_MESSAGE_ID, -1L)
         if (messageId <= 0L) return
 
-        val pendingResult = goAsync()
         val action = intent.action
-        val code = resultCode
+        // CRITICAL: Read resultCode BEFORE goAsync(), because BroadcastReceiver.goAsync()
+        // clears mPendingResult to null and subsequent resultCode reads would always return 0!
+        val capturedResultCode = resultCode
+        val rilErrorCode = intent.getIntExtra("errorCode", -1)
+        val pendingResult = goAsync()
+        val code = if (capturedResultCode != 0) {
+            capturedResultCode
+        } else {
+            pendingResult?.resultCode ?: capturedResultCode
+        }
         val totalParts = intent.getIntExtra(SmsDispatchManager.EXTRA_TOTAL_PARTS, 1).coerceAtLeast(1)
+        val attemptSeq = intent.getIntExtra(SmsDispatchManager.EXTRA_ATTEMPT_SEQ, -1)
         val hasUseRcsExtra = intent.hasExtra(SmsDispatchManager.EXTRA_USE_RCS)
         val useRcsExtra = intent.getBooleanExtra(SmsDispatchManager.EXTRA_USE_RCS, false)
         val pduBytes = intent.getByteArrayExtra("pdu")
@@ -46,6 +55,11 @@ class SmsDeliveryReceiver : BroadcastReceiver() {
 
         ChatEngineRuntime.ioScope.launch {
             try {
+                // Ignore stale broadcast callbacks from superseded retry attempts
+                if (!SmsDispatchManager.isAttemptCurrent(messageId, attemptSeq)) {
+                    return@launch
+                }
+
                 val crypto = ChatEngineRuntime.crypto(appCtx)
                 val repo = ChatEngineRuntime.repository(appCtx)
                 val settings = LiveSmsEventBus.cachedSettings ?: SecurityPreferences(appCtx).getSnapshot().also {
@@ -62,12 +76,19 @@ class SmsDeliveryReceiver : BroadcastReceiver() {
 
                 when (action) {
                     SmsDispatchManager.ACTION_SMS_SENT -> {
-                        when (code) {
-                            Activity.RESULT_OK -> {
+                        val isSuccessCode = code == Activity.RESULT_OK ||
+                            (code == 0 && rilErrorCode <= 0)
+                        when {
+                            isSuccessCode -> {
                                 val allPartsSent = SmsDispatchManager.onCarrierPartSent(messageId, totalParts)
                                 if (!allPartsSent) return@launch
 
-                                if (existingMsg?.status != MessageStatus.DELIVERED) {
+                                // Keep loading indicator smoothly visible if carrier ACK returned instantaneously
+                                SmsDispatchManager.awaitMinimumLoadingPhase(messageId, minDurationMs = 450L)
+                                SmsDispatchManager.clearDispatchStartTimestamp(messageId)
+
+                                val latestMsg = runCatching { repo.getMessageByIdDecrypted(messageId) }.getOrNull() ?: existingMsg
+                                if (latestMsg?.status != MessageStatus.DELIVERED) {
                                     val note = RcsChatEngine.formatStatusNote(
                                         status = MessageStatus.SENT,
                                         useRcs = useRcs,
@@ -84,22 +105,22 @@ class SmsDeliveryReceiver : BroadcastReceiver() {
                                 }
 
                                 // Persist to Android Telephony.Sms.Sent ONCE with the EXACT Room timestamp
-                                if (existingMsg != null &&
-                                    !existingMsg.isSecretBurnAfterRead &&
+                                if (latestMsg != null &&
+                                    !latestMsg.isSecretBurnAfterRead &&
                                     DefaultAppRoleHelper.isDefaultSmsApp(appCtx) &&
-                                    writtenToSystemSent.putIfAbsent(messageId, existingMsg.timestamp) == null
+                                    writtenToSystemSent.putIfAbsent(messageId, latestMsg.timestamp) == null
                                 ) {
                                     LiveSmsEventBus.rememberLocalMessage(
-                                        threadKey = existingMsg.canonicalThreadKey,
+                                        threadKey = latestMsg.canonicalThreadKey,
                                         direction = MessageDirection.OUTGOING,
-                                        body = existingMsg.body,
-                                        timestamp = existingMsg.timestamp
+                                        body = latestMsg.body,
+                                        timestamp = latestMsg.timestamp
                                     )
                                     DefaultAppRoleHelper.writeSentSmsToSystemProvider(
                                         context = appCtx,
-                                        address = existingMsg.phoneNumber,
-                                        body = existingMsg.body,
-                                        timestamp = existingMsg.timestamp
+                                        address = latestMsg.phoneNumber,
+                                        body = latestMsg.body,
+                                        timestamp = latestMsg.timestamp
                                     )
                                     if (writtenToSystemSent.size > 256) {
                                         writtenToSystemSent.clear()
@@ -107,19 +128,26 @@ class SmsDeliveryReceiver : BroadcastReceiver() {
                                 }
 
                                 // Schedule deduplicated carrier/RCS delivery confirmation ONLY after real RESULT_OK
-                                if (existingMsg != null && (settings.deliveryReportsEnabled || useRcs)) {
+                                if (latestMsg != null && (settings.deliveryReportsEnabled || useRcs)) {
                                     SmsDispatchManager.scheduleDeliveredConfirmationAfterSent(
                                         context = appCtx,
                                         messageId = messageId,
-                                        destinationPhone = existingMsg.phoneNumber,
+                                        destinationPhone = latestMsg.phoneNumber,
                                         useRcs = useRcs
                                     )
                                 }
                             }
 
-                            SmsManager.RESULT_ERROR_NO_SERVICE -> {
+                            code == SmsManager.RESULT_ERROR_NO_SERVICE -> {
+                                if (SmsDispatchManager.tryCarrierFallbackRetry(appCtx, messageId, attemptSeq, code)) {
+                                    return@launch
+                                }
+                                if (!SmsDispatchManager.isAttemptCurrent(messageId, attemptSeq)) return@launch
                                 SmsDispatchManager.onCarrierPartFailed(messageId)
-                                if (existingMsg?.status != MessageStatus.SENT && existingMsg?.status != MessageStatus.DELIVERED) {
+                                SmsDispatchManager.awaitMinimumLoadingPhase(messageId, minDurationMs = 750L)
+                                SmsDispatchManager.clearDispatchStartTimestamp(messageId)
+                                val latestMsg = runCatching { repo.getMessageByIdDecrypted(messageId) }.getOrNull() ?: existingMsg
+                                if (latestMsg?.status != MessageStatus.SENT && latestMsg?.status != MessageStatus.DELIVERED) {
                                     val note = if (isEn) "No cellular service ($nowTime)" else "Hakuna Mtandao ($nowTime)"
                                     repo.updateMessageStatus(messageId, MessageStatus.FAILED, note)
                                     SmsInstantCache.updateMessageStatus(
@@ -133,9 +161,13 @@ class SmsDeliveryReceiver : BroadcastReceiver() {
                                 }
                             }
 
-                            SmsManager.RESULT_ERROR_RADIO_OFF -> {
+                            code == SmsManager.RESULT_ERROR_RADIO_OFF -> {
+                                if (!SmsDispatchManager.isAttemptCurrent(messageId, attemptSeq)) return@launch
                                 SmsDispatchManager.onCarrierPartFailed(messageId)
-                                if (existingMsg?.status != MessageStatus.SENT && existingMsg?.status != MessageStatus.DELIVERED) {
+                                SmsDispatchManager.awaitMinimumLoadingPhase(messageId, minDurationMs = 750L)
+                                SmsDispatchManager.clearDispatchStartTimestamp(messageId)
+                                val latestMsg = runCatching { repo.getMessageByIdDecrypted(messageId) }.getOrNull() ?: existingMsg
+                                if (latestMsg?.status != MessageStatus.SENT && latestMsg?.status != MessageStatus.DELIVERED) {
                                     val note = if (isEn) "Airplane mode is on ($nowTime)" else "Hali ya Ndege Imewashwa ($nowTime)"
                                     repo.updateMessageStatus(messageId, MessageStatus.FAILED, note)
                                     SmsInstantCache.updateMessageStatus(
@@ -150,12 +182,27 @@ class SmsDeliveryReceiver : BroadcastReceiver() {
                             }
 
                             else -> {
+                                if (SmsDispatchManager.tryCarrierFallbackRetry(appCtx, messageId, attemptSeq, code)) {
+                                    return@launch
+                                }
+                                if (!SmsDispatchManager.isAttemptCurrent(messageId, attemptSeq)) return@launch
                                 SmsDispatchManager.onCarrierPartFailed(messageId)
-                                if (existingMsg?.status != MessageStatus.SENT && existingMsg?.status != MessageStatus.DELIVERED) {
-                                    val note = if (isEn) {
-                                        "Failed to send (code $code • $nowTime)"
-                                    } else {
-                                        "Imeshindwa kutumwa ($code • $nowTime)"
+                                SmsDispatchManager.awaitMinimumLoadingPhase(messageId, minDurationMs = 750L)
+                                SmsDispatchManager.clearDispatchStartTimestamp(messageId)
+                                val latestMsg = runCatching { repo.getMessageByIdDecrypted(messageId) }.getOrNull() ?: existingMsg
+                                if (latestMsg?.status != MessageStatus.SENT && latestMsg?.status != MessageStatus.DELIVERED) {
+                                    val note = when (code) {
+                                        SmsManager.RESULT_ERROR_SHORT_CODE_NOT_ALLOWED,
+                                        SmsManager.RESULT_ERROR_SHORT_CODE_NEVER_ALLOWED ->
+                                            if (isEn) "Short code blocked ($nowTime)" else "Namba fupi imezuiwa ($nowTime)"
+                                        SmsManager.RESULT_ERROR_LIMIT_EXCEEDED ->
+                                            if (isEn) "SMS limit reached ($nowTime)" else "Kikomo cha SMS kimefikiwa ($nowTime)"
+                                        SmsManager.RESULT_ERROR_FDN_CHECK_FAILURE ->
+                                            if (isEn) "Blocked by SIM FDN ($nowTime)" else "Imezuiwa na FDN ya SIM ($nowTime)"
+                                        SmsManager.RESULT_ERROR_GENERIC_FAILURE ->
+                                            if (isEn) "Check airtime/SMS bundle or SIM ($nowTime)" else "Kagua salio/kifurushi au SIM ($nowTime)"
+                                        else ->
+                                            if (isEn) "Failed to send ($code • $nowTime)" else "Imeshindwa kutumwa ($code • $nowTime)"
                                     }
                                     repo.updateMessageStatus(messageId, MessageStatus.FAILED, note)
                                     SmsInstantCache.updateMessageStatus(
@@ -212,7 +259,7 @@ class SmsDeliveryReceiver : BroadcastReceiver() {
                                     appCtx, crypto, messageId, MessageStatus.DELIVERED, note, persistToDisk = false
                                 )
                                 LiveSmsEventBus.emitStatusUpdate(messageId, MessageStatus.DELIVERED, note)
-                                SmsInstantCache.scheduleDebouncedDiskPersist(appCtx, crypto)
+                                SmsInstantCache.flushMemoryToDiskNow(appCtx, crypto)
                                 if (existingMsg != null) {
                                     DefaultAppRoleHelper.markSentSmsDeliveredInSystemProvider(
                                         appCtx,

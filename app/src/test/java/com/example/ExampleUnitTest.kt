@@ -27,8 +27,10 @@ class ExampleUnitTest {
 
     @Test
     fun versionComparisonAndRepoNormalizationWork() {
-        assertEquals("11.0.0", BuildConfig.VERSION_NAME)
-        assertTrue(BuildConfig.VERSION_CODE >= 11_000_000)
+        assertEquals("12.0.0", BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE >= 12_000_000)
+        assertTrue(GithubUpdateChecker.isRemoteVersionNewer("11.0.0", "v12.0.0"))
+        assertFalse(GithubUpdateChecker.isRemoteVersionNewer("12.0.0", "v11.0.0"))
         assertTrue(GithubUpdateChecker.isRemoteVersionNewer("10.0.0", "v11.0.0"))
         assertFalse(GithubUpdateChecker.isRemoteVersionNewer("11.0.0", "v10.0.0"))
         assertTrue(GithubUpdateChecker.isRemoteVersionNewer("9.0.0", "v10.0.0"))
@@ -38,15 +40,15 @@ class ExampleUnitTest {
         assertTrue(GithubUpdateChecker.isRemoteVersionNewer("10.0.0-beta.1", "v10.0.0-beta.2"))
         assertTrue(GithubUpdateChecker.isRemoteVersionNewer("10.0.0-beta.2", "v10.0.0"))
         assertFalse(GithubUpdateChecker.isRemoteVersionNewer("10.0.0", "v10.0.0-beta.2"))
-        assertTrue(GithubUpdateChecker.compareVersions("v11.1.0", "v11.0.9") > 0)
-        assertEquals(0, GithubUpdateChecker.compareVersions("11.0.0", "v11.0"))
+        assertTrue(GithubUpdateChecker.compareVersions("v12.1.0", "v12.0.9") > 0)
+        assertEquals(0, GithubUpdateChecker.compareVersions("12.0.0", "v12.0"))
         assertEquals(
-            "v11.0.0",
-            GithubUpdateChecker.extractTagFromReleaseUrl("https://github.com/mengikimaro-debug/mengitex/releases/tag/v11.0.0")
+            "v12.0.0",
+            GithubUpdateChecker.extractTagFromReleaseUrl("https://github.com/mengikimaro-debug/mengitex/releases/tag/v12.0.0")
         )
         assertEquals(
-            "v11.0.0-beta.1",
-            GithubUpdateChecker.extractTagFromReleaseUrl("https://github.com/mengikimaro-debug/mengitex/releases/tag/v11.0.0-beta.1?ref=ota")
+            "v12.0.0-beta.1",
+            GithubUpdateChecker.extractTagFromReleaseUrl("https://github.com/mengikimaro-debug/mengitex/releases/tag/v12.0.0-beta.1?ref=ota")
         )
         assertNull(
             GithubUpdateChecker.extractTagFromReleaseUrl("https://github.com/mengikimaro-debug/mengitex/releases")
@@ -349,5 +351,29 @@ class ExampleUnitTest {
         assertEquals(com.example.data.MessageStatus.DELIVERED, protectedRow.status)
         assertEquals("Imefika", protectedRow.statusNote)
         com.example.data.LiveSmsEventBus.resetStatusForRetry(9099L)
+    }
+
+    @Test
+    fun smsDestinationSanitizationStripsFormattingAndBidiMarks() {
+        assertEquals(
+            "+255712345678",
+            com.example.service.SmsDispatchManager.sanitizeSmsDestination("\u202A+255 712-345 (678)\u202C")
+        )
+        assertEquals(
+            "0712345678",
+            com.example.service.SmsDispatchManager.sanitizeSmsDestination("tel:0712 345 678")
+        )
+        assertEquals(
+            "*150*00#",
+            com.example.service.SmsDispatchManager.sanitizeSmsDestination("*150*00#")
+        )
+        assertEquals(
+            "M-PESA",
+            com.example.service.SmsDispatchManager.sanitizeSmsDestination("M-PESA")
+        )
+        assertEquals(
+            "",
+            com.example.service.SmsDispatchManager.sanitizeSmsDestination("Unknown")
+        )
     }
 }

@@ -741,24 +741,22 @@ object MengiTexNotificationManager {
         settings: SecuritySettings
     ) {
         val meta = trackedPopReplies[messageId] ?: return
+        if (status == com.example.data.MessageStatus.FAILED) {
+            trackedPopReplies.remove(messageId)
+            runCatching {
+                context.getSystemService(NotificationManager::class.java)?.cancel(meta.notificationId)
+            }
+            return
+        }
         val isSw = settings.language == AppLanguage.SW
-        val (statusLine, isTerminal, isFailure) = when (status) {
-            com.example.data.MessageStatus.DELIVERED -> Triple(
-                if (isSw) "Imefika kwa ${meta.senderName} ✓✓" else "Delivered to ${meta.senderName} ✓✓",
-                true,
-                false
-            )
-            com.example.data.MessageStatus.SENT -> Triple(
-                if (isSw) "Imetumwa kwa ${meta.senderName} ✓" else "Sent to ${meta.senderName} ✓",
-                true,
-                false
-            )
-            com.example.data.MessageStatus.FAILED -> Triple(
-                if (isSw) "Imeshindwa: $statusNote" else "Failed: $statusNote",
-                true,
-                true
-            )
-            else -> Triple(statusNote, false, false)
+        val (statusLine, isTerminal) = when (status) {
+            com.example.data.MessageStatus.DELIVERED -> (
+                if (isSw) "Imefika kwa ${meta.senderName} ✓✓" else "Delivered to ${meta.senderName} ✓✓"
+                ) to true
+            com.example.data.MessageStatus.SENT -> (
+                if (isSw) "Imetumwa kwa ${meta.senderName} ✓" else "Sent to ${meta.senderName} ✓"
+                ) to true
+            else -> statusNote to false
         }
         postPopReplyProgressNotification(
             context = context,
@@ -768,10 +766,10 @@ object MengiTexNotificationManager {
             replyText = meta.replyText,
             statusLine = statusLine,
             isTerminal = isTerminal,
-            isFailure = isFailure,
+            isFailure = false,
             settings = settings
         )
-        if (status == com.example.data.MessageStatus.DELIVERED || status == com.example.data.MessageStatus.FAILED) {
+        if (status == com.example.data.MessageStatus.DELIVERED) {
             trackedPopReplies.remove(messageId)
         }
     }

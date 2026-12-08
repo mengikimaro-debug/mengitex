@@ -1268,10 +1268,10 @@ class LocalBackupManager(private val context: Context) {
 
                                 if (!isNewRow) continue
 
+                                val mappedThreadAddress = if (threadId > 0L) threadAddressMap[threadId] else null
                                 val resolvedAddress = when {
                                     address.isNotBlank() -> address
-                                    threadId > 0L && threadAddressMap.containsKey(threadId) ->
-                                        threadAddressMap[threadId]!!
+                                    !mappedThreadAddress.isNullOrBlank() -> mappedThreadAddress
                                     smsType == Telephony.Sms.MESSAGE_TYPE_DRAFT -> "Draft"
                                     else -> "Unknown"
                                 }

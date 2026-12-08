@@ -970,7 +970,9 @@ fun ComposeScreen(
                                     if (canAct) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.surfaceContainerHigh
                                 )
-                                .clickable(enabled = canAct) { onSendNow(false) }
+                                .clickable(enabled = canAct) {
+                                    if (hasSmsPermission) onSendNow(false) else onRequestPermissions()
+                                }
                                 .testTag("compose_send_now_button"),
                             contentAlignment = Alignment.Center
                         ) {

@@ -75,6 +75,7 @@ import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -1960,19 +1961,25 @@ private fun PremiumConversationRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     if (previewMsg.direction == MessageDirection.OUTGOING) {
-                        val (tickIcon, tickColor) = when (previewMsg.status) {
-                            MessageStatus.DELIVERED -> Icons.Filled.DoneAll to MaterialTheme.colorScheme.primary
-                            MessageStatus.SENT -> Icons.Filled.Done to MaterialTheme.colorScheme.onSurfaceVariant
-                            MessageStatus.SENDING -> Icons.Filled.Schedule to MaterialTheme.colorScheme.tertiary
-                            MessageStatus.FAILED -> Icons.Filled.ErrorOutline to MaterialTheme.colorScheme.error
-                            else -> Icons.Filled.Done to MaterialTheme.colorScheme.onSurfaceVariant
+                        if (previewMsg.status == MessageStatus.SENDING) {
+                            com.example.ui.components.NeonCherrySendingLoader(
+                                size = 13.dp,
+                                strokeWidth = 1.05.dp
+                            )
+                        } else {
+                            val (tickIcon, tickColor) = when (previewMsg.status) {
+                                MessageStatus.DELIVERED -> Icons.Filled.DoneAll to MaterialTheme.colorScheme.primary
+                                MessageStatus.SENT -> Icons.Filled.Done to MaterialTheme.colorScheme.onSurfaceVariant
+                                MessageStatus.FAILED -> Icons.Filled.ErrorOutline to MaterialTheme.colorScheme.error
+                                else -> Icons.Filled.Done to MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                            Icon(
+                                imageVector = tickIcon,
+                                contentDescription = null,
+                                tint = tickColor,
+                                modifier = Modifier.size(14.dp)
+                            )
                         }
-                        Icon(
-                            imageVector = tickIcon,
-                            contentDescription = null,
-                            tint = tickColor,
-                            modifier = Modifier.size(14.dp)
-                        )
                     }
 
                     if (previewMsg.isSecretBurnAfterRead) {
@@ -2221,21 +2228,28 @@ private fun SmsSearchResultRow(
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     if (msg.direction == MessageDirection.OUTGOING) {
-                        val (tickIcon, tickColor) = when (msg.status) {
-                            MessageStatus.DELIVERED -> Icons.Filled.DoneAll to MaterialTheme.colorScheme.primary
-                            MessageStatus.SENT -> Icons.Filled.Done to MaterialTheme.colorScheme.onSurfaceVariant
-                            MessageStatus.SENDING -> Icons.Filled.Schedule to MaterialTheme.colorScheme.tertiary
-                            MessageStatus.FAILED -> Icons.Filled.ErrorOutline to MaterialTheme.colorScheme.error
-                            else -> Icons.Filled.Done to MaterialTheme.colorScheme.onSurfaceVariant
+                        if (msg.status == MessageStatus.SENDING) {
+                            com.example.ui.components.NeonCherrySendingLoader(
+                                modifier = Modifier.padding(top = 2.dp),
+                                size = 13.dp,
+                                strokeWidth = 1.05.dp
+                            )
+                        } else {
+                            val (tickIcon, tickColor) = when (msg.status) {
+                                MessageStatus.DELIVERED -> Icons.Filled.DoneAll to MaterialTheme.colorScheme.primary
+                                MessageStatus.SENT -> Icons.Filled.Done to MaterialTheme.colorScheme.onSurfaceVariant
+                                MessageStatus.FAILED -> Icons.Filled.ErrorOutline to MaterialTheme.colorScheme.error
+                                else -> Icons.Filled.Done to MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                            Icon(
+                                imageVector = tickIcon,
+                                contentDescription = null,
+                                tint = tickColor,
+                                modifier = Modifier
+                                    .padding(top = 3.dp)
+                                    .size(14.dp)
+                            )
                         }
-                        Icon(
-                            imageVector = tickIcon,
-                            contentDescription = null,
-                            tint = tickColor,
-                            modifier = Modifier
-                                .padding(top = 3.dp)
-                                .size(14.dp)
-                        )
                     }
                     Text(
                         text = buildSearchHighlightedText(

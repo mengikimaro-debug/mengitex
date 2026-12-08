@@ -76,6 +76,7 @@ class AndroidSystemDbBridge(
      * Registers or refreshes Android OS ContentObservers based on currently granted permissions.
      * Safe to call multiple times (e.g., on startup and right after user grants runtime permissions).
      */
+    @Synchronized
     fun startOrRefresh() {
         val hasReadSms = ContextCompat.checkSelfPermission(
             appContext,
@@ -125,7 +126,9 @@ class AndroidSystemDbBridge(
                 isSmsBridgeActive = false
             }
         } else if (!hasReadSms && smsObserver != null) {
-            runCatching { appContext.contentResolver.unregisterContentObserver(smsObserver!!) }
+            smsObserver?.let { obs ->
+                runCatching { appContext.contentResolver.unregisterContentObserver(obs) }
+            }
             smsObserver = null
             isSmsBridgeActive = false
         }
@@ -155,12 +158,15 @@ class AndroidSystemDbBridge(
                 isContactsBridgeActive = false
             }
         } else if (!hasReadContacts && contactsObserver != null) {
-            runCatching { appContext.contentResolver.unregisterContentObserver(contactsObserver!!) }
+            contactsObserver?.let { obs ->
+                runCatching { appContext.contentResolver.unregisterContentObserver(obs) }
+            }
             contactsObserver = null
             isContactsBridgeActive = false
         }
     }
 
+    @Synchronized
     fun stop() {
         smsDebounceJob?.cancel()
         contactsDebounceJob?.cancel()

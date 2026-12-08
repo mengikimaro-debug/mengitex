@@ -87,6 +87,12 @@ val MatteDeliveredAccentLight = Color(0xFF4B515C)
 val MatteDeliveredAccentOnPrimary = Color(0xFFE3E6EB)
 val MatteDeliveredAccentDark = Color(0xFFC5CBD4)
 
+// Neon Cherry Red Smooth Sending Loader Palette
+val NeonCherryRed = Color(0xFFFF1744)
+val NeonCherryRedGlow = Color(0xFFFF4D6D)
+val NeonCherryRedCore = Color(0xFFFF9EB0)
+val NeonCherryRedTrack = Color(0x3DFF1744)
+
 // ============================================================================
 // SOLID MATTE COMPATIBILITY TOKENS (mapped directly to Jet Black / Smoke Grey / Cherry Red)
 // ============================================================================

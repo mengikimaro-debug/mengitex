@@ -1384,7 +1384,9 @@ class SiriSmsRepository(
             }
             for (i in 0 until toRestore.size) {
                 val r = toRestore[i]
-                dao.updateMessageStatus(r.restoreId!!, r.restoreStatus, r.restoreNote, r.restoreTimestamp)
+                r.restoreId?.let { rid ->
+                    dao.updateMessageStatus(rid, r.restoreStatus, r.restoreNote, r.restoreTimestamp)
+                }
             }
         }
 

@@ -723,7 +723,8 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 updateMessageStatusInActiveListFast(
                     messageId = update.messageId,
                     status = update.status,
-                    statusNote = update.statusNote
+                    statusNote = update.statusNote,
+                    forceOverride = update.status == MessageStatus.SENDING
                 )
                 SmsInstantCache.updateMessageStatus(
                     appContext,
@@ -736,26 +737,11 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 val popRecipient = trackedPopReplyRecipients[update.messageId]
                 if (popRecipient != null) {
                     when (update.status) {
-                        MessageStatus.DELIVERED -> {
-                            trackedPopReplyRecipients.remove(update.messageId)
-                        }
+                        MessageStatus.DELIVERED,
                         MessageStatus.FAILED -> {
                             trackedPopReplyRecipients.remove(update.messageId)
-                            showBanner(
-                                msg(
-                                    "Imeshindwa kutuma Pop Reply kwa $popRecipient: ${update.statusNote}",
-                                    "Pop Reply failed for $popRecipient: ${update.statusNote}"
-                                )
-                            )
                         }
                     }
-                } else if (update.status == MessageStatus.FAILED) {
-                    showBanner(
-                        msg(
-                            "Ujumbe umeshindwa kutumwa: ${update.statusNote}",
-                            "Message failed to send: ${update.statusNote}"
-                        )
-                    )
                 }
             }
         }
@@ -2002,8 +1988,10 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         if (body.isEmpty() || cleanPhone.isBlank()) return
 
         val state = _uiState.value
-        val activeSim = state.detectedSims.firstOrNull { it.subscriptionId == state.settings.selectedSimSubId }
-            ?: state.detectedSims.firstOrNull()
+        val activeSim = SimCardManager.resolveEffectiveSimFromList(
+            detected = state.detectedSims,
+            preferredSubId = state.settings.selectedSimSubId
+        )
         val simLabel = activeSim?.displayName ?: "SIM"
         val simSubId = activeSim?.subscriptionId ?: state.settings.selectedSimSubId
         val fastParts = SmsDispatchManager.estimateSmsPartsFast(body)
@@ -2109,8 +2097,8 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
 
         if (isWaitingData) {
             val waitingNote = msg(
-                "RCS inasubiri data — gusa Tuma kama SMS",
-                "RCS waiting for data — tap Send as SMS"
+                "Hakuna data ya RCS",
+                "RCS waiting for data"
             )
             val optimisticFailed = DecryptedSmsMessage(
                 id = tempId,
@@ -2137,7 +2125,6 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
             publishInFlightOptimisticSnapshot()
             appendOptimisticToActiveThreadHistory(optimisticFailed)
             _activeMessages.update { listOf(optimisticFailed) + it }
-            showBanner(waitingNote)
             viewModelScope.launch(Dispatchers.IO) {
                 val realId = repository.insertOutgoingOrScheduled(
                     contactName = resolvedName,
@@ -2238,16 +2225,19 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 // 0.1ms RAM-only update BEFORE modem dispatch (zero blocking GZIP/AES disk I/O!)
                 SmsInstantCache.prependMessageMemoryOnly(persisted)
 
+                val dispatchSimSubId = if (state.settings.selectedSimSubId > 0) finalSimSubId else -1
                 val result = SmsDispatchManager.sendMultipartSms(
                     context = appContext,
                     messageId = id,
                     phoneNumber = cleanPhone,
                     body = body,
-                    simSubId = finalSimSubId,
-                    requestDeliveryReport = state.settings.deliveryReportsEnabled || useRcs,
+                    simSubId = dispatchSimSubId,
+                    requestDeliveryReport = state.settings.deliveryReportsEnabled,
                     useRcsTransport = useRcs
                 )
                 if (result.isFailure) {
+                    SmsDispatchManager.awaitMinimumLoadingPhase(id, minDurationMs = 750L)
+                    SmsDispatchManager.clearDispatchStartTimestamp(id)
                     trackedPopReplyRecipients.remove(id)
                     val failNote = result.exceptionOrNull()?.message
                         ?: msg("Ruhusa ya SMS inahitajika", "SEND_SMS permission required")
@@ -2260,12 +2250,6 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                         appContext, crypto, id, MessageStatus.FAILED, failNote, persistToDisk = false
                     )
                     com.example.data.LiveSmsEventBus.emitStatusUpdate(id, MessageStatus.FAILED, failNote)
-                    showBanner(
-                        msg(
-                            "Imeshindwa kutuma: $failNote",
-                            "Failed to send: $failNote"
-                        )
-                    )
                 }
                 // Coalesced background disk persist AFTER dispatch completes
                 SmsInstantCache.scheduleDebouncedDiskPersist(appContext, crypto)
@@ -2283,13 +2267,16 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
     ) {
         recordUserInteraction()
         if (message.id <= 0L || message.body.isBlank()) return
+        if (message.status == MessageStatus.SENDING || SmsDispatchManager.isDispatchInFlight(message.id)) return
         val cleanPhone = ContactsLoader.cleanSenderIdentifier(message.phoneNumber)
             .ifBlank { ContactsLoader.cleanSenderIdentifier(message.contactName) }
         if (cleanPhone.isBlank()) return
 
         val state = _uiState.value
-        val activeSim = state.detectedSims.firstOrNull { it.subscriptionId == state.settings.selectedSimSubId }
-            ?: state.detectedSims.firstOrNull()
+        val activeSim = SimCardManager.resolveEffectiveSimFromList(
+            detected = state.detectedSims,
+            preferredSubId = state.settings.selectedSimSubId
+        )
         val simLabel = activeSim?.displayName ?: "SIM"
         val simSubId = activeSim?.subscriptionId ?: state.settings.selectedSimSubId
         val session = RcsChatEngine.resolveSession(
@@ -2335,6 +2322,12 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         val threadKey = message.canonicalThreadKey.ifBlank {
             ContactsLoader.resolveCanonicalThreadKey(cleanPhone, message.contactName)
         }
+        com.example.data.LiveSmsEventBus.rememberLocalMessage(
+            threadKey = threadKey,
+            direction = MessageDirection.OUTGOING,
+            body = message.body,
+            timestamp = now
+        )
         ChatEngineRuntime.ioScope.launch {
             ChatEngineRuntime.withThreadSendLock(threadKey) {
                 repository.updateMessageForRetry(
@@ -2348,16 +2341,19 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 SmsInstantCache.updateMessageStatus(
                     appContext, crypto, message.id, MessageStatus.SENDING, sendingNote, persistToDisk = false
                 )
+                val dispatchSimSubId = if (state.settings.selectedSimSubId > 0) simSubId else -1
                 val result = SmsDispatchManager.sendMultipartSms(
                     context = appContext,
                     messageId = message.id,
                     phoneNumber = cleanPhone,
                     body = message.body,
-                    simSubId = simSubId,
-                    requestDeliveryReport = state.settings.deliveryReportsEnabled || useRcs,
+                    simSubId = dispatchSimSubId,
+                    requestDeliveryReport = false,
                     useRcsTransport = useRcs
                 )
                 if (result.isFailure) {
+                    SmsDispatchManager.awaitMinimumLoadingPhase(message.id, minDurationMs = 750L)
+                    SmsDispatchManager.clearDispatchStartTimestamp(message.id)
                     val failNote = result.exceptionOrNull()?.message
                         ?: msg("Imeshindwa kutuma tena", "Retry failed")
                     repository.updateMessageStatus(message.id, MessageStatus.FAILED, failNote)
@@ -2370,7 +2366,6 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                         statusNote = failNote,
                         forceOverride = true
                     )
-                    showBanner(msg("Imeshindwa kutuma tena: $failNote", "Retry failed: $failNote"))
                 }
                 SmsInstantCache.scheduleDebouncedDiskPersist(appContext, crypto)
             }
@@ -2387,8 +2382,10 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
     ) {
         recordUserInteraction()
         val state = _uiState.value
-        val activeSim = state.detectedSims.firstOrNull { it.subscriptionId == state.settings.selectedSimSubId }
-            ?: state.detectedSims.firstOrNull()
+        val activeSim = SimCardManager.resolveEffectiveSimFromList(
+            detected = state.detectedSims,
+            preferredSubId = state.settings.selectedSimSubId
+        )
         val simLabel = activeSim?.displayName ?: "SIM"
         val simSubId = activeSim?.subscriptionId ?: -1
 
@@ -2438,8 +2435,10 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         if (body.isEmpty() || recipients.isEmpty()) return
 
         val state = _uiState.value
-        val activeSim = state.detectedSims.firstOrNull { it.subscriptionId == state.settings.selectedSimSubId }
-            ?: state.detectedSims.firstOrNull()
+        val activeSim = SimCardManager.resolveEffectiveSimFromList(
+            detected = state.detectedSims,
+            preferredSubId = state.settings.selectedSimSubId
+        )
         val simLabel = activeSim?.displayName ?: "SIM"
         val simSubId = activeSim?.subscriptionId ?: -1
         val partCount = SmsDispatchManager.estimateSmsPartsFast(body)
@@ -2504,18 +2503,21 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                     SmsInstantCache.prependMessageMemoryOnly(dec)
                     com.example.data.LiveSmsEventBus.emitIncoming(dec)
                 }
+                val dispatchSimSubId = if (state.settings.selectedSimSubId > 0) simSubId else -1
                 val result = SmsDispatchManager.sendMultipartSms(
                     context = appContext,
                     messageId = id,
                     phoneNumber = recipient.phoneNumber,
                     body = body,
-                    simSubId = simSubId,
-                    requestDeliveryReport = state.settings.deliveryReportsEnabled || useRcs,
+                    simSubId = dispatchSimSubId,
+                    requestDeliveryReport = state.settings.deliveryReportsEnabled,
                     useRcsTransport = useRcs
                 )
                 if (result.isSuccess) {
                     sentCount++
                 } else {
+                    SmsDispatchManager.awaitMinimumLoadingPhase(id, minDurationMs = 750L)
+                    SmsDispatchManager.clearDispatchStartTimestamp(id)
                     val failNote = result.exceptionOrNull()?.message
                         ?: msg("Ruhusa ya SMS inahitajika", "SEND_SMS permission required")
                     repository.updateMessageStatus(
@@ -2531,19 +2533,14 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
             }
             SmsInstantCache.scheduleDebouncedDiskPersist(appContext, crypto)
             refreshVaultData()
-            showBanner(
-                if (sentCount > 0) {
+            if (sentCount > 0) {
+                showBanner(
                     msg(
                         "Ujumbe umetumwa (Forwarded) kwa watu $sentCount.",
                         "Message forwarded to $sentCount recipient(s)."
                     )
-                } else {
-                    msg(
-                        "Toa ruhusa ya SMS ili kutuma moja kwa moja.",
-                        "Grant SMS permission to forward directly."
-                    )
-                }
-            )
+                )
+            }
         }
     }
 
@@ -3315,8 +3312,10 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         lastBroadcastSendFingerprint = broadcastFp
         lastBroadcastSendMillis = now
 
-        val activeSim = state.detectedSims.firstOrNull { it.subscriptionId == state.settings.selectedSimSubId }
-            ?: state.detectedSims.firstOrNull()
+        val activeSim = SimCardManager.resolveEffectiveSimFromList(
+            detected = state.detectedSims,
+            preferredSubId = state.settings.selectedSimSubId
+        )
         val simLabel = activeSim?.displayName ?: "SIM"
         val simSubId = activeSim?.subscriptionId ?: -1
         val partCount = SmsDispatchManager.estimateSmsPartsFast(body)
@@ -3409,18 +3408,21 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                     SmsInstantCache.prependMessageMemoryOnly(dec)
                     com.example.data.LiveSmsEventBus.emitIncoming(dec)
                 }
+                val dispatchSimSubId = if (state.settings.selectedSimSubId > 0) simSubId else -1
                 val result = SmsDispatchManager.sendMultipartSms(
                     context = appContext,
                     messageId = id,
                     phoneNumber = recipient.phoneNumber,
                     body = body,
-                    simSubId = simSubId,
-                    requestDeliveryReport = state.settings.deliveryReportsEnabled || useRcs,
+                    simSubId = dispatchSimSubId,
+                    requestDeliveryReport = state.settings.deliveryReportsEnabled,
                     useRcsTransport = useRcs
                 )
                 if (result.isSuccess) {
                     successCount++
                 } else {
+                    SmsDispatchManager.awaitMinimumLoadingPhase(id, minDurationMs = 750L)
+                    SmsDispatchManager.clearDispatchStartTimestamp(id)
                     failCount++
                     val failNote = result.exceptionOrNull()?.message
                         ?: msg("Ruhusa ya SMS inahitajika", "SEND_SMS permission required")
@@ -3433,14 +3435,6 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
             }
             SmsInstantCache.scheduleDebouncedDiskPersist(appContext, crypto)
             refreshVaultData()
-            if (successCount == 0 && failCount > 0) {
-                showBanner(
-                    msg(
-                        "Imeshindwa ($failCount). Toa ruhusa ya SMS au tumia Mfumo wa Simu.",
-                        "Failed ($failCount). Grant SMS permission or use Device SMS App."
-                    )
-                )
-            }
         }
     }
 
@@ -3458,8 +3452,10 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
             return
         }
 
-        val activeSim = state.detectedSims.firstOrNull { it.subscriptionId == state.settings.selectedSimSubId }
-            ?: state.detectedSims.firstOrNull()
+        val activeSim = SimCardManager.resolveEffectiveSimFromList(
+            detected = state.detectedSims,
+            preferredSubId = state.settings.selectedSimSubId
+        )
         val simLabel = activeSim?.displayName ?: "SIM"
         val simSubId = activeSim?.subscriptionId ?: -1
         val partCount = SmsDispatchManager.estimateSmsPartsFast(body)
@@ -3534,6 +3530,8 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
             requestDeliveryReport = deliveryEnabled
         )
         if (result.isFailure) {
+            SmsDispatchManager.awaitMinimumLoadingPhase(msgItem.id, minDurationMs = 750L)
+            SmsDispatchManager.clearDispatchStartTimestamp(msgItem.id)
             val note = result.exceptionOrNull()?.message ?: "SEND_SMS required"
             repository.updateMessageStatus(
                 id = msgItem.id,

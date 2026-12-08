@@ -51,7 +51,7 @@ jobs:
           RUN_NUM: ${{ github.run_number }}
         run: |
           GRADLE_VER=$(grep -E '^\s*\?: "[0-9]+\.[0-9]+\.[0-9]+' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/' || true)
-          GRADLE_VER=${GRADLE_VER:-11.0.0}
+          GRADLE_VER=${GRADLE_VER:-12.0.0}
 
           IS_TAG_REF=false
           if echo "$FULL_REF" | grep -q '^refs/tags/'; then
@@ -72,7 +72,7 @@ jobs:
           # Strip whitespace and invalid characters so GitHub release tag_name is always well-formed
           SANITIZED_TAG=$(printf '%s' "$RAW_TAG" | tr -d '[:space:]' | tr -cd 'A-Za-z0-9._+-' | sed -E 's/\.\.+/./g; s/^[._+-]+//; s/[._+-]+$//')
 
-          # For manual workflow_dispatch runs, enforce a clean semver tag (e.g. v11.0.0)
+          # For manual workflow_dispatch runs, enforce a clean semver tag (e.g. v12.0.0)
           if [ -n "$INPUT_TAG" ]; then
             if ! echo "$SANITIZED_TAG" | grep -qE '^[vV]?[0-9]+\.[0-9]+'; then
               EXTRACTED=$(printf '%s' "$RAW_TAG" | grep -oE '[vV]?[0-9]+\.[0-9]+(\.[0-9]+)?([._+-][A-Za-z0-9._-]+)?' | head -n1 || true)
@@ -129,12 +129,12 @@ jobs:
             MAJOR=$(printf '%s' "$CLEAN_VER" | cut -d. -f1 | tr -cd '0-9')
             MINOR=$(printf '%s' "$CLEAN_VER" | cut -d. -f2 | tr -cd '0-9')
             PATCH=$(printf '%s' "$CLEAN_VER" | cut -d. -f3 | cut -d- -f1 | cut -d+ -f1 | tr -cd '0-9')
-            MAJOR=${MAJOR:-11}
+            MAJOR=${MAJOR:-12}
             MINOR=${MINOR:-0}
             PATCH=${PATCH:-0}
             BASE_CODE=$(( MAJOR * 1000000 + MINOR * 10000 + PATCH * 100 ))
-            if [ "$BASE_CODE" -lt 11000000 ]; then
-              BASE_CODE=11000000
+            if [ "$BASE_CODE" -lt 12000000 ]; then
+              BASE_CODE=12000000
             fi
             RUN_OFFSET=$(( ${RUN_NUM:-0} % 99 ))
             FINAL_CODE=$(( BASE_CODE + RUN_OFFSET ))
