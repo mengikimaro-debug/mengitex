@@ -5,47 +5,47 @@ import androidx.compose.ui.graphics.Color
 import kotlin.math.abs
 
 // ============================================================================
-// SOLID FLAT ZERO-GLARE JET BLACK / SMOKE GREY / CHERRY RED COLOR SYSTEM
+// SOLID FLAT ZERO-GLARE WHITE MILK / JET BLACK / CHERRY RED COLOR SYSTEM
 // - Zero Dynamic Theme Colors (static fixed palette everywhere)
 // - Zero Transparent / Translucent Backgrounds (100% solid opaque)
-// - Crisp White Light Mode with Jet Black Ink, Smoke Grey Primary & Surfaces, Cherry Red Accent
+// - Warm Creamy White Milk Light Mode (#FAF7F2) with Espresso-Jet Ink & Cherry Red Accent
 // - True Jet Black Dark Mode with Smoke Grey Primary & Surfaces, Cherry Red Accent
 // ============================================================================
 
-// Light Mode — Pure White (#FFFFFF) Canvas, Smoke Grey Primary & Surfaces, Jet Black Ink, Cherry Red Accent
-val MatteLightBg = Color(0xFFFFFFFF)
-val MatteLightSurface = Color(0xFFF3F4F6)
-val MatteLightSurfaceLow = Color(0xFFECEEF1)
-val MatteLightSurfaceContainer = Color(0xFFE3E6EB)
-val MatteLightSurfaceHigh = Color(0xFFD6DAE1)
-val MatteLightSurfaceHighest = Color(0xFFC8CDD6)
-val MatteLightOutline = Color(0xFF545A64)
-val MatteLightOutlineVariant = Color(0xFFD0D5DD)
+// Light Mode — Creamy White Milk (#FAF7F2) Canvas, Warm Oat Surfaces, Espresso-Jet Ink, Cherry Red Accent
+val MatteLightBg = Color(0xFFFAF7F2)
+val MatteLightSurface = Color(0xFFF3EEE6)
+val MatteLightSurfaceLow = Color(0xFFECE6DC)
+val MatteLightSurfaceContainer = Color(0xFFE4DDD1)
+val MatteLightSurfaceHigh = Color(0xFFDAD1C3)
+val MatteLightSurfaceHighest = Color(0xFFCFC4B4)
+val MatteLightOutline = Color(0xFF6B6359)
+val MatteLightOutlineVariant = Color(0xFFDDD5C9)
 
-val MatteLightPrimary = Color(0xFF4B515C) // Smoke Grey Primary
-val MatteLightOnPrimary = Color(0xFFFFFFFF)
-val MatteLightPrimaryContainer = Color(0xFFE3E6EB) // Smoke Grey Container
-val MatteLightOnPrimaryContainer = Color(0xFF0A0B0E) // Jet Black Ink
+val MatteLightPrimary = Color(0xFF47423C) // Warm Espresso-Taupe Primary
+val MatteLightOnPrimary = Color(0xFFFCFBF8) // Soft Milk-White on Primary
+val MatteLightPrimaryContainer = Color(0xFFE8E1D6) // Warm Oat Milk Container
+val MatteLightOnPrimaryContainer = Color(0xFF141210) // Deep Espresso-Jet Ink
 
-val MatteLightSecondary = Color(0xFF22252A) // Jet Charcoal Secondary
-val MatteLightOnSecondary = Color(0xFFFFFFFF)
-val MatteLightSecondaryContainer = Color(0xFFEAECEF)
-val MatteLightOnSecondaryContainer = Color(0xFF0A0B0E)
+val MatteLightSecondary = Color(0xFF2B2723) // Warm Charcoal Secondary
+val MatteLightOnSecondary = Color(0xFFFCFBF8)
+val MatteLightSecondaryContainer = Color(0xFFEEE8DF)
+val MatteLightOnSecondaryContainer = Color(0xFF141210)
 
 val MatteLightTertiary = Color(0xFFB8162C) // Cherry Red Accent
-val MatteLightOnTertiary = Color(0xFFFFFFFF)
-val MatteLightTertiaryContainer = Color(0xFFFBE4E7)
+val MatteLightOnTertiary = Color(0xFFFCFBF8)
+val MatteLightTertiaryContainer = Color(0xFFFAE6E8)
 val MatteLightOnTertiaryContainer = Color(0xFF470610)
 
 val MatteLightError = Color(0xFFB8162C) // Cherry Red Alert
-val MatteLightOnError = Color(0xFFFFFFFF)
-val MatteLightErrorContainer = Color(0xFFFBE4E7)
+val MatteLightOnError = Color(0xFFFCFBF8)
+val MatteLightErrorContainer = Color(0xFFFAE6E8)
 val MatteLightOnErrorContainer = Color(0xFF470610)
 
-val MatteLightTextPrimary = Color(0xFF0A0B0E) // Jet Black
-val MatteLightTextSecondary = Color(0xFF4A505A) // Smoke Grey
-val MatteLightUnreadRow = Color(0xFFEAECEF)
-val MatteLightSelectedRow = Color(0xFFD6DAE1)
+val MatteLightTextPrimary = Color(0xFF141210) // Deep Espresso-Jet Ink
+val MatteLightTextSecondary = Color(0xFF5A534B) // Warm Taupe-Smoke
+val MatteLightUnreadRow = Color(0xFFEFE7DB)
+val MatteLightSelectedRow = Color(0xFFE0D6C7)
 
 // Dark Matte — True Jet Black Canvas + Smoke Grey Primary & Surfaces + Cherry Red Accent
 val MatteDarkBg = Color(0xFF050507) // Jet Black Canvas
@@ -82,9 +82,9 @@ val MatteDarkTextSecondary = Color(0xFF9EA5B0) // Smoke Grey Text
 val MatteDarkUnreadRow = Color(0xFF242830)
 val MatteDarkSelectedRow = Color(0xFF323742)
 
-// Solid Matte Delivered / RCS Accents (Smoke Grey, zero glare)
-val MatteDeliveredAccentLight = Color(0xFF4B515C)
-val MatteDeliveredAccentOnPrimary = Color(0xFFE3E6EB)
+// Solid Matte Delivered / RCS Accents (Warm Taupe / Smoke Grey, zero glare)
+val MatteDeliveredAccentLight = Color(0xFF47423C)
+val MatteDeliveredAccentOnPrimary = Color(0xFFE8E1D6)
 val MatteDeliveredAccentDark = Color(0xFFC5CBD4)
 
 // Neon Cherry Red Smooth Sending Loader Palette
@@ -258,18 +258,18 @@ fun conversationRowBorderColor(
 }
 
 /**
- * Harmonious Matte Jet Black, Smoke Grey & Cherry Red Avatar Pairs (zero glare).
+ * Harmonious Matte White Milk, Warm Taupe, Jet Black & Cherry Red Avatar Pairs (zero glare).
  */
 fun android17AvatarColors(key: String, isDark: Boolean): Pair<Color, Color> {
     val lightPairs = listOf(
-        Color(0xFF14161A) to Color(0xFFF3F4F6), // Jet Black + Crisp White
-        Color(0xFFE4E7EC) to Color(0xFF0A0B0E), // Light Smoke Grey + Jet Black
-        Color(0xFFFBE4E7) to Color(0xFF8C1022), // Soft Cherry Blush + Deep Cherry Red
-        Color(0xFF4B515C) to Color(0xFFFFFFFF), // Deep Smoke Grey + Crisp White
-        Color(0xFFC4162E) to Color(0xFFFFFFFF), // Cherry Red + Crisp White
-        Color(0xFFD6DAE1) to Color(0xFF121418), // Mid Smoke Grey + Jet Black
-        Color(0xFFF4D5D9) to Color(0xFF6B0B19), // Rose Smoke + Dark Cherry
-        Color(0xFF2B2F37) to Color(0xFFE6E9EE)  // Charcoal Smoke + Pale Smoke
+        Color(0xFF221F1C) to Color(0xFFFAF7F2), // Espresso Jet + White Milk
+        Color(0xFFE8E1D6) to Color(0xFF141210), // Warm Oat Milk + Deep Ink
+        Color(0xFFFAE6E8) to Color(0xFF8C1022), // Soft Cherry Cream + Deep Cherry
+        Color(0xFF47423C) to Color(0xFFFCFBF8), // Warm Taupe + Milk White
+        Color(0xFFB8162C) to Color(0xFFFCFBF8), // Cherry Red + Milk White
+        Color(0xFFDAD1C3) to Color(0xFF141210), // Almond Milk + Deep Ink
+        Color(0xFFF3D9DC) to Color(0xFF6B0B19), // Rose Milk + Dark Cherry
+        Color(0xFF332E29) to Color(0xFFF3EEE6)  // Roast Mocha + Cream Milk
     )
     val darkPairs = listOf(
         Color(0xFF282C34) to Color(0xFFF3F4F6), // Smoke Grey + Crisp White

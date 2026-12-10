@@ -348,7 +348,6 @@ class MainActivity : ComponentActivity() {
         }
         if (isMainAppMountedState.value) {
             viewModel.refreshSystemEnvironment()
-            viewModel.syncNewDeviceSmsDelta(force = false)
         }
     }
 
@@ -1104,6 +1103,7 @@ private fun MengiTexAppRoot(
                                             val trashCount by viewModel.trashCount.collectAsStateWithLifecycle()
                                             BackupRestoreScreen(
                                                 localSnapshots = uiState.localSnapshots,
+                                                appStorageSummary = uiState.appStorageSummary,
                                                 trashCount = trashCount,
                                                 hasSmsPermission = uiState.hasSmsPermission,
                                                 isBusy = uiState.isBackupBusy,
@@ -1136,6 +1136,7 @@ private fun MengiTexAppRoot(
                                                     val defaultXmlName = "MengiTex_SMS_${System.currentTimeMillis()}.xml"
                                                     runCatching { exportXmlFileLauncher.launch(defaultXmlName) }
                                                 },
+                                                onRestoreFromAppStorageXmlVault = viewModel::restoreFromAppStorageXmlVaultNow,
                                                 onShareBackupRequested = { pass ->
                                                     onWillLaunchExternalSystemUi()
                                                     viewModel.prepareShareableBackup(pass) { shareUri ->

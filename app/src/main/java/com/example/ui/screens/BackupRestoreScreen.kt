@@ -122,6 +122,7 @@ private data class PendingRestoreRequest(
 @Composable
 fun BackupRestoreScreen(
     localSnapshots: List<LocalBackupSnapshot>,
+    appStorageSummary: com.example.security.AppStorageVaultSummary = com.example.security.AppStorageVaultSummary(),
     trashCount: Int,
     hasSmsPermission: Boolean,
     isBusy: Boolean,
@@ -139,6 +140,7 @@ fun BackupRestoreScreen(
     onImportBackupFileRequested: () -> Unit,
     onImportXmlFileRequested: () -> Unit = onImportBackupFileRequested,
     onExportXmlFileRequested: () -> Unit = {},
+    onRestoreFromAppStorageXmlVault: () -> Unit = {},
     onShareBackupRequested: (passphrase: String?) -> Unit,
     onRestoreEncryptedPayload: (payload: String, passphrase: String?, replaceExisting: Boolean, sourceLabel: String) -> Unit,
     onImportPhoneSystemSms: () -> Unit,
@@ -329,12 +331,14 @@ fun BackupRestoreScreen(
             } else {
                 DeviceAllWaysBackupContent(
                     localSnapshots = localSnapshots,
+                    appStorageSummary = appStorageSummary,
                     trashCount = trashCount,
                     hasSmsPermission = hasSmsPermission,
                     isBusy = isBusy,
                     isSw = isSw,
                     onImportXmlFile = onImportXmlFileRequested,
                     onExportXmlFile = onExportXmlFileRequested,
+                    onRestoreFromAppStorageXmlVault = onRestoreFromAppStorageXmlVault,
                     onExportFile = { activeCreationTarget = BackupCreationTarget.EXPORT_FILE },
                     onImportFile = onImportBackupFileRequested,
                     onShareBackup = { activeCreationTarget = BackupCreationTarget.SHARE_FILE },
@@ -681,12 +685,14 @@ private fun CloudBackupTabContent(
 @Composable
 private fun DeviceAllWaysBackupContent(
     localSnapshots: List<LocalBackupSnapshot>,
+    appStorageSummary: com.example.security.AppStorageVaultSummary = com.example.security.AppStorageVaultSummary(),
     trashCount: Int,
     hasSmsPermission: Boolean,
     isBusy: Boolean,
     isSw: Boolean = true,
     onImportXmlFile: () -> Unit = {},
     onExportXmlFile: () -> Unit = {},
+    onRestoreFromAppStorageXmlVault: () -> Unit = {},
     onExportFile: () -> Unit,
     onImportFile: () -> Unit,
     onShareBackup: () -> Unit,
@@ -697,18 +703,105 @@ private fun DeviceAllWaysBackupContent(
     onOpenTrash: () -> Unit
 ) {
     val s = LocalAppStrings.current
+    val totalMbLabel = remember(appStorageSummary.totalStorageBytes) {
+        val bytes = appStorageSummary.totalStorageBytes
+        when {
+            bytes >= 1024L * 1024L -> String.format(java.util.Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
+            bytes >= 1024L -> "${bytes / 1024L} KB"
+            else -> "$bytes B"
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 0. XML / XLM Import & Export
+        // 0A. Dedicated MengiTex App Storage & Uninstall Data Protection
+        item {
+            BackupMethodCard(
+                icon = Icons.Filled.EnhancedEncryption,
+                title = if (isSw) "App Storage & Ulinzi wa Uninstall" else "App Storage & Uninstall Protection",
+                subtitle = if (isSw) {
+                    "Data zote za XML/XLM na SMS huhifadhiwa ndani ya storage ya app ($totalMbLabel • Faili za XML: ${appStorageSummary.xmlArchiveCount}). Wakati wa uninstall, Android itakuuliza ubakize data au ufute pamoja na app."
+                } else {
+                    "All XML/XLM & SMS records are stored inside MengiTex's private storage ($totalMbLabel • XML archives: ${appStorageSummary.xmlArchiveCount}). On uninstall, Android prompts whether to keep app data or delete app + data."
+                },
+                accentColor = MaterialTheme.colorScheme.primary
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                            Text(
+                                text = if (isSw) "Ukubwa wa Storage" else "App Storage",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = totalMbLabel,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                            Text(
+                                text = if (isSw) "Faili za XML Ndani" else "XML Inside App",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "${appStorageSummary.xmlArchiveCount}",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+                if (appStorageSummary.xmlArchiveCount > 0) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    FilledTonalButton(
+                        onClick = onRestoreFromAppStorageXmlVault,
+                        enabled = !isBusy,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("backup_verify_app_storage_xml_button")
+                    ) {
+                        Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isSw) "Hakiki / Rejesha XML kutoka App Storage" else "Verify / Restore XML from App Storage",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+
+        // 0B. XML / XLM Import & Export
         item {
             BackupMethodCard(
                 icon = Icons.Filled.Sms,
                 title = "XML / XLM",
-                subtitle = "",
+                subtitle = if (isSw) {
+                    "Kila faili la XML/XLM linaloingizwa huhifadhiwa moja kwa moja ndani ya App Storage ya MengiTex."
+                } else {
+                    "Every imported XML/XLM file is archived directly inside MengiTex App Storage."
+                },
                 accentColor = MaterialTheme.colorScheme.primary
             ) {
                 Row(

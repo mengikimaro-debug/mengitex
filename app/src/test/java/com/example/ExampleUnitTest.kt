@@ -27,8 +27,12 @@ class ExampleUnitTest {
 
     @Test
     fun versionComparisonAndRepoNormalizationWork() {
-        assertEquals("13.0.0", BuildConfig.VERSION_NAME)
-        assertTrue(BuildConfig.VERSION_CODE >= 13_000_000)
+        assertEquals("15.0.0", BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE >= 15_000_000)
+        assertTrue(GithubUpdateChecker.isRemoteVersionNewer("14.0.0", "v15.0.0"))
+        assertFalse(GithubUpdateChecker.isRemoteVersionNewer("15.0.0", "v14.0.0"))
+        assertTrue(GithubUpdateChecker.isRemoteVersionNewer("13.0.0", "v14.0.0"))
+        assertFalse(GithubUpdateChecker.isRemoteVersionNewer("14.0.0", "v13.0.0"))
         assertTrue(GithubUpdateChecker.isRemoteVersionNewer("12.0.0", "v13.0.0"))
         assertFalse(GithubUpdateChecker.isRemoteVersionNewer("13.0.0", "v12.0.0"))
         assertTrue(GithubUpdateChecker.isRemoteVersionNewer("10.0.0", "v11.0.0"))
@@ -96,8 +100,9 @@ class ExampleUnitTest {
 
     @Test
     fun lightThemeOffWhiteAndConversationListColorsAreDistinct() {
-        assertEquals(Color.White, LightBg)
-        assertTrue(LightBg.luminance() >= 0.99f)
+        assertEquals(Color(0xFFFAF7F2), LightBg)
+        assertTrue(LightBg.luminance() >= 0.90f)
+        assertTrue(LightBg.red >= LightBg.green && LightBg.green >= LightBg.blue)
         assertTrue(com.example.ui.theme.LightTextPrimary.luminance() < 0.05f)
         assertTrue(com.example.ui.theme.LightTextSecondary.luminance() < 0.12f)
 
@@ -375,5 +380,50 @@ class ExampleUnitTest {
             "",
             com.example.service.SmsDispatchManager.sanitizeSmsDestination("Unknown")
         )
+    }
+
+    @Test
+    fun xmlSmsBackupParserHandlesEmojisControlCharsAndAllRecordTypes() {
+        val sampleXml = """
+            <?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+            <smses count="5">
+              <sms protocol="0" address="+255712345678" date="1730000001000" type="1" body="Habari rafiki &#55357;&#56832; &amp; karibu!&#11;&#0;" read="1" contact_name="Amina" />
+              <sms address="0712345678" date="1730000002" type="2" body="Sawa & tuonane saa 4" read="1" contact_name="(Unknown)" />
+              <sms address="M-PESA" date="0" readable_date="2025-10-15 10:30:00" type="1" body="Confirmed TZS 50,000" read="0" />
+              <message><address>+255755000111</address><body>Ujumbe wa mtindo wa child tag</body><date>1730000004000</date><type>1</type><name>Juma</name></message>
+              <mms date="1730000005" msg_box="1" address="+255766111222" contact_name="Neema">
+                <parts><part ct="text/plain" text="Hii ni MMS ya majaribio" /></parts>
+              </mms>
+            </smses>
+        """.trimIndent()
+
+        // Verify SanitizingXmlReader repairs surrogate emojis, illegal control refs, and stray ampersands cleanly
+        val sanitizedText = com.example.security.LocalBackupManager.Companion.SanitizingXmlReader(
+            java.io.StringReader(sampleXml)
+        ).readText()
+        assertTrue(sanitizedText.contains("😀"))
+        assertFalse(sanitizedText.contains("&#11;"))
+        assertFalse(sanitizedText.contains("&#0;"))
+        assertTrue(sanitizedText.contains("Sawa &amp; tuonane"))
+
+        // Verify streaming XML tag-scan recovery extracts all attribute-based <sms> records with decoded emojis & timestamps
+        val recovered = mutableListOf<com.example.data.DecryptedSmsMessage>()
+        kotlinx.coroutines.runBlocking {
+            com.example.security.LocalBackupManager.recoverXmlRecordsByTagScan(
+                reader = java.io.BufferedReader(java.io.StringReader(sampleXml)),
+                batchSize = 100,
+                contactNameResolver = { addr -> if (addr == "0712345678") "Amina" else null }
+            ) { batch, _ ->
+                recovered.addAll(batch)
+            }
+        }
+        assertEquals(3, recovered.size)
+        assertTrue(recovered[0].body.contains("😀"))
+        assertEquals("Amina", recovered[0].contactName)
+        assertEquals("Amina", recovered[1].contactName)
+        assertEquals(1730000002000L, recovered[1].timestamp)
+        assertEquals(com.example.data.MessageDirection.OUTGOING, recovered[1].direction)
+        assertTrue(recovered[2].timestamp > 1_700_000_000_000L)
+        assertFalse(recovered[2].isRead)
     }
 }

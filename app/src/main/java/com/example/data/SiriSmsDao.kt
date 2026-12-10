@@ -52,18 +52,20 @@ interface SiriSmsDao {
     @Query("SELECT id FROM sms_messages WHERE isDeleted = 0 AND status != 'SCHEDULED' ORDER BY timestamp DESC, id DESC LIMIT :limit")
     suspend fun getActiveIdsOnce(limit: Int): List<Long>
 
-    // Ensures EVERY older conversation thread's latest message remains visible in Inbox even beyond the recent page cap
+    // Ensures EVERY older conversation thread's latest message remains visible in Inbox even beyond the recent page cap.
+    // Single-pass GROUP BY avoids self-join row multiplication on duplicate XML timestamps.
     @Query(
         """
-        SELECT m.* FROM sms_messages m
-        INNER JOIN (
-            SELECT phoneNumber, MAX(timestamp) AS maxTs
-            FROM sms_messages
-            WHERE isDeleted = 0 AND status != 'SCHEDULED'
-            GROUP BY phoneNumber
-        ) latest ON m.phoneNumber = latest.phoneNumber AND m.timestamp = latest.maxTs
-        WHERE m.isDeleted = 0 AND m.status != 'SCHEDULED'
-        ORDER BY m.timestamp DESC, m.id DESC
+        SELECT * FROM sms_messages
+        WHERE id IN (
+            SELECT id FROM (
+                SELECT id, MAX(timestamp)
+                FROM sms_messages
+                WHERE isDeleted = 0 AND status != 'SCHEDULED'
+                GROUP BY phoneNumber
+            )
+        )
+        ORDER BY timestamp DESC, id DESC
         LIMIT :limit OFFSET :offset
         """
     )
@@ -84,6 +86,26 @@ interface SiriSmsDao {
     )
     suspend fun getActiveMessagesForThreadExactPaged(
         rawPhone: String,
+        rawName: String,
+        limit: Int,
+        offset: Int
+    ): List<SmsMessageEntity>
+
+    // Fast B-tree indexed thread loader matching normalized/local/E.164 phone variants without full-table LIKE scans
+    @Query(
+        """
+        SELECT * FROM sms_messages
+        WHERE isDeleted = 0 AND status != 'SCHEDULED'
+          AND (
+              phoneNumber IN (:phoneVariants)
+              OR (:rawName != '' AND contactName = :rawName)
+          )
+        ORDER BY timestamp ASC, id ASC
+        LIMIT :limit OFFSET :offset
+        """
+    )
+    suspend fun getActiveMessagesForThreadVariantsPaged(
+        phoneVariants: List<String>,
         rawName: String,
         limit: Int,
         offset: Int

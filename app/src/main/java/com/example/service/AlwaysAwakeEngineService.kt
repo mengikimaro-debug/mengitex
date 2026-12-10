@@ -378,10 +378,10 @@ class AlwaysAwakeEngineService : Service() {
     }
 
     private fun runQuickDeltaSync(reason: String) {
-        if (isDeltaRunning) return
+        if (isDeltaRunning || com.example.data.SiriSmsRepository.isBulkWriteActive()) return
         val appCtx = applicationContext
         serviceScope.launch {
-            if (isDeltaRunning) return@launch
+            if (isDeltaRunning || com.example.data.SiriSmsRepository.isBulkWriteActive()) return@launch
             isDeltaRunning = true
             try {
                 val backupManager = LocalBackupManager(appCtx)

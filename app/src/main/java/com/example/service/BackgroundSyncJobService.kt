@@ -254,10 +254,9 @@ class BackgroundSyncJobService : JobService() {
         if (prefs.alwaysAwakeEngineEnabled && !AlwaysAwakeEngineService.status.value.isServiceRunning) {
             AlwaysAwakeEngineService.startIfPermitted(appCtx)
         }
-        val crypto = VaultCryptoManager(appCtx)
-        val logger = HiddenVaultLogger(appCtx, crypto)
-        val dao = SiriSmsDatabase.getInstance(appCtx).dao()
-        val repo = SiriSmsRepository(dao, crypto, logger, profile)
+        if (SiriSmsRepository.isBulkWriteActive()) return
+        val crypto = ChatEngineRuntime.crypto(appCtx)
+        val repo = ChatEngineRuntime.repository(appCtx).also { it.updatePerformanceProfile(profile) }
         val backupManager = LocalBackupManager(appCtx)
         runCatching { com.example.data.PinnedItemsStore.ensureLoaded(appCtx) }
         runCatching { com.example.data.MessageReactionStore.ensureLoaded(appCtx) }
@@ -291,6 +290,7 @@ class BackgroundSyncJobService : JobService() {
         }
 
         // 2. Sync newly arrived/sent Android system SMS into MengiTex's encrypted Room database
+        if (SiriSmsRepository.isBulkWriteActive()) return
         var systemContactsCount: Int? = null
         val contacts = if (ContactsLoader.hasContactsPermission(appCtx)) {
             runCatching { ContactsLoader.loadDeviceContacts(appCtx) }.getOrDefault(emptyList()).also {
@@ -302,7 +302,7 @@ class BackgroundSyncJobService : JobService() {
         }
 
         var syncedSms = false
-        if (backupManager.hasReadSmsPermission()) {
+        if (backupManager.hasReadSmsPermission() && !SiriSmsRepository.isBulkWriteActive()) {
             val latestTs = repo.getLatestActiveTimestampOnce() ?: 0L
             val sinceTs = if (latestTs > 6L * 60L * 60L * 1000L) latestTs - 6L * 60L * 60L * 1000L else 0L
             val batchSize = profile.systemSyncBatchSize.coerceIn(100, 400)
@@ -313,7 +313,7 @@ class BackgroundSyncJobService : JobService() {
                     minTimestampMillis = sinceTs,
                     includeMms = false
                 ) { chunk, _ ->
-                    if (chunk.isEmpty()) return@streamSystemDeviceSms
+                    if (chunk.isEmpty() || SiriSmsRepository.isBulkWriteActive()) return@streamSystemDeviceSms
                     val activeSession = session ?: repo.beginStreamingImportSession(
                         replaceExisting = false,
                         savedContacts = contacts,
@@ -328,7 +328,7 @@ class BackgroundSyncJobService : JobService() {
             }
         }
 
-        if (syncedSms) {
+        if (syncedSms && !SiriSmsRepository.isBulkWriteActive()) {
             runCatching {
                 // Merge newly synced SMS into existing cache WITHOUT truncating cached history!
                 val recentSlice = repo.getRecentActiveMessagesOnce(500)
@@ -340,7 +340,7 @@ class BackgroundSyncJobService : JobService() {
         }
 
         // 3. On periodic runs (not rapid content triggers), run lightweight SQLite WAL optimize
-        if (!isContentTrigger) {
+        if (!isContentTrigger && !SiriSmsRepository.isBulkWriteActive()) {
             runCatching {
                 val report = SiriSmsDatabase.runMaintenanceOptimize(appCtx)
                 repo.recordSystemSyncState(

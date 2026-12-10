@@ -42,6 +42,7 @@ import com.example.security.MengiTexBackupArchive
 import com.example.security.NotificationPreset
 import com.example.security.NotificationPreviewMode
 import com.example.security.NotificationPriorityLevel
+import com.example.security.AppStorageVaultSummary
 import com.example.security.NotificationVibratePattern
 import com.example.security.PortableBackupCrypto
 import com.example.security.SecurityPreferences
@@ -83,6 +84,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -179,6 +181,7 @@ data class SiriSmsUiState(
     val systemUpgradeState: SystemUpgradeAllState = SystemUpgradeAllState(),
     val deviceProfile: DevicePerformanceProfile = DevicePerformanceEngine.currentOrDefault(),
     val dbEngineStats: DatabaseEngineUiStats = DatabaseEngineUiStats(),
+    val appStorageSummary: AppStorageVaultSummary = AppStorageVaultSummary(),
     val backgroundStatus: BackgroundEngineStatus = BackgroundEngineStatus(),
     val isOptimizingDatabase: Boolean = false
 )
@@ -305,8 +308,12 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         allContacts,
         pinnedChats
     ) { messages, contacts, pinned ->
-        buildInboxThreadsSinglePass(messages, contacts, pinned)
+        Triple(messages, contacts, pinned)
     }
+        .conflate()
+        .map { (messages, contacts, pinned) ->
+            buildInboxThreadsSinglePass(messages, contacts, pinned)
+        }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), GroupedInboxData(emptyList(), 0))
 
@@ -358,6 +365,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
     private var lastBroadcastSendMillis: Long = 0L
     private val pendingSettingsWrites = AtomicInteger(0)
     private val settingsWriteMutex = Mutex()
+    private val isSafImportRunning = java.util.concurrent.atomic.AtomicBoolean(false)
 
     private fun recordOptimisticPromotion(realId: Long, tempId: Long) {
         if (realId <= 0L || tempId >= 0L) return
@@ -866,7 +874,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 x.statusNote != y.statusNote ||
                 x.isSecretBurnAfterRead != y.isSecretBurnAfterRead ||
                 x.contactName != y.contactName ||
-                x.body != y.body
+                x.body.length != y.body.length
             ) {
                 return false
             }
@@ -1051,17 +1059,21 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /**
-     * 3-Tier Automatic Self-Healing Vault Recovery Engine:
-     * If Room ever reports 0 messages unexpectedly, automatically restores all messages from:
+     * 4-Tier Automatic Self-Healing Vault Recovery Engine:
+     * If Room ever reports 0 messages unexpectedly (e.g., after reinstall with kept data or DB reset),
+     * automatically restores 100% of messages from:
      * Tier 1: In-memory or Dual-File Instant Cache (.bin / .bin.bak)
      * Tier 2: Rolling Auto-Guardian / Local Encrypted Snapshot (.mengitex)
+     * Tier 2.5: Dedicated Internal App Storage XML Vault (`mengitex_app_storage/xml_archives/` .xml.gz files)
      * Tier 3: Android System Telephony.Sms database
      */
     private fun triggerSelfHealingVaultRecoveryIfNeeded(cachedFallback: List<DecryptedSmsMessage>) {
-        if (isSelfHealingRunning || _uiState.value.isBackupBusy) return
+        if (isSelfHealingRunning || _uiState.value.isBackupBusy || SiriSmsRepository.isBulkWriteActive()) return
         isSelfHealingRunning = true
-        viewModelScope.launch(Dispatchers.IO) {
+        ChatEngineRuntime.ioScope.launch {
+            var bulkWriteStarted = false
             try {
+                VaultCryptoManager.bindContext(appContext)
                 val dbCount = runCatching { repository.countActiveMessagesOnce() }.getOrDefault(0)
                 if (dbCount > 0) {
                     val slice = runCatching { repository.getRecentActiveMessagesOnce(1500) }.getOrDefault(emptyList())
@@ -1075,6 +1087,9 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 val currentSettings = _uiState.value.settings
                 val currentContacts = allContacts.value
 
+                SiriSmsRepository.beginBulkWrite()
+                bulkWriteStarted = true
+
                 // Tier 1: Recover from RAM or Dual-File Instant Cache (.bin / .bin.bak)
                 val cacheCandidates = cachedFallback.ifEmpty {
                     SmsInstantCache.loadInstantSync(appContext, crypto)
@@ -1086,7 +1101,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                     val session = repository.beginStreamingImportSession(
                         replaceExisting = false,
                         savedContacts = currentContacts,
-                        autoBlockAdsEnabled = currentSettings.autoBlockAdsEnabled,
+                        autoBlockAdsEnabled = false,
                         whitelistedSenders = currentSettings.whitelistedAdSenders,
                         isEnglish = isEnglish()
                     )
@@ -1104,11 +1119,11 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                         val session = repository.beginStreamingImportSession(
                             replaceExisting = false,
                             savedContacts = currentContacts,
-                            autoBlockAdsEnabled = currentSettings.autoBlockAdsEnabled,
+                            autoBlockAdsEnabled = false,
                             whitelistedSenders = currentSettings.whitelistedAdSenders,
                             isEnglish = isEnglish()
                         )
-                        archive.messages.chunked(2000).forEach { chunk ->
+                        archive.messages.chunked(LocalBackupManager.TURBO_DEFAULT_BATCH_SIZE).forEach { chunk ->
                             repository.ingestStreamingBatch(session, chunk, "Auto-Guardian Shield")
                         }
                         if (archive.templates.isNotEmpty() || archive.contacts.isNotEmpty()) {
@@ -1119,6 +1134,21 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                             )
                         }
                     }
+                }
+
+                // Tier 2.5: Restore 100% of archived XML / XLM files stored inside MengiTex's dedicated App Storage
+                var xmlVaultSession: SiriSmsRepository.StreamingImportSession? = null
+                localBackupManager.streamAllArchivedXmlFromAppStorage(
+                    batchSize = LocalBackupManager.TURBO_DEFAULT_BATCH_SIZE
+                ) { chunk, _ ->
+                    val activeSession = xmlVaultSession ?: repository.beginStreamingImportSession(
+                        replaceExisting = false,
+                        savedContacts = currentContacts,
+                        autoBlockAdsEnabled = false,
+                        whitelistedSenders = currentSettings.whitelistedAdSenders,
+                        isEnglish = isEnglish()
+                    ).also { xmlVaultSession = it }
+                    repository.ingestStreamingBatch(activeSession, chunk, "App Storage XML Vault")
                 }
 
                 // Tier 3: Also sync from Android System Telephony.Sms if permission is held
@@ -1138,9 +1168,22 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                     }
                     syncPrefs.edit().putBoolean("initial_full_sync_done", true).apply()
                 }
+
+                SiriSmsRepository.endBulkWrite(appContext)
+                bulkWriteStarted = false
+
+                val freshList = runCatching { repository.reloadActiveMessagesNow() }.getOrDefault(emptyList())
+                if (freshList.isNotEmpty()) {
+                    SmsInstantCache.updateMemory(freshList)
+                    _activeMessages.value = freshList
+                    runCatching { SmsInstantCache.saveSnapshotToDisk(appContext, crypto, freshList) }
+                }
             } catch (_: Exception) {
                 // Keep existing UI state untouched
             } finally {
+                if (bulkWriteStarted) {
+                    SiriSmsRepository.endBulkWrite(appContext)
+                }
                 isSelfHealingRunning = false
             }
         }
@@ -1472,7 +1515,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         startupDeferHeavyQueries: Boolean = false
     ) {
         val callNow = System.currentTimeMillis()
-        if (!forceReloadContacts && (isEnvRefreshRunning || (callNow - lastEnvRefreshMillis) < 2_500L)) {
+        if (!forceReloadContacts && (isEnvRefreshRunning || (callNow - lastEnvRefreshMillis) < 8_000L)) {
             return
         }
         lastEnvRefreshMillis = callNow
@@ -1555,7 +1598,10 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
             }
 
             // Smart Phone SMS Sync scaled to the phone's real hardware performance tier:
-            if (localBackupManager.hasReadSmsPermission()) {
+            if (localBackupManager.hasReadSmsPermission() &&
+                !SiriSmsRepository.isBulkWriteActive() &&
+                !_uiState.value.isBackupBusy
+            ) {
                 val existingCount = runCatching { repository.countActiveMessagesOnce() }.getOrDefault(0)
                 val initialFullDone = syncPrefs.getBoolean("initial_full_sync_done", false) && existingCount > 0
                 val adaptiveBatch = refreshedProfile.systemSyncBatchSize.coerceIn(100, 1000)
@@ -1563,24 +1609,29 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 if (!initialFullDone && !hasAutoSyncedPhoneSmsThisSession) {
                     hasAutoSyncedPhoneSmsThisSession = true
                     runCatching {
-                        val currentSettings = _uiState.value.settings
-                        val currentContacts = allContacts.value
-                        var session: SiriSmsRepository.StreamingImportSession? = null
-                        val streamRes = localBackupManager.streamSystemDeviceSms(batchSize = adaptiveBatch) { chunk, _ ->
-                            val activeSession = session ?: repository.beginStreamingImportSession(
-                                replaceExisting = false,
-                                savedContacts = currentContacts,
-                                autoBlockAdsEnabled = currentSettings.autoBlockAdsEnabled,
-                                whitelistedSenders = currentSettings.whitelistedAdSenders,
-                                isEnglish = isEnglish()
-                            ).also {
-                                session = it
+                        VaultCryptoManager.bindContext(appContext)
+                        SiriSmsRepository.beginBulkWrite()
+                        val streamRes = try {
+                            val currentSettings = _uiState.value.settings
+                            val currentContacts = allContacts.value
+                            var session: SiriSmsRepository.StreamingImportSession? = null
+                            localBackupManager.streamSystemDeviceSms(batchSize = adaptiveBatch) { chunk, _ ->
+                                val activeSession = session ?: repository.beginStreamingImportSession(
+                                    replaceExisting = false,
+                                    savedContacts = currentContacts,
+                                    autoBlockAdsEnabled = currentSettings.autoBlockAdsEnabled,
+                                    whitelistedSenders = currentSettings.whitelistedAdSenders,
+                                    isEnglish = isEnglish()
+                                ).also {
+                                    session = it
+                                }
+                                repository.ingestStreamingBatch(activeSession, chunk, "Phone SMS")
                             }
-                            repository.ingestStreamingBatch(activeSession, chunk, "Phone SMS")
+                        } finally {
+                            SiriSmsRepository.endBulkWrite(appContext)
                         }
                         if (streamRes.isSuccess) {
                             syncPrefs.edit().putBoolean("initial_full_sync_done", true).apply()
-                            SiriSmsDatabase.checkpointWalSafely(appContext)
                         }
                         repository.recordSystemSyncState(
                             context = appContext,
@@ -1607,12 +1658,13 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
      * are NEVER missed, without ever clearing the already-remembered UI list.
      */
     fun syncNewDeviceSmsDelta(force: Boolean = false) {
+        if (SiriSmsRepository.isBulkWriteActive() || _uiState.value.isBackupBusy) return
         val now = System.currentTimeMillis()
         if (isDeltaSyncRunning) {
             pendingDeltaSync = true
             return
         }
-        if (!force && now - lastDeltaSyncMillis < 350L) return
+        if (!force && now - lastDeltaSyncMillis < 500L) return
         if (!localBackupManager.hasReadSmsPermission()) return
 
         isDeltaSyncRunning = true
@@ -4530,13 +4582,97 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
             val files = vaultLogger.listEncryptedVaultFiles()
             val stats = vaultLogger.getFolderStats()
             val snapshots = localBackupManager.listLocalSnapshots()
+            val appStorage = localBackupManager.getAppStorageSummary()
             _uiState.update {
                 it.copy(
                     vaultLogs = logs,
                     vaultFiles = files,
                     vaultStats = stats,
-                    localSnapshots = snapshots
+                    localSnapshots = snapshots,
+                    appStorageSummary = appStorage
                 )
+            }
+        }
+    }
+
+    /**
+     * Re-verifies and restores 100% of all XML / XLM archives saved inside MengiTex's dedicated
+     * internal App Storage (`mengitex_app_storage/xml_archives/`) directly into the active Inbox.
+     */
+    fun restoreFromAppStorageXmlVaultNow() {
+        recordUserInteraction()
+        if (!isSafImportRunning.compareAndSet(false, true)) return
+        ChatEngineRuntime.ioScope.launch {
+            var bulkWriteEnded = false
+            val startNanos = System.nanoTime()
+            _uiState.update {
+                it.copy(
+                    isBackupBusy = true,
+                    importProgressText = msg(
+                        "Inahakiki na kurejesha SMS zote kutoka App Storage ya MengiTex...",
+                        "Verifying & restoring all XML SMS from MengiTex App Storage..."
+                    )
+                )
+            }
+            VaultCryptoManager.bindContext(appContext)
+            SiriSmsRepository.beginBulkWrite()
+            try {
+                val currentSettings = _uiState.value.settings
+                val currentContacts = allContacts.value
+                var session: SiriSmsRepository.StreamingImportSession? = null
+                val totalRead = localBackupManager.streamAllArchivedXmlFromAppStorage(
+                    batchSize = LocalBackupManager.TURBO_DEFAULT_BATCH_SIZE
+                ) { chunk, totalSoFar ->
+                    val activeSession = session ?: repository.beginStreamingImportSession(
+                        replaceExisting = false,
+                        savedContacts = currentContacts,
+                        autoBlockAdsEnabled = false,
+                        whitelistedSenders = currentSettings.whitelistedAdSenders,
+                        isEnglish = isEnglish()
+                    ).also { session = it }
+                    repository.ingestStreamingBatch(activeSession, chunk, "App Storage XML Vault")
+                    _uiState.update {
+                        it.copy(
+                            importProgressText = msg(
+                                "App Storage: SMS $totalSoFar (${activeSession.totalAddedOrRestored} mpya)",
+                                "App Storage: $totalSoFar SMS (${activeSession.totalAddedOrRestored} restored)"
+                            )
+                        )
+                    }
+                }
+
+                SiriSmsRepository.endBulkWrite(appContext)
+                bulkWriteEnded = true
+
+                val freshList = runCatching { repository.reloadActiveMessagesNow() }.getOrDefault(emptyList())
+                if (freshList.isNotEmpty()) {
+                    SmsInstantCache.updateMemory(freshList)
+                    _activeMessages.value = freshList
+                    runCatching { SmsInstantCache.saveSnapshotToDisk(appContext, crypto, freshList) }
+                }
+
+                val added = session?.totalAddedOrRestored ?: 0
+                val elapsedSec = String.format(java.util.Locale.US, "%.1f", (System.nanoTime() - startNanos) / 1_000_000_000.0)
+                refreshVaultData(force = true)
+                showBanner(
+                    if (totalRead > 0) {
+                        msg(
+                            "App Storage imehakikiwa kwa sek $elapsedSec: SMS $totalRead zipo salama ($added zimerejeshwa).",
+                            "App Storage verified in ${elapsedSec}s: $totalRead XML SMS safe ($added restored)."
+                        )
+                    } else {
+                        msg(
+                            "Bado hakuna faili la XML/XLM lililoingizwa kwenye App Storage.",
+                            "No XML/XLM archives stored in App Storage yet."
+                        )
+                    }
+                )
+            } finally {
+                if (!bulkWriteEnded) {
+                    SiriSmsRepository.endBulkWrite(appContext)
+                }
+                isSafImportRunning.set(false)
+                _uiState.update { it.copy(isBackupBusy = false, importProgressText = null) }
             }
         }
     }
@@ -4751,23 +4887,40 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /**
-     * 600k+ Hyper-Turbo Streaming Importer for XML / XLM, .mengitex, JSON, CSV, and TXT files.
-     * Streams batches of 10,000 messages through a multi-core parallel encryption + Ad Blocker
-     * pipeline directly into SQLite WAL in O(1) memory so 600,000+ SMS finish in seconds.
+     * Durable 600k+ Streaming Importer for XML / XLM, .mengitex, JSON, CSV, and TXT files.
+     * - Runs on process-scoped [ChatEngineRuntime.ioScope] so leaving the screen never aborts an import.
+     * - Binds persistent DEK storage BEFORE encrypting a single XML message.
+     * - Suppresses intermediate Room Flow reload storms via [SiriSmsRepository.beginBulkWrite] so the
+     *   app never freezes or gets stuck during large imports.
+     * - Keeps 100% of XML-imported SMS visible in the main Inbox (autoBlockAdsEnabled = false) and
+     *   flushes WAL TRUNCATE + encrypted instant disk cache + Auto-Guardian backup on completion.
      */
     fun readSafBackupFile(uri: Uri, onPayloadLoaded: (String) -> Unit) {
         recordUserInteraction()
-        viewModelScope.launch(Dispatchers.IO) {
+        if (!isSafImportRunning.compareAndSet(false, true)) {
+            showBanner(
+                msg(
+                    "Uingizaji wa faili unaendelea tayari, tafadhali subiri kidogo...",
+                    "An import is already running, please wait..."
+                )
+            )
+            return
+        }
+        ChatEngineRuntime.ioScope.launch {
             val startNanos = System.nanoTime()
+            var bulkWriteEnded = false
             _uiState.update {
                 it.copy(
                     isBackupBusy = true,
                     importProgressText = msg(
-                        "Hyper-Turbo 600k+: Inachambua faili la SMS/XML kwa kasi ya juu...",
-                        "Hyper-Turbo 600k+: Streaming & analyzing SMS/XML at peak speed..."
+                        "Inasoma faili la SMS/XML kwa utulivu na uhakika...",
+                        "Streaming & verifying SMS/XML backup safely..."
                     )
                 )
             }
+            // Guarantee persistent DEK storage is bound before encrypting any imported XML records
+            VaultCryptoManager.bindContext(appContext)
+            SiriSmsRepository.beginBulkWrite()
             try {
                 var session: SiriSmsRepository.StreamingImportSession? = null
                 val currentSettings = _uiState.value.settings
@@ -4779,7 +4932,8 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                     val activeSession = session ?: repository.beginStreamingImportSession(
                         replaceExisting = false,
                         savedContacts = currentContacts,
-                        autoBlockAdsEnabled = currentSettings.autoBlockAdsEnabled,
+                        // Never silently hide user-imported XML/backup history inside Blocked Ads
+                        autoBlockAdsEnabled = false,
                         whitelistedSenders = currentSettings.whitelistedAdSenders,
                         isEnglish = isEnglish()
                     ).also {
@@ -4791,8 +4945,8 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                     _uiState.update {
                         it.copy(
                             importProgressText = msg(
-                                "Turbo 600k+: SMS $totalReadSoFar ($ratePerSec/sek • ${activeSession.totalAddedOrRestored} mpya • Ads ${activeSession.totalAdsRouted})",
-                                "Turbo 600k+: $totalReadSoFar SMS ($ratePerSec/s • ${activeSession.totalAddedOrRestored} new • ${activeSession.totalAdsRouted} Ads)"
+                                "Inahifadhi SMS $totalReadSoFar ($ratePerSec/sek • ${activeSession.totalAddedOrRestored} mpya)",
+                                "Saving $totalReadSoFar SMS ($ratePerSec/s • ${activeSession.totalAddedOrRestored} new)"
                             )
                         )
                     }
@@ -4811,6 +4965,8 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
 
                 val outcome = res.getOrThrow()
                 if (outcome.isPasswordProtectedMengiTex && !outcome.pendingMengiTexPayload.isNullOrBlank()) {
+                    SiriSmsRepository.endBulkWrite(appContext)
+                    bulkWriteEnded = true
                     withContext(Dispatchers.Main) {
                         onPayloadLoaded(outcome.pendingMengiTexPayload)
                     }
@@ -4823,25 +4979,41 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                     0 to 0
                 }
 
+                // Flush WAL TRUNCATE durably to disk & release bulk-write guard BEFORE hydrating fresh state
+                SiriSmsRepository.endBulkWrite(appContext)
+                bulkWriteEnded = true
+
+                // Immediately hydrate fresh SQLite state and persist to both instant disk cache & Auto-Guardian
+                val freshList = runCatching { repository.reloadActiveMessagesNow() }.getOrDefault(emptyList())
+                if (freshList.isNotEmpty()) {
+                    SmsInstantCache.updateMemory(freshList)
+                    _activeMessages.value = freshList
+                    runCatching { SmsInstantCache.saveSnapshotToDisk(appContext, crypto, freshList) }
+                    scheduleAutoGuardianBackup(freshList)
+                    syncPrefs.edit().putBoolean("initial_full_sync_done", true).apply()
+                }
+
                 val added = session?.totalAddedOrRestored ?: outcome.totalMessagesRead
-                val adsRouted = session?.totalAdsRouted ?: 0
                 val elapsedSec = String.format(java.util.Locale.US, "%.1f", (System.nanoTime() - startNanos) / 1_000_000_000.0)
                 vaultLogger.appendLog(
                     category = "TURBO_600K_IMPORT",
                     title = "Imported ${outcome.totalMessagesRead} SMS (${outcome.formatLabel}) in ${elapsedSec}s",
-                    detail = "New/Restored: $added • Ads routed: $adsRouted • Templates: $tmplCount • Contacts: $contactCount"
+                    detail = "New/Restored: $added • Templates: $tmplCount • Contacts: $contactCount"
                 )
                 _uiState.update { it.copy(inboxFilter = InboxFilter.ALL) }
                 refreshVaultData()
                 showBanner(
                     msg(
-                        "Turbo 600k+ (${outcome.formatLabel}) imekamilika kwa sek $elapsedSec! SMS ${outcome.totalMessagesRead} ($added mpya, Ads $adsRouted)!",
-                        "Turbo 600k+ (${outcome.formatLabel}) finished in ${elapsedSec}s! ${outcome.totalMessagesRead} SMS ($added new, $adsRouted Ads)!"
+                        "SMS ${outcome.totalMessagesRead} (${outcome.formatLabel}) zimehifadhiwa salama kwa sek $elapsedSec ($added mpya)!",
+                        "Saved ${outcome.totalMessagesRead} SMS (${outcome.formatLabel}) durably in ${elapsedSec}s ($added new)!"
                     )
                 )
             } finally {
+                if (!bulkWriteEnded) {
+                    SiriSmsRepository.endBulkWrite(appContext)
+                }
+                isSafImportRunning.set(false)
                 _uiState.update { it.copy(isBackupBusy = false, importProgressText = null) }
-                scheduleInstantCachePersist(_activeMessages.value)
             }
         }
     }
@@ -4918,13 +5090,17 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         sourceLabel: String
     ) {
         recordUserInteraction()
-        viewModelScope.launch(Dispatchers.IO) {
+        if (!isSafImportRunning.compareAndSet(false, true)) return
+        ChatEngineRuntime.ioScope.launch {
+            var bulkWriteEnded = false
             _uiState.update {
                 it.copy(
                     isBackupBusy = true,
                     importProgressText = msg("Inafungua na kuingiza SMS zote...", "Decrypting and importing all SMS...")
                 )
             }
+            VaultCryptoManager.bindContext(appContext)
+            SiriSmsRepository.beginBulkWrite()
             try {
                 val decryptedRes = PortableBackupCrypto.decryptArchive(encryptedPayload, passphrase)
                 if (decryptedRes.isFailure) {
@@ -4952,7 +5128,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 val session = repository.beginStreamingImportSession(
                     replaceExisting = replaceExisting,
                     savedContacts = allContacts.value,
-                    autoBlockAdsEnabled = currentSettings.autoBlockAdsEnabled,
+                    autoBlockAdsEnabled = false,
                     whitelistedSenders = currentSettings.whitelistedAdSenders,
                     isEnglish = isEnglish()
                 )
@@ -4966,8 +5142,8 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                     _uiState.update {
                         it.copy(
                             importProgressText = msg(
-                                "Turbo 600k+: $processed / ${archive.messages.size} SMS ($ratePerSec/sek • Ads ${session.totalAdsRouted})",
-                                "Turbo 600k+: $processed / ${archive.messages.size} SMS ($ratePerSec/s • ${session.totalAdsRouted} Ads)"
+                                "Inahifadhi $processed / ${archive.messages.size} SMS ($ratePerSec/sek)",
+                                "Saving $processed / ${archive.messages.size} SMS ($ratePerSec/s)"
                             )
                         )
                     }
@@ -4977,18 +5153,34 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                     archive.contacts,
                     replaceExisting
                 )
+
+                SiriSmsRepository.endBulkWrite(appContext)
+                bulkWriteEnded = true
+
+                val freshList = runCatching { repository.reloadActiveMessagesNow() }.getOrDefault(emptyList())
+                if (freshList.isNotEmpty()) {
+                    SmsInstantCache.updateMemory(freshList)
+                    _activeMessages.value = freshList
+                    runCatching { SmsInstantCache.saveSnapshotToDisk(appContext, crypto, freshList) }
+                    scheduleAutoGuardianBackup(freshList)
+                    syncPrefs.edit().putBoolean("initial_full_sync_done", true).apply()
+                }
+
                 val elapsedSec = String.format(java.util.Locale.US, "%.1f", (System.nanoTime() - startNanos) / 1_000_000_000.0)
                 _uiState.update { it.copy(inboxFilter = InboxFilter.ALL) }
                 refreshVaultData()
                 showBanner(
                     msg(
-                        "SMS zote ${archive.messages.size} zimeingia kwa sek $elapsedSec (${session.totalAddedOrRestored} mpya, Ads ${session.totalAdsRouted}), Templeti $tmplCount & Marafiki $contactCount!",
-                        "All ${archive.messages.size} SMS imported in ${elapsedSec}s (${session.totalAddedOrRestored} new, ${session.totalAdsRouted} Ads), $tmplCount templates & $contactCount contacts!"
+                        "SMS zote ${archive.messages.size} zimehifadhiwa salama kwa sek $elapsedSec (${session.totalAddedOrRestored} mpya), Templeti $tmplCount & Marafiki $contactCount!",
+                        "All ${archive.messages.size} SMS restored durably in ${elapsedSec}s (${session.totalAddedOrRestored} new), $tmplCount templates & $contactCount contacts!"
                     )
                 )
             } finally {
+                if (!bulkWriteEnded) {
+                    SiriSmsRepository.endBulkWrite(appContext)
+                }
+                isSafImportRunning.set(false)
                 _uiState.update { it.copy(isBackupBusy = false, importProgressText = null) }
-                scheduleInstantCachePersist(_activeMessages.value)
             }
         }
     }

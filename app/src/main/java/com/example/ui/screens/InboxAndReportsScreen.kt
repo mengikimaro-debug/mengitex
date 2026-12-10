@@ -613,9 +613,9 @@ fun InboxAndReportsScreen(
                 filterThreadsFast(
                     allThreadsWithMessages = allThreadsWithMessages,
                     activeFilter = activeFilter,
-                    trimmedQuery = trimmedQuery,
-                    queryDigits = queryDigits,
-                    searchScope = searchScope
+                    trimmedQuery = "",
+                    queryDigits = "",
+                    searchScope = SearchScope.ALL
                 )
             },
             key1 = allThreadsWithMessages,

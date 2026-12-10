@@ -274,6 +274,22 @@ abstract class SiriSmsDatabase : RoomDatabase() {
         }
 
         /**
+         * Flushes 100% of pending WAL frames durably into the main SQLite database file
+         * after bulk XML/backup imports so records survive immediate process kills or restarts.
+         */
+        fun checkpointWalTruncateSafely(context: Context) {
+            val db = INSTANCE ?: return
+            runCatching {
+                val sqlDb = db.openHelper.writableDatabase
+                sqlDb.query("PRAGMA wal_checkpoint(TRUNCATE)").use { cursor ->
+                    cursor.moveToFirst()
+                }
+            }.onFailure {
+                checkpointWalSafely(context)
+            }
+        }
+
+        /**
          * Computes real on-disk SQLite footprint (main .db + -wal + -shm files).
          */
         fun getDatabaseDiskStats(context: Context): Pair<Long, Long> {

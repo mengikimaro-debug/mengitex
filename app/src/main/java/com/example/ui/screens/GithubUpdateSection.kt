@@ -627,8 +627,8 @@ fun GithubUpdateSectionContent(
                     totalBytes = targetRelease.apkSizeBytes.coerceAtLeast(1L),
                     percent = 3,
                     speedBytesPerSec = 0L,
-                    activeStreams = 10,
-                    streamProgresses = List(10) { 0.08f }
+                    activeStreams = 6,
+                    streamProgresses = List(6) { 0.08f }
                 )
                 scope.launch {
                     val res = GithubUpdateChecker.downloadReleaseApkInApp(

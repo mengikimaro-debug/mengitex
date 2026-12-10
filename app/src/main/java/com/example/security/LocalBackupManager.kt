@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.Telephony
 import android.util.Xml
 import androidx.core.content.ContextCompat
@@ -13,21 +14,39 @@ import com.example.data.DecryptedTemplate
 import com.example.data.MessageDirection
 import com.example.data.MessageStatus
 import com.example.data.SavedContactEntity
+import com.example.data.SiriSmsDatabase
 import com.example.service.ContactsLoader
+import kotlinx.coroutines.yield
 import org.json.JSONArray
 import org.json.JSONObject
 import org.xmlpull.v1.XmlPullParser
+import org.xmlpull.v1.XmlPullParserFactory
 import java.io.BufferedInputStream
 import java.io.BufferedReader
 import java.io.BufferedWriter
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
+import java.io.Reader
 import java.io.StringReader
 import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
+
+data class AppStorageVaultSummary(
+    val storageRootLabel: String = "MengiTex App Storage",
+    val totalStorageBytes: Long = 0L,
+    val databaseBytes: Long = 0L,
+    val xmlVaultBytes: Long = 0L,
+    val xmlArchiveCount: Int = 0,
+    val uninstallKeepDataSupported: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+)
 
 data class LocalBackupSnapshot(
     val fileName: String,
@@ -61,10 +80,751 @@ class LocalBackupManager(private val context: Context) {
 
     companion object {
         const val TURBO_MAX_CAPACITY = 600_000
-        const val TURBO_DEFAULT_BATCH_SIZE = 10_000
+        const val TURBO_DEFAULT_BATCH_SIZE = 1_500
         private const val IO_BUFFER_BYTES = 262_144 // 256 KB high-throughput stream buffer
         private const val AUTO_GUARDIAN_FILE_NAME = "auto_guardian_recovery.mengitex"
         private const val AUTO_GUARDIAN_BAK_FILE_NAME = "auto_guardian_recovery.mengitex.bak"
+
+        private val XML_SMS_TAG_REGEX = Regex(
+            "<(?:sms|item|message)\\b([^>]*)/?>",
+            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+        )
+        private val XML_ATTR_REGEX = Regex(
+            "([A-Za-z0-9_:-]+)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')",
+            setOf(RegexOption.DOT_MATCHES_ALL)
+        )
+
+        private val FALLBACK_DATE_PATTERNS = listOf(
+            "yyyy-MM-dd'T'HH:mm:ss.SSSZ",
+            "yyyy-MM-dd'T'HH:mm:ssZ",
+            "yyyy-MM-dd'T'HH:mm:ss",
+            "yyyy-MM-dd HH:mm:ss",
+            "MMM d, yyyy h:mm:ss a",
+            "MMM dd, yyyy h:mm:ss a",
+            "d MMM yyyy HH:mm:ss",
+            "dd/MM/yyyy HH:mm:ss",
+            "MM/dd/yyyy HH:mm:ss"
+        )
+
+        private fun getAttrAnyCase(parser: XmlPullParser, vararg names: String): String? {
+            for (i in 0 until names.size) {
+                val direct = parser.getAttributeValue(null, names[i])
+                if (direct != null) return direct
+            }
+            val attrCount = parser.attributeCount
+            for (i in 0 until attrCount) {
+                val attrName = parser.getAttributeName(i) ?: continue
+                for (j in 0 until names.size) {
+                    if (attrName.equals(names[j], ignoreCase = true)) {
+                        return parser.getAttributeValue(i)
+                    }
+                }
+            }
+            return null
+        }
+
+        private fun cleanXmlContactName(raw: String?): String {
+            val cleaned = ContactsLoader.cleanSenderIdentifier(raw)
+            if (cleaned.isEmpty()) return ""
+            val lower = cleaned.lowercase(Locale.ROOT)
+            return if (lower == "(unknown)" || lower == "unknown" || lower == "null" || lower == "(null)") {
+                ""
+            } else {
+                cleaned
+            }
+        }
+
+        private fun normalizeXmlTimestamp(rawLong: Long?, readableDate: String?, fallback: Long): Long {
+            if (rawLong != null && rawLong > 0L) {
+                return if (rawLong in 1L..99_999_999_999L) rawLong * 1000L else rawLong
+            }
+            val text = readableDate?.trim().orEmpty()
+            if (text.isNotEmpty()) {
+                text.toLongOrNull()?.let { numeric ->
+                    if (numeric > 0L) {
+                        return if (numeric in 1L..99_999_999_999L) numeric * 1000L else numeric
+                    }
+                }
+                for (pattern in FALLBACK_DATE_PATTERNS) {
+                    val parsed = runCatching {
+                        SimpleDateFormat(pattern, Locale.US).apply { isLenient = true }.parse(text)?.time
+                    }.getOrNull()
+                    if (parsed != null && parsed > 0L) return parsed
+                }
+            }
+            return fallback
+        }
+
+        private fun decodeXmlEntities(raw: String): String {
+            if (!raw.contains('&')) return raw
+            val sb = StringBuilder(raw.length)
+            var i = 0
+            while (i < raw.length) {
+                val ch = raw[i]
+                if (ch == '&') {
+                    val semi = raw.indexOf(';', i + 1)
+                    if (semi > i + 1 && semi - i <= 12) {
+                        val token = raw.substring(i + 1, semi)
+                        when {
+                            token.equals("amp", ignoreCase = true) -> { sb.append('&'); i = semi + 1; continue }
+                            token.equals("lt", ignoreCase = true) -> { sb.append('<'); i = semi + 1; continue }
+                            token.equals("gt", ignoreCase = true) -> { sb.append('>'); i = semi + 1; continue }
+                            token.equals("quot", ignoreCase = true) -> { sb.append('"'); i = semi + 1; continue }
+                            token.equals("apos", ignoreCase = true) -> { sb.append('\''); i = semi + 1; continue }
+                            token.startsWith("#x", ignoreCase = true) -> {
+                                val cp = token.substring(2).toIntOrNull(16)
+                                if (cp != null) {
+                                    appendDecodedCodePoint(sb, cp)
+                                    i = semi + 1
+                                    continue
+                                }
+                            }
+                            token.startsWith("#") -> {
+                                val cp = token.substring(1).toIntOrNull(10)
+                                if (cp != null) {
+                                    appendDecodedCodePoint(sb, cp)
+                                    i = semi + 1
+                                    continue
+                                }
+                            }
+                        }
+                    }
+                }
+                sb.append(ch)
+                i++
+            }
+            return sb.toString()
+        }
+
+        private fun appendDecodedCodePoint(sb: StringBuilder, cp: Int) {
+            if (cp in 0xD800..0xDFFF) {
+                sb.append(cp.toChar())
+            } else if (cp == 0x09 || cp == 0x0A || cp == 0x0D || (cp in 0x20..0xFFFF && cp != 0xFFFE && cp != 0xFFFF)) {
+                sb.append(cp.toChar())
+            } else if (cp in 0x10000..0x10FFFF) {
+                sb.append(Character.toChars(cp))
+            }
+        }
+
+        /**
+         * Streaming sanitizing [Reader] that repairs common Android SMS Backup & Restore XML issues
+         * on-the-fly in O(1) memory:
+         * - Decodes UTF-16 surrogate numeric character references (e.g. `&#55357;&#56832;`) into valid chars
+         * - Strips illegal XML 1.0 control characters (`< 0x20` except `\t`, `\n`, `\r`) and `0xFFFE`/`0xFFFF`
+         * - Strips illegal numeric control-char entities (e.g. `&#0;`, `&#11;`)
+         * - Escapes stray unescaped `&` characters so malformed SMS bodies never abort XmlPullParser
+         */
+        internal class SanitizingXmlReader(private val delegate: Reader) : Reader() {
+            private val pending = CharArray(64)
+            private var pendingStart = 0
+            private var pendingEnd = 0
+            private var eof = false
+            private var started = false
+
+            private fun enqueue(ch: Char) {
+                if (pendingEnd == pending.size) {
+                    if (pendingStart > 0) {
+                        System.arraycopy(pending, pendingStart, pending, 0, pendingEnd - pendingStart)
+                        pendingEnd -= pendingStart
+                        pendingStart = 0
+                    }
+                }
+                if (pendingEnd < pending.size) {
+                    pending[pendingEnd++] = ch
+                }
+            }
+
+            private fun enqueueString(s: String) {
+                for (i in 0 until s.length) {
+                    enqueue(s[i])
+                }
+            }
+
+            private fun readRawChar(): Int {
+                if (eof) return -1
+                val r = delegate.read()
+                if (r == -1) eof = true
+                return r
+            }
+
+            private fun isLegalXmlChar(code: Int): Boolean {
+                return code == 0x09 || code == 0x0A || code == 0x0D ||
+                    (code >= 0x20 && code != 0xFFFE && code != 0xFFFF)
+            }
+
+            private fun refillOne(): Boolean {
+                while (pendingStart == pendingEnd) {
+                    var c = readRawChar()
+                    if (c == -1) return false
+                    if (!started) {
+                        started = true
+                        if (c == 0xFEFF) {
+                            continue // Strip UTF-8 BOM
+                        }
+                    }
+                    if (!isLegalXmlChar(c)) {
+                        continue
+                    }
+                    if (c != '&'.code) {
+                        enqueue(c.toChar())
+                        return true
+                    }
+
+                    // Inspect potential XML entity after '&'
+                    val buf = StringBuilder(14)
+                    var foundSemi = false
+                    var terminatedChar = -1
+                    for (step in 0 until 12) {
+                        val next = readRawChar()
+                        if (next == -1) break
+                        if (next == ';'.code) {
+                            foundSemi = true
+                            break
+                        }
+                        if (next == '&'.code || next == '<'.code || next == '>'.code ||
+                            next == '"'.code || next == '\''.code || next <= 0x20
+                        ) {
+                            terminatedChar = next
+                            break
+                        }
+                        if (isLegalXmlChar(next)) {
+                            buf.append(next.toChar())
+                        }
+                    }
+
+                    if (!foundSemi) {
+                        // Stray unescaped '&' — escape it and replay lookahead characters
+                        enqueueString("&amp;")
+                        enqueueString(buf.toString())
+                        if (terminatedChar != -1 && isLegalXmlChar(terminatedChar)) {
+                            if (terminatedChar == '&'.code) {
+                                // Rare double-ampersand "&&": escape second as well if needed via safe pass
+                                enqueueString("&amp;")
+                            } else {
+                                enqueue(terminatedChar.toChar())
+                            }
+                        }
+                        return true
+                    }
+
+                    val token = buf.toString()
+                    when {
+                        token == "amp" || token == "lt" || token == "gt" ||
+                            token == "quot" || token == "apos" -> {
+                            enqueue('&')
+                            enqueueString(token)
+                            enqueue(';')
+                            return true
+                        }
+                        token.startsWith("#x", ignoreCase = true) || token.startsWith("#") -> {
+                            val cp = if (token.startsWith("#x", ignoreCase = true)) {
+                                token.substring(2).toIntOrNull(16)
+                            } else {
+                                token.substring(1).toIntOrNull(10)
+                            }
+                            if (cp == null) {
+                                enqueueString("&amp;")
+                                enqueueString(token)
+                                enqueue(';')
+                                return true
+                            }
+                            when {
+                                cp in 0xD800..0xDFFF -> {
+                                    // Convert UTF-16 surrogate numeric entity into raw surrogate char so
+                                    // emoji pairs (&#55357;&#56832;) parse cleanly without XmlPullParserException!
+                                    enqueue(cp.toChar())
+                                    return true
+                                }
+                                cp in 0x10000..0x10FFFF -> {
+                                    val chars = Character.toChars(cp)
+                                    for (ch in chars) enqueue(ch)
+                                    return true
+                                }
+                                isLegalXmlChar(cp) -> {
+                                    enqueue('&')
+                                    enqueueString(token)
+                                    enqueue(';')
+                                    return true
+                                }
+                                else -> {
+                                    // Illegal XML 1.0 control-char entity (e.g., &#0;, &#11;) — strip cleanly
+                                    continue
+                                }
+                            }
+                        }
+                        else -> {
+                            // Unknown named entity (e.g., &nbsp; or bare &foo;) — escape to preserve text
+                            enqueueString("&amp;")
+                            enqueueString(token)
+                            enqueue(';')
+                            return true
+                        }
+                    }
+                }
+                return pendingStart < pendingEnd
+            }
+
+            override fun read(cbuf: CharArray, off: Int, len: Int): Int {
+                if (len <= 0) return 0
+                var written = 0
+                while (written < len) {
+                    if (pendingStart == pendingEnd) {
+                        if (!refillOne()) break
+                    }
+                    val avail = pendingEnd - pendingStart
+                    val toCopy = minOf(avail, len - written)
+                    System.arraycopy(pending, pendingStart, cbuf, off + written, toCopy)
+                    pendingStart += toCopy
+                    written += toCopy
+                    if (pendingStart == pendingEnd) {
+                        pendingStart = 0
+                        pendingEnd = 0
+                    }
+                }
+                return if (written == 0) -1 else written
+            }
+
+            override fun close() {
+                delegate.close()
+            }
+        }
+
+        /**
+         * Result of streaming XML parsing: [totalCount] parsed records plus [hadParseError]
+         * signaling whether a secondary tag-scan recovery pass should rescue records past a corruption point.
+         */
+        data class XmlParseResult(
+            val totalCount: Int,
+            val hadParseError: Boolean
+        )
+
+        /**
+         * Core streaming XML/XLM SMS & MMS parser (shared by Android SAF import and JVM unit tests).
+         * Uses [SanitizingXmlReader] to transparently repair emoji surrogate references, control chars,
+         * and unescaped ampersands without loading the file into memory.
+         */
+        suspend fun parseXmlStream(
+            reader: Reader,
+            batchSize: Int = TURBO_DEFAULT_BATCH_SIZE,
+            contactNameResolver: (String) -> String? = { null },
+            onBatchReady: suspend (List<DecryptedSmsMessage>, Int) -> Unit
+        ): XmlParseResult {
+            val safeBatchSize = batchSize.coerceIn(100, 5_000)
+            val batch = ArrayList<DecryptedSmsMessage>(safeBatchSize)
+            var totalCount = 0
+            var hadParseError = false
+            val baseTime = System.currentTimeMillis()
+
+            val sanitized = SanitizingXmlReader(reader)
+            val parser = runCatching { Xml.newPullParser() }.getOrElse {
+                XmlPullParserFactory.newInstance().newPullParser()
+            }
+            runCatching { parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false) }
+            parser.setInput(sanitized)
+
+            var eventType = try {
+                parser.eventType
+            } catch (_: Exception) {
+                hadParseError = true
+                XmlPullParser.END_DOCUMENT
+            }
+            var insideMms = false
+            var mmsDate = 0L
+            var mmsMsgBox = 1
+            var mmsAddress = ""
+            var mmsContactName = ""
+            val mmsTextParts = StringBuilder()
+
+            var insideMessageTag = false
+            var msgTagAddress = ""
+            var msgTagBody = ""
+            var msgTagDate = 0L
+            var msgTagType = Telephony.Sms.MESSAGE_TYPE_INBOX
+            var msgTagContact = ""
+            var currentChildTag = ""
+
+            while (eventType != XmlPullParser.END_DOCUMENT) {
+                when (eventType) {
+                    XmlPullParser.START_TAG -> {
+                        val tag = parser.name?.lowercase(Locale.ROOT).orEmpty()
+                        when {
+                            tag == "sms" || tag == "item" -> {
+                                val rawAddr = ContactsLoader.cleanSenderIdentifier(
+                                    getAttrAnyCase(parser, "address", "phone", "number", "sender", "from")
+                                )
+                                val rawBody = getAttrAnyCase(parser, "body", "text", "message")
+                                val rawDateLong = getAttrAnyCase(parser, "date", "timestamp", "time")?.trim()?.toLongOrNull()
+                                val readableDate = getAttrAnyCase(parser, "readable_date", "readableDate", "date_sent")
+                                val resolvedTimestamp = normalizeXmlTimestamp(
+                                    rawLong = rawDateLong,
+                                    readableDate = readableDate,
+                                    fallback = baseTime - totalCount * 500L
+                                )
+                                val rawTypeStr = getAttrAnyCase(parser, "type", "direction") ?: "1"
+                                val rawRead = getAttrAnyCase(parser, "read")?.trim()?.toIntOrNull() ?: 1
+                                val rawContact = cleanXmlContactName(
+                                    getAttrAnyCase(parser, "contact_name", "contactName", "display_name", "name")
+                                )
+
+                                if (rawBody != null || rawAddr.isNotEmpty() || rawContact.isNotEmpty()) {
+                                    val bodyText = rawBody.orEmpty()
+                                    val address = rawAddr.ifEmpty { rawContact.ifEmpty { "SMS" } }
+                                    val resolvedName = rawContact.ifEmpty {
+                                        contactNameResolver(address) ?: address
+                                    }
+                                    val isIncoming = rawTypeStr == "1" ||
+                                        rawTypeStr == "0" ||
+                                        rawTypeStr.equals("inbox", ignoreCase = true) ||
+                                        rawTypeStr.equals("incoming", ignoreCase = true) ||
+                                        rawTypeStr.equals("received", ignoreCase = true)
+
+                                    batch.add(
+                                        DecryptedSmsMessage(
+                                            id = 0L,
+                                            contactName = resolvedName,
+                                            phoneNumber = address,
+                                            body = bodyText,
+                                            direction = if (isIncoming) MessageDirection.INCOMING else MessageDirection.OUTGOING,
+                                            status = if (isIncoming) MessageStatus.RECEIVED else MessageStatus.SENT,
+                                            statusNote = "Imported from XML/XLM",
+                                            timestamp = resolvedTimestamp,
+                                            scheduledFor = null,
+                                            simSlotLabel = "SIM",
+                                            simSubId = -1,
+                                            partCount = ((bodyText.length - 1).coerceAtLeast(0) / 153) + 1,
+                                            isUnknownSender = resolvedName == address && !ContactsLoader.isAlphanumericSender(address),
+                                            isSilentIntercepted = false,
+                                            isSecretBurnAfterRead = false,
+                                            isRead = rawRead == 1,
+                                            isDeleted = false,
+                                            deletedAt = null
+                                        )
+                                    )
+                                    totalCount++
+                                    if (batch.size >= safeBatchSize) {
+                                        onBatchReady(ArrayList(batch), totalCount)
+                                        batch.clear()
+                                        yield()
+                                    }
+                                } else {
+                                    // Child-element style <sms><address>...</address><body>...</body></sms>
+                                    insideMessageTag = true
+                                    msgTagAddress = rawAddr
+                                    msgTagBody = ""
+                                    msgTagDate = resolvedTimestamp
+                                    msgTagType = rawTypeStr.toIntOrNull() ?: Telephony.Sms.MESSAGE_TYPE_INBOX
+                                    msgTagContact = rawContact
+                                }
+                            }
+
+                            tag == "message" -> {
+                                insideMessageTag = true
+                                msgTagAddress = ContactsLoader.cleanSenderIdentifier(
+                                    getAttrAnyCase(parser, "address", "phone", "number", "sender", "from")
+                                )
+                                msgTagBody = getAttrAnyCase(parser, "body", "text") ?: ""
+                                msgTagDate = normalizeXmlTimestamp(
+                                    rawLong = getAttrAnyCase(parser, "date", "timestamp", "time")?.trim()?.toLongOrNull(),
+                                    readableDate = getAttrAnyCase(parser, "readable_date", "readableDate"),
+                                    fallback = baseTime - totalCount * 500L
+                                )
+                                msgTagType = getAttrAnyCase(parser, "type", "direction")?.trim()?.toIntOrNull()
+                                    ?: Telephony.Sms.MESSAGE_TYPE_INBOX
+                                msgTagContact = cleanXmlContactName(
+                                    getAttrAnyCase(parser, "contact_name", "contactName", "name")
+                                )
+                            }
+
+                            tag == "mms" -> {
+                                insideMms = true
+                                mmsDate = normalizeXmlTimestamp(
+                                    rawLong = getAttrAnyCase(parser, "date", "timestamp")?.trim()?.toLongOrNull(),
+                                    readableDate = getAttrAnyCase(parser, "readable_date", "readableDate"),
+                                    fallback = baseTime - totalCount * 500L
+                                )
+                                mmsMsgBox = getAttrAnyCase(parser, "msg_box", "type")?.trim()?.toIntOrNull() ?: 1
+                                mmsAddress = ContactsLoader.cleanSenderIdentifier(
+                                    getAttrAnyCase(parser, "address", "phone", "number")
+                                )
+                                mmsContactName = cleanXmlContactName(
+                                    getAttrAnyCase(parser, "contact_name", "contactName", "name")
+                                )
+                                mmsTextParts.clear()
+                            }
+
+                            insideMms && tag == "part" -> {
+                                val ct = getAttrAnyCase(parser, "ct") ?: ""
+                                val text = getAttrAnyCase(parser, "text") ?: ""
+                                if (ct.startsWith("text/plain", ignoreCase = true) && text.isNotBlank()) {
+                                    if (mmsTextParts.isNotEmpty()) mmsTextParts.append("\n")
+                                    mmsTextParts.append(text)
+                                }
+                            }
+
+                            insideMms && tag == "addr" && mmsAddress.isEmpty() -> {
+                                val addr = ContactsLoader.cleanSenderIdentifier(getAttrAnyCase(parser, "address"))
+                                if (addr.isNotEmpty()) {
+                                    mmsAddress = addr
+                                }
+                            }
+
+                            insideMessageTag -> {
+                                currentChildTag = tag
+                            }
+                        }
+                    }
+
+                    XmlPullParser.TEXT -> {
+                        if (insideMessageTag && currentChildTag.isNotEmpty()) {
+                            val txt = parser.text.orEmpty()
+                            when (currentChildTag) {
+                                "address", "phone", "number", "sender", "from" -> {
+                                    val c = ContactsLoader.cleanSenderIdentifier(txt)
+                                    if (c.isNotEmpty()) msgTagAddress = c
+                                }
+                                "body", "text", "content", "msg" ->
+                                    if (txt.isNotEmpty()) msgTagBody += txt
+                                "date", "timestamp", "time", "readable_date" -> {
+                                    val parsedTs = normalizeXmlTimestamp(
+                                        rawLong = txt.trim().toLongOrNull(),
+                                        readableDate = txt.trim(),
+                                        fallback = 0L
+                                    )
+                                    if (parsedTs > 0L) msgTagDate = parsedTs
+                                }
+                                "type", "direction", "folder" -> {
+                                    val t = txt.trim()
+                                    msgTagType = t.toIntOrNull() ?: when {
+                                        t.equals("inbox", ignoreCase = true) ||
+                                            t.equals("incoming", ignoreCase = true) ||
+                                            t.equals("received", ignoreCase = true) -> Telephony.Sms.MESSAGE_TYPE_INBOX
+                                        else -> Telephony.Sms.MESSAGE_TYPE_SENT
+                                    }
+                                }
+                                "name", "contact", "contact_name", "display_name" -> {
+                                    val c = cleanXmlContactName(txt)
+                                    if (c.isNotEmpty()) msgTagContact = c
+                                }
+                            }
+                        }
+                    }
+
+                    XmlPullParser.END_TAG -> {
+                        val tag = parser.name?.lowercase(Locale.ROOT).orEmpty()
+                        if (insideMessageTag && (tag == "message" || tag == "sms" || tag == "item")) {
+                            insideMessageTag = false
+                            currentChildTag = ""
+                            if (msgTagAddress.isNotEmpty() || msgTagContact.isNotEmpty() || msgTagBody.isNotEmpty()) {
+                                val address = msgTagAddress.ifEmpty { msgTagContact.ifEmpty { "SMS" } }
+                                val resolvedName = msgTagContact.ifEmpty {
+                                    contactNameResolver(address) ?: address
+                                }
+                                val isIncoming = msgTagType == Telephony.Sms.MESSAGE_TYPE_INBOX ||
+                                    msgTagType == Telephony.Sms.MESSAGE_TYPE_ALL
+                                batch.add(
+                                    DecryptedSmsMessage(
+                                        id = 0L,
+                                        contactName = resolvedName,
+                                        phoneNumber = address,
+                                        body = msgTagBody,
+                                        direction = if (isIncoming) MessageDirection.INCOMING else MessageDirection.OUTGOING,
+                                        status = if (isIncoming) MessageStatus.RECEIVED else MessageStatus.SENT,
+                                        statusNote = "Imported from XML/XLM",
+                                        timestamp = if (msgTagDate in 1L..99_999_999_999L) msgTagDate * 1000L else msgTagDate,
+                                        scheduledFor = null,
+                                        simSlotLabel = "SIM",
+                                        simSubId = -1,
+                                        partCount = ((msgTagBody.length - 1).coerceAtLeast(0) / 153) + 1,
+                                        isUnknownSender = resolvedName == address && !ContactsLoader.isAlphanumericSender(address),
+                                        isSilentIntercepted = false,
+                                        isSecretBurnAfterRead = false,
+                                        isRead = true,
+                                        isDeleted = false,
+                                        deletedAt = null
+                                    )
+                                )
+                                totalCount++
+                                if (batch.size >= safeBatchSize) {
+                                    onBatchReady(ArrayList(batch), totalCount)
+                                    batch.clear()
+                                    yield()
+                                }
+                            }
+                        } else if (insideMessageTag) {
+                            currentChildTag = ""
+                        } else if (tag == "mms" && insideMms) {
+                            insideMms = false
+                            val body = mmsTextParts.toString()
+                            if (mmsAddress.isNotEmpty() || mmsContactName.isNotEmpty() || body.isNotEmpty()) {
+                                val address = mmsAddress.ifEmpty { mmsContactName.ifEmpty { "MMS" } }
+                                val resolvedName = mmsContactName.ifEmpty {
+                                    contactNameResolver(address) ?: address
+                                }
+                                val isIncoming = mmsMsgBox == 1
+                                batch.add(
+                                    DecryptedSmsMessage(
+                                        id = 0L,
+                                        contactName = resolvedName,
+                                        phoneNumber = address,
+                                        body = body.ifEmpty { "(MMS)" },
+                                        direction = if (isIncoming) MessageDirection.INCOMING else MessageDirection.OUTGOING,
+                                        status = if (isIncoming) MessageStatus.RECEIVED else MessageStatus.SENT,
+                                        statusNote = "Imported MMS from XML/XLM",
+                                        timestamp = mmsDate,
+                                        scheduledFor = null,
+                                        simSlotLabel = "SIM",
+                                        simSubId = -1,
+                                        partCount = ((body.length - 1).coerceAtLeast(0) / 153) + 1,
+                                        isUnknownSender = resolvedName == address && !ContactsLoader.isAlphanumericSender(address),
+                                        isSilentIntercepted = false,
+                                        isSecretBurnAfterRead = false,
+                                        isRead = true,
+                                        isDeleted = false,
+                                        deletedAt = null
+                                    )
+                                )
+                                totalCount++
+                                if (batch.size >= safeBatchSize) {
+                                    onBatchReady(ArrayList(batch), totalCount)
+                                    batch.clear()
+                                    yield()
+                                }
+                            }
+                        }
+                    }
+                }
+                eventType = try {
+                    parser.next()
+                } catch (_: Exception) {
+                    hadParseError = true
+                    XmlPullParser.END_DOCUMENT
+                }
+            }
+
+            if (batch.isNotEmpty()) {
+                onBatchReady(ArrayList(batch), totalCount)
+                batch.clear()
+                yield()
+            }
+            return XmlParseResult(totalCount = totalCount, hadParseError = hadParseError)
+        }
+
+        /**
+         * Streaming fault-tolerant fallback scanner for severely malformed/truncated XML/XLM files:
+         * extracts `<sms .../>`, `<message .../>`, and `<item .../>` tags line-by-line so messages
+         * after a corrupted byte are still recovered (deduplicated cleanly by StreamingImportSession).
+         */
+        suspend fun recoverXmlRecordsByTagScan(
+            reader: BufferedReader,
+            batchSize: Int = TURBO_DEFAULT_BATCH_SIZE,
+            initialCount: Int = 0,
+            contactNameResolver: (String) -> String? = { null },
+            onBatchReady: suspend (List<DecryptedSmsMessage>, Int) -> Unit
+        ): Int {
+            val safeBatchSize = batchSize.coerceIn(100, 5_000)
+            val batch = ArrayList<DecryptedSmsMessage>(safeBatchSize)
+            var recoveredCount = 0
+            val baseTime = System.currentTimeMillis()
+            val carry = StringBuilder(4096)
+
+            while (true) {
+                val line = reader.readLine() ?: break
+                if (carry.isNotEmpty()) carry.append('\n')
+                carry.append(line)
+
+                val chunkText = carry.toString()
+                var lastMatchEnd = 0
+                for (match in XML_SMS_TAG_REGEX.findAll(chunkText)) {
+                    lastMatchEnd = match.range.last + 1
+                    val attrsRaw = match.groupValues[1]
+                    val attrs = HashMap<String, String>(12)
+                    for (attrMatch in XML_ATTR_REGEX.findAll(attrsRaw)) {
+                        val key = attrMatch.groupValues[1].lowercase(Locale.ROOT)
+                        val value = attrMatch.groupValues[2].ifEmpty { attrMatch.groupValues[3] }
+                        attrs[key] = decodeXmlEntities(value)
+                    }
+                    val rawAddr = ContactsLoader.cleanSenderIdentifier(
+                        attrs["address"] ?: attrs["phone"] ?: attrs["number"] ?: attrs["sender"] ?: attrs["from"]
+                    )
+                    val rawBody = attrs["body"] ?: attrs["text"] ?: attrs["message"]
+                    val rawContact = cleanXmlContactName(
+                        attrs["contact_name"] ?: attrs["contactname"] ?: attrs["display_name"] ?: attrs["name"]
+                    )
+                    if (rawBody == null && rawAddr.isEmpty() && rawContact.isEmpty()) continue
+
+                    val address = rawAddr.ifEmpty { rawContact.ifEmpty { "SMS" } }
+                    val resolvedName = rawContact.ifEmpty { contactNameResolver(address) ?: address }
+                    val bodyText = rawBody.orEmpty()
+                    val resolvedTs = normalizeXmlTimestamp(
+                        rawLong = (attrs["date"] ?: attrs["timestamp"] ?: attrs["time"])?.trim()?.toLongOrNull(),
+                        readableDate = attrs["readable_date"] ?: attrs["readabledate"],
+                        fallback = baseTime - (initialCount + recoveredCount) * 500L
+                    )
+                    val rawTypeStr = attrs["type"] ?: attrs["direction"] ?: "1"
+                    val rawRead = attrs["read"]?.trim()?.toIntOrNull() ?: 1
+                    val isIncoming = rawTypeStr == "1" ||
+                        rawTypeStr == "0" ||
+                        rawTypeStr.equals("inbox", ignoreCase = true) ||
+                        rawTypeStr.equals("incoming", ignoreCase = true) ||
+                        rawTypeStr.equals("received", ignoreCase = true)
+
+                    batch.add(
+                        DecryptedSmsMessage(
+                            id = 0L,
+                            contactName = resolvedName,
+                            phoneNumber = address,
+                            body = bodyText,
+                            direction = if (isIncoming) MessageDirection.INCOMING else MessageDirection.OUTGOING,
+                            status = if (isIncoming) MessageStatus.RECEIVED else MessageStatus.SENT,
+                            statusNote = "Imported from XML/XLM",
+                            timestamp = resolvedTs,
+                            scheduledFor = null,
+                            simSlotLabel = "SIM",
+                            simSubId = -1,
+                            partCount = ((bodyText.length - 1).coerceAtLeast(0) / 153) + 1,
+                            isUnknownSender = resolvedName == address && !ContactsLoader.isAlphanumericSender(address),
+                            isSilentIntercepted = false,
+                            isSecretBurnAfterRead = false,
+                            isRead = rawRead == 1,
+                            isDeleted = false,
+                            deletedAt = null
+                        )
+                    )
+                    recoveredCount++
+                    if (batch.size >= safeBatchSize) {
+                        onBatchReady(ArrayList(batch), maxOf(initialCount, recoveredCount))
+                        batch.clear()
+                        yield()
+                    }
+                }
+
+                if (lastMatchEnd > 0) {
+                    val remaining = chunkText.substring(lastMatchEnd)
+                    carry.setLength(0)
+                    // Keep only trailing unfinished tag fragment
+                    if (remaining.length <= 16_384 && remaining.contains('<')) {
+                        carry.append(remaining)
+                    }
+                } else if (carry.length > 32_768) {
+                    // Prevent unbounded memory growth on non-SMS huge lines
+                    val lastOpen = carry.lastIndexOf('<')
+                    if (lastOpen > 0) {
+                        val tail = carry.substring(lastOpen)
+                        carry.setLength(0)
+                        carry.append(tail)
+                    } else {
+                        carry.setLength(0)
+                    }
+                }
+            }
+
+            if (batch.isNotEmpty()) {
+                onBatchReady(ArrayList(batch), maxOf(initialCount, recoveredCount))
+                batch.clear()
+                yield()
+            }
+            return recoveredCount
+        }
     }
 
     private val backupsDir: File by lazy {
@@ -73,6 +833,184 @@ class LocalBackupManager(private val context: Context) {
             val nomedia = File(this, ".nomedia")
             if (!nomedia.exists()) runCatching { nomedia.createNewFile() }
         }
+    }
+
+    /**
+     * Dedicated private MengiTex App Storage root (`filesDir/mengitex_app_storage/`).
+     * Protected by `android:hasFragileUserData="true"` so when the user uninstalls MengiTex,
+     * Android explicitly asks whether to KEEP all app data (SMS DB + XML archives + keys)
+     * or delete the app together with its data.
+     */
+    private val appStorageRootDir: File by lazy {
+        File(context.filesDir, "mengitex_app_storage").apply {
+            if (!exists()) mkdirs()
+            val nomedia = File(this, ".nomedia")
+            if (!nomedia.exists()) runCatching { nomedia.createNewFile() }
+        }
+    }
+
+    private val xmlVaultDir: File by lazy {
+        File(appStorageRootDir, "xml_archives").apply {
+            if (!exists()) mkdirs()
+            val nomedia = File(this, ".nomedia")
+            if (!nomedia.exists()) runCatching { nomedia.createNewFile() }
+        }
+    }
+
+    private fun computeDirectorySizeBytes(dir: File): Long {
+        if (!dir.exists()) return 0L
+        var total = 0L
+        dir.walkTopDown().forEach { f ->
+            if (f.isFile) total += f.length()
+        }
+        return total
+    }
+
+    /**
+     * Returns live storage telemetry for MengiTex's dedicated internal app storage
+     * (Room SQLite DB + WAL + archived XML/XLM vault + hidden vault snapshots).
+     */
+    fun getAppStorageSummary(): AppStorageVaultSummary {
+        return runCatching {
+            val (dbBytes, _) = SiriSmsDatabase.getDatabaseDiskStats(context)
+            val xmlFiles = xmlVaultDir.listFiles { f -> f.isFile && f.name.endsWith(".xml.gz") } ?: emptyArray()
+            var xmlBytes = 0L
+            for (f in xmlFiles) {
+                xmlBytes += f.length()
+            }
+            val hiddenVaultBytes = computeDirectorySizeBytes(File(context.filesDir, ".siri_vault_hidden"))
+            val appStorageExtraBytes = computeDirectorySizeBytes(appStorageRootDir)
+            AppStorageVaultSummary(
+                storageRootLabel = "MengiTex App Storage",
+                totalStorageBytes = dbBytes + hiddenVaultBytes + appStorageExtraBytes,
+                databaseBytes = dbBytes,
+                xmlVaultBytes = xmlBytes,
+                xmlArchiveCount = xmlFiles.size,
+                uninstallKeepDataSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+            )
+        }.getOrDefault(AppStorageVaultSummary())
+    }
+
+    /**
+     * Copies an external XML / XLM file from [uri] directly into MengiTex's dedicated private
+     * app storage (`filesDir/mengitex_app_storage/xml_archives/xml_<sha256>.xml.gz`) using
+     * streaming GZIP compression + fsync + SHA-256 content deduplication so:
+     * 1. All XML data lives permanently inside the app's own storage even if the external file is deleted.
+     * 2. Re-importing the same XML file never wastes space with duplicate archives.
+     * 3. Surviving an uninstall with "Keep app data" preserves 100% of archived XML files intact.
+     */
+    private fun archiveXmlUriIntoAppStorage(uri: Uri): File? {
+        return runCatching {
+            val tmpFile = File(xmlVaultDir, "import_${System.currentTimeMillis()}.xml.gz.tmp")
+            val digest = MessageDigest.getInstance("SHA-256")
+            var totalBytesRead = 0L
+            context.contentResolver.openInputStream(uri)?.use { rawIn ->
+                val buf = ByteArray(65_536)
+                FileOutputStream(tmpFile).use { fos ->
+                    GZIPOutputStream(fos, 65_536).use { gzOut ->
+                        while (true) {
+                            val read = rawIn.read(buf)
+                            if (read <= 0) break
+                            digest.update(buf, 0, read)
+                            gzOut.write(buf, 0, read)
+                            totalBytesRead += read
+                        }
+                        gzOut.finish()
+                    }
+                    fos.flush()
+                    runCatching { fos.fd.sync() }
+                }
+            }
+            if (totalBytesRead <= 0L || !tmpFile.exists() || tmpFile.length() == 0L) {
+                tmpFile.delete()
+                return@runCatching null
+            }
+            val hashHex = digest.digest().take(8).joinToString("") { "%02x".format(it) }
+            val target = File(xmlVaultDir, "xml_$hashHex.xml.gz")
+            if (target.exists() && target.length() > 0L) {
+                tmpFile.delete()
+                target
+            } else if (tmpFile.renameTo(target)) {
+                target
+            } else {
+                tmpFile.copyTo(target, overwrite = true)
+                tmpFile.delete()
+                target
+            }
+        }.getOrNull()
+    }
+
+    private suspend fun streamParseXmlFromGzipFile(
+        gzipFile: File,
+        batchSize: Int,
+        contactCache: HashMap<String, String?>,
+        onBatchReady: suspend (List<DecryptedSmsMessage>, Int) -> Unit
+    ): Int {
+        val resolver: (String) -> String? = { addr -> resolveCachedContactName(addr, contactCache) }
+
+        val primaryResult = runCatching {
+            FileInputStream(gzipFile).use { fis ->
+                GZIPInputStream(BufferedInputStream(fis, IO_BUFFER_BYTES), 65_536).use { gzIn ->
+                    val reader = BufferedReader(InputStreamReader(gzIn, StandardCharsets.UTF_8), IO_BUFFER_BYTES)
+                    parseXmlStream(
+                        reader = reader,
+                        batchSize = batchSize,
+                        contactNameResolver = resolver,
+                        onBatchReady = onBatchReady
+                    )
+                }
+            }
+        }.getOrElse { XmlParseResult(totalCount = 0, hadParseError = true) }
+
+        if (!primaryResult.hadParseError && primaryResult.totalCount > 0) {
+            return primaryResult.totalCount
+        }
+
+        val recoveredCount = runCatching {
+            FileInputStream(gzipFile).use { fis ->
+                GZIPInputStream(BufferedInputStream(fis, IO_BUFFER_BYTES), 65_536).use { gzIn ->
+                    val reader = BufferedReader(InputStreamReader(gzIn, StandardCharsets.UTF_8), IO_BUFFER_BYTES)
+                    recoverXmlRecordsByTagScan(
+                        reader = reader,
+                        batchSize = batchSize,
+                        initialCount = primaryResult.totalCount,
+                        contactNameResolver = resolver,
+                        onBatchReady = onBatchReady
+                    )
+                }
+            }
+        }.getOrDefault(0)
+
+        return maxOf(primaryResult.totalCount, recoveredCount)
+    }
+
+    /**
+     * Streams EVERY XML / XLM archive stored inside MengiTex's dedicated app storage
+     * (`filesDir/mengitex_app_storage/xml_archives/` .xml.gz files) for automatic zero-loss self-healing
+     * or manual re-hydration into the encrypted Room database.
+     */
+    suspend fun streamAllArchivedXmlFromAppStorage(
+        batchSize: Int = TURBO_DEFAULT_BATCH_SIZE,
+        onBatchReady: suspend (List<DecryptedSmsMessage>, Int) -> Unit
+    ): Int {
+        val archives = xmlVaultDir.listFiles { f -> f.isFile && f.name.endsWith(".xml.gz") }
+            ?.sortedBy { it.lastModified() }
+            ?: return 0
+        if (archives.isEmpty()) return 0
+        val contactCache = preloadContactsIndex()
+        var grandTotal = 0
+        for (file in archives) {
+            val fileCount = streamParseXmlFromGzipFile(
+                gzipFile = file,
+                batchSize = batchSize,
+                contactCache = contactCache
+            ) { chunk, _ ->
+                grandTotal += chunk.size
+                onBatchReady(chunk, grandTotal)
+            }
+            if (fileCount > 0) yield()
+        }
+        return grandTotal
     }
 
     /**
@@ -322,11 +1260,13 @@ class LocalBackupManager(private val context: Context) {
             }
 
             // 1. Check if it's an XML / XLM file (e.g. <?xml ...>, <smses ...>, <sms ...>, <mms ...>, <messages ...>)
-            val headLower = headText.lowercase()
+            val headLower = headText.lowercase(Locale.ROOT)
             val isXmlFormat = headText.startsWith("<") ||
                 headLower.contains("<smses") ||
                 headLower.contains("<sms ") ||
+                headLower.contains("<sms>") ||
                 headLower.contains("<mms ") ||
+                headLower.contains("<message") ||
                 headLower.contains("<?xml")
 
             if (isXmlFormat) {
@@ -436,8 +1376,11 @@ class LocalBackupManager(private val context: Context) {
     }
 
     /**
-     * Streams XML / XLM SMS & MMS records directly from [uri] via XmlPullParser + 256KB BufferedReader.
-     * Supports 600,000+ SMS XML files with constant O(1) memory and zero per-message Contact IPCs.
+     * Streams XML / XLM SMS & MMS records from [uri]:
+     * 1. First secures a compressed copy directly inside MengiTex's dedicated private app storage
+     *    (`filesDir/mengitex_app_storage/xml_archives/`) so ALL XML data permanently lives inside
+     *    the app's own storage and survives deletion of the external file or uninstall-keep-data.
+     * 2. Parses directly from the fast local app-storage archive (with fallback to direct URI stream).
      */
     private suspend fun streamParseXmlFromUri(
         uri: Uri,
@@ -445,276 +1388,52 @@ class LocalBackupManager(private val context: Context) {
         onBatchReady: suspend (List<DecryptedSmsMessage>, Int) -> Unit
     ): Int {
         val contactCache = preloadContactsIndex()
-        val batch = ArrayList<DecryptedSmsMessage>(batchSize)
-        var totalCount = 0
-        val baseTime = System.currentTimeMillis()
-
-        context.contentResolver.openInputStream(uri)?.use { rawStream ->
-            val bufferedStream = BufferedInputStream(rawStream, IO_BUFFER_BYTES)
-            val reader = BufferedReader(InputStreamReader(bufferedStream, StandardCharsets.UTF_8), IO_BUFFER_BYTES)
-            val parser = Xml.newPullParser()
-            parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
-            parser.setInput(reader)
-
-            var eventType = parser.eventType
-            var insideMms = false
-            var mmsDate = 0L
-            var mmsMsgBox = 1
-            var mmsAddress = ""
-            var mmsContactName = ""
-            val mmsTextParts = StringBuilder()
-
-            var insideMessageTag = false
-            var msgTagAddress = ""
-            var msgTagBody = ""
-            var msgTagDate = 0L
-            var msgTagType = Telephony.Sms.MESSAGE_TYPE_INBOX
-            var msgTagContact = ""
-            var currentChildTag = ""
-
-            while (eventType != XmlPullParser.END_DOCUMENT) {
-                when (eventType) {
-                    XmlPullParser.START_TAG -> {
-                        val tag = parser.name?.lowercase().orEmpty()
-                        when {
-                            tag == "sms" || tag == "item" -> {
-                                val rawAddr = ContactsLoader.cleanSenderIdentifier(
-                                    parser.getAttributeValue(null, "address")
-                                        ?: parser.getAttributeValue(null, "phone")
-                                        ?: parser.getAttributeValue(null, "number")
-                                        ?: parser.getAttributeValue(null, "sender")
-                                        ?: parser.getAttributeValue(null, "from")
-                                )
-                                val rawBody = parser.getAttributeValue(null, "body")
-                                    ?: parser.getAttributeValue(null, "text")
-                                    ?: parser.getAttributeValue(null, "message")
-                                val rawDate = (
-                                    parser.getAttributeValue(null, "date")
-                                        ?: parser.getAttributeValue(null, "timestamp")
-                                        ?: parser.getAttributeValue(null, "time")
-                                    )?.toLongOrNull() ?: (baseTime - totalCount * 500L)
-                                val rawTypeStr = parser.getAttributeValue(null, "type")
-                                    ?: parser.getAttributeValue(null, "direction")
-                                    ?: "1"
-                                val rawRead = parser.getAttributeValue(null, "read")?.toIntOrNull() ?: 1
-                                val rawContact = ContactsLoader.cleanSenderIdentifier(
-                                    parser.getAttributeValue(null, "contact_name")
-                                        ?: parser.getAttributeValue(null, "contactName")
-                                        ?: parser.getAttributeValue(null, "display_name")
-                                        ?: parser.getAttributeValue(null, "name")
-                                )
-
-                                if (rawBody != null || rawAddr.isNotEmpty() || rawContact.isNotEmpty()) {
-                                    val bodyText = rawBody.orEmpty()
-                                    val address = rawAddr.ifEmpty { rawContact.ifEmpty { "SMS" } }
-                                    val resolvedName = rawContact.ifEmpty {
-                                        resolveCachedContactName(address, contactCache) ?: address
-                                    }
-                                    val isIncoming = rawTypeStr == "1" ||
-                                        rawTypeStr == "0" ||
-                                        rawTypeStr.equals("inbox", ignoreCase = true) ||
-                                        rawTypeStr.equals("incoming", ignoreCase = true) ||
-                                        rawTypeStr.equals("received", ignoreCase = true)
-
-                                    batch.add(
-                                        DecryptedSmsMessage(
-                                            id = 0L,
-                                            contactName = resolvedName,
-                                            phoneNumber = address,
-                                            body = bodyText,
-                                            direction = if (isIncoming) MessageDirection.INCOMING else MessageDirection.OUTGOING,
-                                            status = if (isIncoming) MessageStatus.RECEIVED else MessageStatus.SENT,
-                                            statusNote = "Imported from XML/XLM",
-                                            timestamp = if (rawDate in 1..99_999_999_999L) rawDate * 1000L else rawDate,
-                                            scheduledFor = null,
-                                            simSlotLabel = "SIM",
-                                            simSubId = -1,
-                                            partCount = ((bodyText.length - 1).coerceAtLeast(0) / 153) + 1,
-                                            isUnknownSender = resolvedName == address && !ContactsLoader.isAlphanumericSender(address),
-                                            isSilentIntercepted = false,
-                                            isSecretBurnAfterRead = false,
-                                            isRead = rawRead == 1,
-                                            isDeleted = false,
-                                            deletedAt = null
-                                        )
-                                    )
-                                    totalCount++
-                                    if (batch.size >= batchSize) {
-                                        onBatchReady(ArrayList(batch), totalCount)
-                                        batch.clear()
-                                    }
-                                } else {
-                                    // Child-element style <sms><address>...</address><body>...</body></sms>
-                                    insideMessageTag = true
-                                    msgTagAddress = rawAddr
-                                    msgTagBody = ""
-                                    msgTagDate = rawDate
-                                    msgTagType = rawTypeStr.toIntOrNull() ?: Telephony.Sms.MESSAGE_TYPE_INBOX
-                                    msgTagContact = rawContact
-                                }
-                            }
-
-                            tag == "message" -> {
-                                insideMessageTag = true
-                                msgTagAddress = ContactsLoader.cleanSenderIdentifier(parser.getAttributeValue(null, "address"))
-                                msgTagBody = parser.getAttributeValue(null, "body") ?: ""
-                                msgTagDate = parser.getAttributeValue(null, "date")?.toLongOrNull()
-                                    ?: (baseTime - totalCount * 500L)
-                                msgTagType = parser.getAttributeValue(null, "type")?.toIntOrNull()
-                                    ?: Telephony.Sms.MESSAGE_TYPE_INBOX
-                                msgTagContact = ContactsLoader.cleanSenderIdentifier(parser.getAttributeValue(null, "contact_name"))
-                            }
-
-                            tag == "mms" -> {
-                                insideMms = true
-                                val rawDate = parser.getAttributeValue(null, "date")?.toLongOrNull() ?: baseTime
-                                mmsDate = if (rawDate in 1..99_999_999_999L) rawDate * 1000L else rawDate
-                                mmsMsgBox = parser.getAttributeValue(null, "msg_box")?.toIntOrNull() ?: 1
-                                mmsAddress = ContactsLoader.cleanSenderIdentifier(parser.getAttributeValue(null, "address"))
-                                mmsContactName = ContactsLoader.cleanSenderIdentifier(parser.getAttributeValue(null, "contact_name"))
-                                mmsTextParts.clear()
-                            }
-
-                            insideMms && tag == "part" -> {
-                                val ct = parser.getAttributeValue(null, "ct") ?: ""
-                                val text = parser.getAttributeValue(null, "text") ?: ""
-                                if (ct.startsWith("text/plain", ignoreCase = true) && text.isNotBlank()) {
-                                    if (mmsTextParts.isNotEmpty()) mmsTextParts.append("\n")
-                                    mmsTextParts.append(text)
-                                }
-                            }
-
-                            insideMms && tag == "addr" && mmsAddress.isEmpty() -> {
-                                val addr = ContactsLoader.cleanSenderIdentifier(parser.getAttributeValue(null, "address"))
-                                if (addr.isNotEmpty()) {
-                                    mmsAddress = addr
-                                }
-                            }
-
-                            insideMessageTag -> {
-                                currentChildTag = tag
-                            }
-                        }
-                    }
-
-                    XmlPullParser.TEXT -> {
-                        if (insideMessageTag && currentChildTag.isNotEmpty()) {
-                            val txt = parser.text.orEmpty()
-                            when (currentChildTag) {
-                                "address", "phone", "number", "sender", "from" -> {
-                                    val c = ContactsLoader.cleanSenderIdentifier(txt)
-                                    if (c.isNotEmpty()) msgTagAddress = c
-                                }
-                                "body", "text", "content", "msg" ->
-                                    if (txt.isNotEmpty()) msgTagBody += txt
-                                "date", "timestamp", "time" ->
-                                    txt.trim().toLongOrNull()?.let { msgTagDate = it }
-                                "type", "direction", "folder" ->
-                                    txt.trim().toIntOrNull()?.let { msgTagType = it }
-                                "name", "contact", "contact_name", "display_name" -> {
-                                    val c = ContactsLoader.cleanSenderIdentifier(txt)
-                                    if (c.isNotEmpty()) msgTagContact = c
-                                }
-                            }
-                        }
-                    }
-
-                    XmlPullParser.END_TAG -> {
-                        val tag = parser.name?.lowercase().orEmpty()
-                        if (insideMessageTag && (tag == "message" || tag == "sms" || tag == "item")) {
-                            insideMessageTag = false
-                            currentChildTag = ""
-                            if (msgTagAddress.isNotEmpty() || msgTagContact.isNotEmpty() || msgTagBody.isNotEmpty()) {
-                                val address = msgTagAddress.ifEmpty { msgTagContact.ifEmpty { "SMS" } }
-                                val resolvedName = msgTagContact.ifEmpty {
-                                    resolveCachedContactName(address, contactCache) ?: address
-                                }
-                                val isIncoming = msgTagType == Telephony.Sms.MESSAGE_TYPE_INBOX ||
-                                    msgTagType == Telephony.Sms.MESSAGE_TYPE_ALL
-                                batch.add(
-                                    DecryptedSmsMessage(
-                                        id = 0L,
-                                        contactName = resolvedName,
-                                        phoneNumber = address,
-                                        body = msgTagBody,
-                                        direction = if (isIncoming) MessageDirection.INCOMING else MessageDirection.OUTGOING,
-                                        status = if (isIncoming) MessageStatus.RECEIVED else MessageStatus.SENT,
-                                        statusNote = "Imported from XML/XLM",
-                                        timestamp = if (msgTagDate in 1..99_999_999_999L) msgTagDate * 1000L else msgTagDate,
-                                        scheduledFor = null,
-                                        simSlotLabel = "SIM",
-                                        simSubId = -1,
-                                        partCount = ((msgTagBody.length - 1).coerceAtLeast(0) / 153) + 1,
-                                        isUnknownSender = resolvedName == address && !ContactsLoader.isAlphanumericSender(address),
-                                        isSilentIntercepted = false,
-                                        isSecretBurnAfterRead = false,
-                                        isRead = true,
-                                        isDeleted = false,
-                                        deletedAt = null
-                                    )
-                                )
-                                totalCount++
-                                if (batch.size >= batchSize) {
-                                    onBatchReady(ArrayList(batch), totalCount)
-                                    batch.clear()
-                                }
-                            }
-                        } else if (insideMessageTag) {
-                            currentChildTag = ""
-                        } else if (tag == "mms" && insideMms) {
-                            insideMms = false
-                            val body = mmsTextParts.toString()
-                            if (mmsAddress.isNotEmpty() || mmsContactName.isNotEmpty() || body.isNotEmpty()) {
-                                val address = mmsAddress.ifEmpty { mmsContactName.ifEmpty { "MMS" } }
-                                val resolvedName = mmsContactName.ifEmpty {
-                                    resolveCachedContactName(address, contactCache) ?: address
-                                }
-                                val isIncoming = mmsMsgBox == 1
-                                batch.add(
-                                    DecryptedSmsMessage(
-                                        id = 0L,
-                                        contactName = resolvedName,
-                                        phoneNumber = address,
-                                        body = body.ifEmpty { "(MMS)" },
-                                        direction = if (isIncoming) MessageDirection.INCOMING else MessageDirection.OUTGOING,
-                                        status = if (isIncoming) MessageStatus.RECEIVED else MessageStatus.SENT,
-                                        statusNote = "Imported MMS from XML/XLM",
-                                        timestamp = mmsDate,
-                                        scheduledFor = null,
-                                        simSlotLabel = "SIM",
-                                        simSubId = -1,
-                                        partCount = ((body.length - 1).coerceAtLeast(0) / 153) + 1,
-                                        isUnknownSender = resolvedName == address && !ContactsLoader.isAlphanumericSender(address),
-                                        isSilentIntercepted = false,
-                                        isSecretBurnAfterRead = false,
-                                        isRead = true,
-                                        isDeleted = false,
-                                        deletedAt = null
-                                    )
-                                )
-                                totalCount++
-                                if (batch.size >= batchSize) {
-                                    onBatchReady(ArrayList(batch), totalCount)
-                                    batch.clear()
-                                }
-                            }
-                        }
-                    }
-                }
-                eventType = try {
-                    parser.next()
-                } catch (_: Exception) {
-                    // Continue or finish gracefully if trailing XML has minor formatting issues
-                    XmlPullParser.END_DOCUMENT
-                }
+        val archivedFile = archiveXmlUriIntoAppStorage(uri)
+        if (archivedFile != null && archivedFile.exists() && archivedFile.length() > 0L) {
+            val localCount = streamParseXmlFromGzipFile(
+                gzipFile = archivedFile,
+                batchSize = batchSize,
+                contactCache = contactCache,
+                onBatchReady = onBatchReady
+            )
+            if (localCount > 0) {
+                return localCount
             }
         }
 
-        if (batch.isNotEmpty()) {
-            onBatchReady(ArrayList(batch), totalCount)
-            batch.clear()
+        val resolver: (String) -> String? = { addr -> resolveCachedContactName(addr, contactCache) }
+
+        val primaryResult = context.contentResolver.openInputStream(uri)?.use { rawStream ->
+            val bufferedStream = BufferedInputStream(rawStream, IO_BUFFER_BYTES)
+            val reader = BufferedReader(InputStreamReader(bufferedStream, StandardCharsets.UTF_8), IO_BUFFER_BYTES)
+            parseXmlStream(
+                reader = reader,
+                batchSize = batchSize,
+                contactNameResolver = resolver,
+                onBatchReady = onBatchReady
+            )
+        } ?: XmlParseResult(totalCount = 0, hadParseError = false)
+
+        if (!primaryResult.hadParseError && primaryResult.totalCount > 0) {
+            return primaryResult.totalCount
         }
-        return totalCount
+
+        // If the XML file had structural corruption mid-file (or 0 records from pull parser),
+        // run streaming regex tag-scan recovery across the file so zero messages are lost!
+        // StreamingImportSession deduplicates previously emitted messages by 64-bit FNV-1a hash.
+        val recoveredCount = context.contentResolver.openInputStream(uri)?.use { rawStream ->
+            val bufferedStream = BufferedInputStream(rawStream, IO_BUFFER_BYTES)
+            val reader = BufferedReader(InputStreamReader(bufferedStream, StandardCharsets.UTF_8), IO_BUFFER_BYTES)
+            recoverXmlRecordsByTagScan(
+                reader = reader,
+                batchSize = batchSize,
+                initialCount = primaryResult.totalCount,
+                contactNameResolver = resolver,
+                onBatchReady = onBatchReady
+            )
+        } ?: 0
+
+        return maxOf(primaryResult.totalCount, recoveredCount)
     }
 
     /**

@@ -16,13 +16,18 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 
 data class DatabaseEngineUiStats(
@@ -83,6 +88,28 @@ class SiriSmsRepository(
         @Volatile
         private var maxDecryptCacheEntries: Int = 12_000
 
+        // Process-wide bulk-write guard: suppresses Room Flow reload storms and background
+        // service sync contention while XML/backup or full-phone imports are streaming batches.
+        private val bulkWriteDepth = AtomicInteger(0)
+        private val bulkWriteEpoch = MutableStateFlow(0L)
+
+        fun isBulkWriteActive(): Boolean = bulkWriteDepth.get() > 0
+
+        fun beginBulkWrite() {
+            bulkWriteDepth.incrementAndGet()
+        }
+
+        fun endBulkWrite(context: Context? = null) {
+            val remaining = bulkWriteDepth.updateAndGet { cur -> (cur - 1).coerceAtLeast(0) }
+            if (remaining == 0) {
+                invalidateThreadHistory(null)
+                if (context != null) {
+                    SiriSmsDatabase.checkpointWalTruncateSafely(context)
+                }
+                bulkWriteEpoch.value = bulkWriteEpoch.value + 1L
+            }
+        }
+
         fun currentCacheSize(): Int = synchronized(cacheLock) { messageDecryptCache.size }
 
         private fun getCachedDecrypted(id: Long): CachedDecryptedMessage? = synchronized(cacheLock) {
@@ -94,6 +121,34 @@ class SiriSmsRepository(
             synchronized(cacheLock) {
                 maxDecryptCacheEntries = safeCap
                 messageDecryptCache[id] = entry
+                if (messageDecryptCache.size > safeCap) {
+                    var toRemove = messageDecryptCache.size - (safeCap * 7 / 8)
+                    val iter = messageDecryptCache.entries.iterator()
+                    while (toRemove > 0 && iter.hasNext()) {
+                        iter.next()
+                        iter.remove()
+                        toRemove--
+                    }
+                }
+            }
+        }
+
+        private fun putCachedDecryptedBatch(
+            entries: List<Pair<Long, CachedDecryptedMessage>>,
+            cap: Int
+        ) {
+            if (entries.isEmpty()) return
+            val safeCap = cap.coerceAtLeast(1000)
+            synchronized(cacheLock) {
+                maxDecryptCacheEntries = safeCap
+                // During massive historical imports, avoid thrashing the LRU cache once near capacity
+                val availableHeadroom = safeCap - messageDecryptCache.size
+                if (availableHeadroom <= 0 && entries.size > 200) return
+                val limit = if (availableHeadroom > 0) minOf(entries.size, availableHeadroom + 256) else entries.size
+                for (i in 0 until limit) {
+                    val (id, entry) = entries[i]
+                    messageDecryptCache[id] = entry
+                }
                 if (messageDecryptCache.size > safeCap) {
                     var toRemove = messageDecryptCache.size - (safeCap * 7 / 8)
                     val iter = messageDecryptCache.entries.iterator()
@@ -261,7 +316,7 @@ class SiriSmsRepository(
      */
     private suspend fun loadActiveMessagesPagedSafe(): List<SmsMessageEntity> {
         val pageSize = performanceProfile.cursorPageSize.coerceIn(400, 700)
-        val maxRecentRows = (performanceProfile.activeMessagesObserveLimit * 3).coerceIn(6_000, 20_000)
+        val maxRecentRows = performanceProfile.activeMessagesObserveLimit.coerceIn(2_500, 6_000)
         val out = ArrayList<SmsMessageEntity>(minOf(maxRecentRows, 4096))
         val seenIds = HashSet<Long>(minOf(maxRecentRows, 4096))
         var offset = 0
@@ -292,7 +347,7 @@ class SiriSmsRepository(
         if (totalActive > out.size) {
             var headOffset = 0
             val headPageSize = 400
-            val maxExtraThreads = 4_000
+            val maxExtraThreads = 5_000
             var addedHeads = 0
             while (addedHeads < maxExtraThreads) {
                 val heads = runCatching {
@@ -347,31 +402,30 @@ class SiriSmsRepository(
         val queryPhone = cleanPhone.ifEmpty { phoneNumber.trim() }
         val queryName = cleanName.ifEmpty { contactName.trim() }
 
+        // Build common E.164 / local phone variants so B-tree index `idx_sms_phone` hits in <2ms
+        // instead of running a full-table REPLACE(...) LIKE scan across 50k-600k SMS rows.
+        val phoneVariants = LinkedHashSet<String>(8).apply {
+            if (queryPhone.isNotBlank()) add(queryPhone)
+            val trimmedRaw = phoneNumber.trim()
+            if (trimmedRaw.isNotBlank()) add(trimmedRaw)
+            if (!isAlpha && digitsOnly.isNotEmpty()) {
+                add(digitsOnly)
+                add("+$digitsOnly")
+                if (digitsOnly.length >= 9) {
+                    val tail9 = digitsOnly.takeLast(9)
+                    add(tail9)
+                    add("0$tail9")
+                    add("+255$tail9")
+                    add("255$tail9")
+                }
+            }
+        }.toList()
+
         val pageSize = 500
-        var offset = 0
         val matched = ArrayList<DecryptedSmsMessage>(128)
         val seenIds = HashSet<Long>(128)
-        while (matched.size < 25_000) {
-            val page = runCatching {
-                if (digitSuffix.isEmpty()) {
-                    // Pure indexed B-tree query (zero REPLACE/LIKE table scan)
-                    dao.getActiveMessagesForThreadExactPaged(
-                        rawPhone = queryPhone,
-                        rawName = queryName,
-                        limit = pageSize,
-                        offset = offset
-                    )
-                } else {
-                    dao.getActiveMessagesForThreadCandidatesPaged(
-                        rawPhone = queryPhone,
-                        rawName = queryName,
-                        digitSuffix = digitSuffix,
-                        limit = pageSize,
-                        offset = offset
-                    )
-                }
-            }.getOrDefault(emptyList())
-            if (page.isEmpty()) break
+
+        fun collectPage(page: List<SmsMessageEntity>) {
             for (i in 0 until page.size) {
                 val entity = page[i]
                 if (!seenIds.add(entity.id)) continue
@@ -384,9 +438,54 @@ class SiriSmsRepository(
                     matched.add(dec)
                 }
             }
+        }
+
+        // Pass 1: Pure B-tree indexed query (exact / phone-variant IN clause)
+        var offset = 0
+        while (matched.size < 25_000) {
+            val page = runCatching {
+                if (phoneVariants.size > 1) {
+                    dao.getActiveMessagesForThreadVariantsPaged(
+                        phoneVariants = phoneVariants,
+                        rawName = queryName,
+                        limit = pageSize,
+                        offset = offset
+                    )
+                } else {
+                    dao.getActiveMessagesForThreadExactPaged(
+                        rawPhone = queryPhone,
+                        rawName = queryName,
+                        limit = pageSize,
+                        offset = offset
+                    )
+                }
+            }.getOrDefault(emptyList())
+            if (page.isEmpty()) break
+            collectPage(page)
             offset += page.size
             if (page.size < pageSize) break
         }
+
+        // Pass 2: Fallback formatted-suffix scan ONLY if Pass 1 found 0 rows (e.g. phone saved with spaces/dashes)
+        if (matched.isEmpty() && digitSuffix.isNotEmpty()) {
+            offset = 0
+            while (matched.size < 25_000) {
+                val page = runCatching {
+                    dao.getActiveMessagesForThreadCandidatesPaged(
+                        rawPhone = queryPhone,
+                        rawName = queryName,
+                        digitSuffix = digitSuffix,
+                        limit = pageSize,
+                        offset = offset
+                    )
+                }.getOrDefault(emptyList())
+                if (page.isEmpty()) break
+                collectPage(page)
+                offset += page.size
+                if (page.size < pageSize) break
+            }
+        }
+
         val frozen = matched.toList()
         synchronized(threadCacheLock) {
             threadHistoryCache[targetKey] = frozen
@@ -561,12 +660,41 @@ class SiriSmsRepository(
         }
     }
 
-    val activeMessages: Flow<List<DecryptedSmsMessage>> = dao.observeActiveMessagesSignature()
+    private var lastProcessedBulkEpoch: Long = 0L
+
+    /**
+     * Forces a fresh paged hydration from SQLite (used immediately after a bulk XML/backup import
+     * finishes so UI state and the encrypted instant cache reflect 100% of newly imported rows).
+     */
+    suspend fun reloadActiveMessagesNow(): List<DecryptedSmsMessage> = withContext(Dispatchers.Default) {
+        activeDeltaMutex.withLock {
+            val list = loadActiveMessagesPagedSafe()
+            val decrypted = decryptEntitiesParallel(list)
+            activeSnapshotById.clear()
+            for (i in 0 until decrypted.size) {
+                val m = decrypted[i]
+                activeSnapshotById[m.id] = m
+            }
+            activeDeltaInitialized = false
+            invalidateThreadHistory(null)
+            decrypted
+        }
+    }
+
+    val activeMessages: Flow<List<DecryptedSmsMessage>> = combine(
+        dao.observeActiveMessagesSignature(),
+        bulkWriteEpoch
+    ) { signature, epoch -> signature to epoch }
+        .filter { !isBulkWriteActive() }
         .conflate()
-        .map { signature ->
+        .map { (signature, epoch) ->
             activeDeltaMutex.withLock {
+                if (epoch != lastProcessedBulkEpoch) {
+                    lastProcessedBulkEpoch = epoch
+                    activeDeltaInitialized = false
+                }
                 val parsed = parseSignatureTuple(signature)
-                val maxWindow = (performanceProfile.activeMessagesObserveLimit * 3).coerceIn(6_000, 20_000)
+                val maxWindow = performanceProfile.activeMessagesObserveLimit.coerceIn(2_500, 6_000)
                 if (activeDeltaInitialized && parsed != null) {
                     val sigCount = parsed[0]
                     val sigMaxId = parsed[1]
@@ -1391,13 +1519,57 @@ class SiriSmsRepository(
         }
 
         if (entitiesToInsert.isNotEmpty()) {
-            val insertedIds = dao.insertMessages(entitiesToInsert)
-            for (idx in insertedIds.indices) {
-                preCacheInsertedRow(entitiesToInsert[idx], insertedIds[idx], plainBodiesForCache[idx])
+            val insertChunkSize = 500
+            val cacheBatch = ArrayList<Pair<Long, CachedDecryptedMessage>>(minOf(entitiesToInsert.size, 1_500))
+            var offset = 0
+            while (offset < entitiesToInsert.size) {
+                val end = (offset + insertChunkSize).coerceAtMost(entitiesToInsert.size)
+                val subEntities = entitiesToInsert.subList(offset, end)
+                val insertedIds = dao.insertMessages(subEntities)
+                for (i in insertedIds.indices) {
+                    val entity = subEntities[i]
+                    val id = insertedIds[i]
+                    if (id > 0L) {
+                        val plainBody = plainBodiesForCache[offset + i]
+                        val decrypted = DecryptedSmsMessage(
+                            id = id,
+                            contactName = entity.contactName,
+                            phoneNumber = entity.phoneNumber,
+                            body = plainBody,
+                            direction = entity.direction,
+                            status = entity.status,
+                            statusNote = entity.statusNote,
+                            timestamp = entity.timestamp,
+                            scheduledFor = entity.scheduledFor,
+                            simSlotLabel = entity.simSlotLabel,
+                            simSubId = entity.simSubId,
+                            partCount = entity.partCount,
+                            isUnknownSender = entity.isUnknownSender,
+                            isSilentIntercepted = entity.isSilentIntercepted,
+                            isSecretBurnAfterRead = entity.isSecretBurnAfterRead,
+                            isRead = entity.isRead,
+                            isDeleted = entity.isDeleted,
+                            deletedAt = entity.deletedAt
+                        )
+                        val cachedEntry = CachedDecryptedMessage(
+                            stateHash = computeRowStateHash(entity),
+                            encryptedBodyHash = entity.encryptedBody.hashCode(),
+                            decrypted = decrypted
+                        )
+                        cacheBatch.add(id to cachedEntry)
+                    }
+                }
+                offset = end
+                if (offset < entitiesToInsert.size) {
+                    yield()
+                }
             }
+            putCachedDecryptedBatch(cacheBatch, performanceProfile.decryptCacheMaxEntries)
+            invalidateThreadHistory(null)
         }
 
         session.totalAddedOrRestored += batchAdded
+        yield()
         return batchAdded
     }
 
