@@ -27,12 +27,12 @@ val LocalSecurityLevel = staticCompositionLocalOf { 4 }
 /**
  * True when rendering the Matte Light theme, false when rendering the Matte Dark theme.
  */
-val LocalAuroraBrighterGlow = staticCompositionLocalOf { true }
+val LocalAuroraBrighterGlow = staticCompositionLocalOf { false }
 
 /**
- * Explicit static indicator of whether the fixed Matte Dark scheme is active.
+ * Explicit static indicator of whether the fixed Black Mamba Dark scheme is active.
  */
-val LocalIsDarkTheme = staticCompositionLocalOf { false }
+val LocalIsDarkTheme = staticCompositionLocalOf { true }
 
 // Fixed 100% Solid Flat Zero-Glare Matte Light Scheme (zero dynamic colors, zero glare, zero transparency)
 private val FixedMatteLightColorScheme: ColorScheme = lightColorScheme(
@@ -112,7 +112,7 @@ val OneUiShapes = Shapes(
 
 @Composable
 fun SiriSmsTheme(
-    darkTheme: Boolean = false,
+    darkTheme: Boolean = true,
     securityLevel: Int = 4,
     dimLightEnabled: Boolean = false,
     dimLightLevel: Float = 0.35f,

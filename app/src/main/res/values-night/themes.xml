@@ -16,5 +16,5 @@
         <item name="android:navigationBarColor">@color/mengitex_launch_bg</item>
     </style>
 
-    <color name="mengitex_launch_bg">#050507</color>
+    <color name="mengitex_launch_bg">#040406</color>
 </resources>

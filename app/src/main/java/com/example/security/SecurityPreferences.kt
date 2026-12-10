@@ -77,8 +77,8 @@ data class SecuritySettings(
     val autoLockIdleSeconds: Int = 30,
     val lockOnScreenOff: Boolean = true,
     val hasPasscode: Boolean = false,
-    val isDarkMode: Boolean = false,
-    val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    val isDarkMode: Boolean = true,
+    val themeMode: AppThemeMode = AppThemeMode.DARK,
     val dimLightEnabled: Boolean = false,
     val dimLightLevel: Float = 0.35f,
     val launcherIconMode: LauncherIconMode = LauncherIconMode.VISIBLE,
@@ -179,7 +179,7 @@ class SecurityPreferences(private val context: Context) {
         val PIN_SALT = stringPreferencesKey("pin_salt")
         val DARK_MODE = booleanPreferencesKey("dark_mode_theme_v2")
         val THEME_MODE = stringPreferencesKey("app_theme_mode_v1")
-        val THEME_MODE_V2 = stringPreferencesKey("app_theme_mode_v2")
+        val THEME_MODE_V3 = stringPreferencesKey("app_theme_mode_v3")
         val DIM_LIGHT_ENABLED = booleanPreferencesKey("dim_light_enabled")
         val DIM_LIGHT_LEVEL = floatPreferencesKey("dim_light_level")
         val ICON_MODE = stringPreferencesKey("icon_mode")
@@ -278,12 +278,12 @@ class SecurityPreferences(private val context: Context) {
             NotificationPreviewMode.valueOf(prefs[Keys.NOTIF_PREVIEW_MODE] ?: NotificationPreviewMode.SHOW_ALL.name)
         }.getOrDefault(NotificationPreviewMode.SHOW_ALL)
 
-        val savedThemeModeName = prefs[Keys.THEME_MODE_V2]
+        val savedThemeModeName = prefs[Keys.THEME_MODE_V3]
         val themeMode = when (savedThemeModeName) {
             AppThemeMode.DARK.name -> AppThemeMode.DARK
             AppThemeMode.LIGHT.name -> AppThemeMode.LIGHT
             AppThemeMode.SYSTEM.name -> AppThemeMode.SYSTEM
-            else -> AppThemeMode.SYSTEM
+            else -> AppThemeMode.DARK
         }
 
         SecuritySettings(
@@ -499,13 +499,13 @@ class SecurityPreferences(private val context: Context) {
         context.siriSecurityDataStore.edit {
             it[Keys.DARK_MODE] = enabled
             it[Keys.THEME_MODE] = targetMode.name
-            it[Keys.THEME_MODE_V2] = targetMode.name
+            it[Keys.THEME_MODE_V3] = targetMode.name
         }
     }
 
     suspend fun setThemeMode(mode: AppThemeMode) {
         context.siriSecurityDataStore.edit {
-            it[Keys.THEME_MODE_V2] = mode.name
+            it[Keys.THEME_MODE_V3] = mode.name
             it[Keys.THEME_MODE] = mode.name
             it[Keys.DARK_MODE] = (mode == AppThemeMode.DARK)
         }

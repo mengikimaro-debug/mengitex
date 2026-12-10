@@ -180,7 +180,7 @@ fun SettingsScreen(
             when (settings.themeMode) {
                 AppThemeMode.SYSTEM -> if (isSwLang) "Mfumo" else "System"
                 AppThemeMode.LIGHT -> if (isSwLang) "Mwanga" else "Light"
-                AppThemeMode.DARK -> s.settingsModeDarkShort
+                AppThemeMode.DARK -> "Black Mamba"
             }
         )
         if (settings.dimLightEnabled) {
@@ -341,7 +341,7 @@ fun SettingsScreen(
                                 ),
                                 Triple(
                                     AppThemeMode.DARK,
-                                    if (isSwLang) "Giza" else "Dark",
+                                    "Black Mamba",
                                     "settings_theme_dark"
                                 )
                             )

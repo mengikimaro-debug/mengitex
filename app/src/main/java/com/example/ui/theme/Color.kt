@@ -5,87 +5,88 @@ import androidx.compose.ui.graphics.Color
 import kotlin.math.abs
 
 // ============================================================================
-// SOLID FLAT ZERO-GLARE WHITE MILK / JET BLACK / CHERRY RED COLOR SYSTEM
+// SOLID FLAT ZERO-GLARE BLACK MAMBA / PLATINUM FANG / VENOM CRIMSON SYSTEM
 // - Zero Dynamic Theme Colors (static fixed palette everywhere)
 // - Zero Transparent / Translucent Backgrounds (100% solid opaque)
-// - Warm Creamy White Milk Light Mode (#FAF7F2) with Espresso-Jet Ink & Cherry Red Accent
-// - True Jet Black Dark Mode with Smoke Grey Primary & Surfaces, Cherry Red Accent
+// - Signature Black Mamba Dark Mode (#040406) with Stepped Mamba-Scale Surfaces,
+//   Brushed Platinum Fang Primary (#D6DBE4) & Venom Cherry-Crimson Accent (#E51A3C)
+// - Clean Alabaster-Graphite Light Mode fallback when explicitly chosen in Settings
 // ============================================================================
 
-// Light Mode — Creamy White Milk (#FAF7F2) Canvas, Warm Oat Surfaces, Espresso-Jet Ink, Cherry Red Accent
-val MatteLightBg = Color(0xFFFAF7F2)
-val MatteLightSurface = Color(0xFFF3EEE6)
-val MatteLightSurfaceLow = Color(0xFFECE6DC)
-val MatteLightSurfaceContainer = Color(0xFFE4DDD1)
-val MatteLightSurfaceHigh = Color(0xFFDAD1C3)
-val MatteLightSurfaceHighest = Color(0xFFCFC4B4)
-val MatteLightOutline = Color(0xFF6B6359)
-val MatteLightOutlineVariant = Color(0xFFDDD5C9)
+// Light Mode — Clean Alabaster Canvas, Cool Graphite Surfaces, Jet Mamba Ink, Venom Crimson Accent
+val MatteLightBg = Color(0xFFF6F7F9)
+val MatteLightSurface = Color(0xFFECEEF2)
+val MatteLightSurfaceLow = Color(0xFFE3E6EC)
+val MatteLightSurfaceContainer = Color(0xFFD9DDE5)
+val MatteLightSurfaceHigh = Color(0xFFCFD4DE)
+val MatteLightSurfaceHighest = Color(0xFFC2C8D4)
+val MatteLightOutline = Color(0xFF5A606E)
+val MatteLightOutlineVariant = Color(0xFFD0D5DF)
 
-val MatteLightPrimary = Color(0xFF47423C) // Warm Espresso-Taupe Primary
-val MatteLightOnPrimary = Color(0xFFFCFBF8) // Soft Milk-White on Primary
-val MatteLightPrimaryContainer = Color(0xFFE8E1D6) // Warm Oat Milk Container
-val MatteLightOnPrimaryContainer = Color(0xFF141210) // Deep Espresso-Jet Ink
+val MatteLightPrimary = Color(0xFF14161B) // Deep Black Mamba Primary
+val MatteLightOnPrimary = Color(0xFFF8F9FB) // Crisp White on Black Mamba
+val MatteLightPrimaryContainer = Color(0xFFDFE3EB) // Cool Platinum Container
+val MatteLightOnPrimaryContainer = Color(0xFF0B0C0F) // Pitch Mamba Ink
 
-val MatteLightSecondary = Color(0xFF2B2723) // Warm Charcoal Secondary
-val MatteLightOnSecondary = Color(0xFFFCFBF8)
-val MatteLightSecondaryContainer = Color(0xFFEEE8DF)
-val MatteLightOnSecondaryContainer = Color(0xFF141210)
+val MatteLightSecondary = Color(0xFF2B2F38) // Gunmetal Secondary
+val MatteLightOnSecondary = Color(0xFFF8F9FB)
+val MatteLightSecondaryContainer = Color(0xFFE6E9F0)
+val MatteLightOnSecondaryContainer = Color(0xFF0B0C0F)
 
-val MatteLightTertiary = Color(0xFFB8162C) // Cherry Red Accent
-val MatteLightOnTertiary = Color(0xFFFCFBF8)
-val MatteLightTertiaryContainer = Color(0xFFFAE6E8)
+val MatteLightTertiary = Color(0xFFC21432) // Venom Crimson Accent
+val MatteLightOnTertiary = Color(0xFFFFFFFF)
+val MatteLightTertiaryContainer = Color(0xFFFBE4E8)
 val MatteLightOnTertiaryContainer = Color(0xFF470610)
 
-val MatteLightError = Color(0xFFB8162C) // Cherry Red Alert
-val MatteLightOnError = Color(0xFFFCFBF8)
-val MatteLightErrorContainer = Color(0xFFFAE6E8)
+val MatteLightError = Color(0xFFC21432) // Venom Crimson Alert
+val MatteLightOnError = Color(0xFFFFFFFF)
+val MatteLightErrorContainer = Color(0xFFFBE4E8)
 val MatteLightOnErrorContainer = Color(0xFF470610)
 
-val MatteLightTextPrimary = Color(0xFF141210) // Deep Espresso-Jet Ink
-val MatteLightTextSecondary = Color(0xFF5A534B) // Warm Taupe-Smoke
-val MatteLightUnreadRow = Color(0xFFEFE7DB)
-val MatteLightSelectedRow = Color(0xFFE0D6C7)
+val MatteLightTextPrimary = Color(0xFF0B0C0F) // Pitch Mamba Ink
+val MatteLightTextSecondary = Color(0xFF4F5563) // Gunmetal Smoke
+val MatteLightUnreadRow = Color(0xFFE2E6EE)
+val MatteLightSelectedRow = Color(0xFFD3D8E4)
 
-// Dark Matte — True Jet Black Canvas + Smoke Grey Primary & Surfaces + Cherry Red Accent
-val MatteDarkBg = Color(0xFF050507) // Jet Black Canvas
-val MatteDarkSurface = Color(0xFF191B20) // Smoke Grey Card Surface
-val MatteDarkSurfaceLow = Color(0xFF202329) // Smoke Grey Well
-val MatteDarkSurfaceContainer = Color(0xFF262A31) // Smoke Grey Container
-val MatteDarkSurfaceHigh = Color(0xFF30353E) // Smoke Grey Elevated Control
-val MatteDarkSurfaceHighest = Color(0xFF3C424D) // Smoke Grey High Contrast Surface
-val MatteDarkOutline = Color(0xFF5D6472) // Smoke Grey Border
-val MatteDarkOutlineVariant = Color(0xFF2E333C) // Smoke Grey Hairline
+// Signature Black Mamba Dark Mode — Pitch Obsidian Canvas + Stepped Mamba Scale Surfaces + Platinum Fang & Venom Crimson
+val MatteDarkBg = Color(0xFF040406) // Black Mamba Pitch Obsidian Canvas
+val MatteDarkSurface = Color(0xFF0F1014) // Mamba Scale Card Surface
+val MatteDarkSurfaceLow = Color(0xFF15171C) // Mamba Obsidian Well
+val MatteDarkSurfaceContainer = Color(0xFF1B1E24) // Mamba Graphite Container
+val MatteDarkSurfaceHigh = Color(0xFF232730) // Elevated Mamba Control
+val MatteDarkSurfaceHighest = Color(0xFF2C313C) // High Contrast Mamba Pill
+val MatteDarkOutline = Color(0xFF4A505E) // Steely Mamba Fang Edge
+val MatteDarkOutlineVariant = Color(0xFF22252D) // Subtle Scale Hairline
 
-val MatteDarkPrimary = Color(0xFF9BA3B0) // Smoke Grey Primary
-val MatteDarkOnPrimary = Color(0xFF0A0B0E) // Jet Black Ink on Smoke Grey
-val MatteDarkPrimaryContainer = Color(0xFF323742) // Deep Smoke Grey Container
-val MatteDarkOnPrimaryContainer = Color(0xFFF3F4F6)
+val MatteDarkPrimary = Color(0xFFD6DBE4) // Brushed Platinum Mamba Fang Primary
+val MatteDarkOnPrimary = Color(0xFF040406) // Pitch Black Mamba Ink on Platinum
+val MatteDarkPrimaryContainer = Color(0xFF1E222B) // Smoked Obsidian Outgoing & Active Pill
+val MatteDarkOnPrimaryContainer = Color(0xFFF4F6FA) // Pure Ivory-Silver Ink
 
-val MatteDarkSecondary = Color(0xFF7D8593) // Mid Smoke Grey
-val MatteDarkOnSecondary = Color(0xFF0A0B0E)
-val MatteDarkSecondaryContainer = Color(0xFF282C34)
-val MatteDarkOnSecondaryContainer = Color(0xFFE2E5EB)
+val MatteDarkSecondary = Color(0xFF8F98A8) // Gunmetal Mamba Silver
+val MatteDarkOnSecondary = Color(0xFF040406)
+val MatteDarkSecondaryContainer = Color(0xFF181B22)
+val MatteDarkOnSecondaryContainer = Color(0xFFDDE2EB)
 
-val MatteDarkTertiary = Color(0xFFDE243C) // Cherry Red Accent
+val MatteDarkTertiary = Color(0xFFE51A3C) // Venom Cherry-Crimson Strike
 val MatteDarkOnTertiary = Color(0xFFFFFFFF)
-val MatteDarkTertiaryContainer = Color(0xFF3D1018)
-val MatteDarkOnTertiaryContainer = Color(0xFFFFE6EA)
+val MatteDarkTertiaryContainer = Color(0xFF330A13)
+val MatteDarkOnTertiaryContainer = Color(0xFFFFE2E7)
 
-val MatteDarkError = Color(0xFFFF6B78) // Cherry-Rose Alert
-val MatteDarkOnError = Color(0xFF26060A)
-val MatteDarkErrorContainer = Color(0xFF3A1218)
-val MatteDarkOnErrorContainer = Color(0xFFFFDAD8)
+val MatteDarkError = Color(0xFFFF4D6A) // Venom Rose-Crimson Alert
+val MatteDarkOnError = Color(0xFF1E0409)
+val MatteDarkErrorContainer = Color(0xFF330B14)
+val MatteDarkOnErrorContainer = Color(0xFFFFD6DD)
 
-val MatteDarkTextPrimary = Color(0xFFF3F4F6)
-val MatteDarkTextSecondary = Color(0xFF9EA5B0) // Smoke Grey Text
-val MatteDarkUnreadRow = Color(0xFF242830)
-val MatteDarkSelectedRow = Color(0xFF323742)
+val MatteDarkTextPrimary = Color(0xFFF5F7FA) // Razor-Crisp Cool White
+val MatteDarkTextSecondary = Color(0xFF8D95A5) // Mamba Pewter Secondary
+val MatteDarkUnreadRow = Color(0xFF161920) // Distinct Raised Obsidian Unread Row
+val MatteDarkSelectedRow = Color(0xFF242936) // Crisp Gunmetal Selected Row
 
-// Solid Matte Delivered / RCS Accents (Warm Taupe / Smoke Grey, zero glare)
-val MatteDeliveredAccentLight = Color(0xFF47423C)
-val MatteDeliveredAccentOnPrimary = Color(0xFFE8E1D6)
-val MatteDeliveredAccentDark = Color(0xFFC5CBD4)
+// Solid Matte Delivered / RCS Accents (Black Mamba Graphite / Brushed Silver)
+val MatteDeliveredAccentLight = Color(0xFF14161B)
+val MatteDeliveredAccentOnPrimary = Color(0xFFE6E9F0)
+val MatteDeliveredAccentDark = Color(0xFFC8D0DC)
 
 // Neon Cherry Red Smooth Sending Loader Palette
 val NeonCherryRed = Color(0xFFFF1744)
@@ -258,28 +259,28 @@ fun conversationRowBorderColor(
 }
 
 /**
- * Harmonious Matte White Milk, Warm Taupe, Jet Black & Cherry Red Avatar Pairs (zero glare).
+ * Harmonious Black Mamba, Gunmetal Titanium & Venom Crimson Avatar Pairs (zero glare).
  */
 fun android17AvatarColors(key: String, isDark: Boolean): Pair<Color, Color> {
     val lightPairs = listOf(
-        Color(0xFF221F1C) to Color(0xFFFAF7F2), // Espresso Jet + White Milk
-        Color(0xFFE8E1D6) to Color(0xFF141210), // Warm Oat Milk + Deep Ink
-        Color(0xFFFAE6E8) to Color(0xFF8C1022), // Soft Cherry Cream + Deep Cherry
-        Color(0xFF47423C) to Color(0xFFFCFBF8), // Warm Taupe + Milk White
-        Color(0xFFB8162C) to Color(0xFFFCFBF8), // Cherry Red + Milk White
-        Color(0xFFDAD1C3) to Color(0xFF141210), // Almond Milk + Deep Ink
-        Color(0xFFF3D9DC) to Color(0xFF6B0B19), // Rose Milk + Dark Cherry
-        Color(0xFF332E29) to Color(0xFFF3EEE6)  // Roast Mocha + Cream Milk
+        Color(0xFF14161B) to Color(0xFFF6F7F9), // Black Mamba + Alabaster
+        Color(0xFFDFE3EB) to Color(0xFF0B0C0F), // Platinum Mist + Pitch Ink
+        Color(0xFFFBE4E8) to Color(0xFF8C1022), // Soft Crimson + Deep Venom
+        Color(0xFF2B2F38) to Color(0xFFF8F9FB), // Gunmetal + Crisp White
+        Color(0xFFC21432) to Color(0xFFFFFFFF), // Venom Crimson + White
+        Color(0xFFCFD4DE) to Color(0xFF0B0C0F), // Silver Scale + Pitch Ink
+        Color(0xFF22252D) to Color(0xFFE3E6EC), // Smoked Slate + Cool Mist
+        Color(0xFF4A121D) to Color(0xFFFBE4E8)  // Deep Garnet + Rose White
     )
     val darkPairs = listOf(
-        Color(0xFF282C34) to Color(0xFFF3F4F6), // Smoke Grey + Crisp White
-        Color(0xFF42101A) to Color(0xFFFFD6DC), // Deep Cherry Velvet + Cherry Rose
-        Color(0xFF1B1D22) to Color(0xFFD5D9E0), // Dark Jet-Smoke + Silver Smoke
-        Color(0xFF5A1623) to Color(0xFFFFE6EA), // Cherry Wine + Rose White
-        Color(0xFF333842) to Color(0xFFE6E9EE), // Slate Smoke + Pale Smoke
-        Color(0xFF701423) to Color(0xFFFFFFFF), // Rich Cherry Red + Crisp White
-        Color(0xFF22252B) to Color(0xFFB8BFC9), // Obsidian Smoke + Mist Grey
-        Color(0xFF382026) to Color(0xFFF7CCD3)  // Smoked Burgundy + Soft Cherry
+        Color(0xFF1C1F27) to Color(0xFFF5F7FA), // Mamba Obsidian + Pure Silver
+        Color(0xFF360B15) to Color(0xFFFFD6DF), // Venom Shadow + Crimson Rose
+        Color(0xFF13151B) to Color(0xFFD6DBE4), // Pitch Scale + Brushed Platinum
+        Color(0xFF4D101E) to Color(0xFFFFE6EC), // Mamba Blood + Ivory Rose
+        Color(0xFF262A34) to Color(0xFFE8ECF4), // Gunmetal Fang + Crisp White
+        Color(0xFF661224) to Color(0xFFFFFFFF), // Rich Venom Crimson + White
+        Color(0xFF181B22) to Color(0xFFB5BDCB), // Stealth Carbon + Pewter Silver
+        Color(0xFF2E1820) to Color(0xFFF8CCD5)  // Smoked Crimson + Soft Rose
     )
     val list = if (isDark) darkPairs else lightPairs
     return list[abs(key.hashCode()) % list.size]

@@ -27,8 +27,10 @@ class ExampleUnitTest {
 
     @Test
     fun versionComparisonAndRepoNormalizationWork() {
-        assertEquals("15.0.0", BuildConfig.VERSION_NAME)
-        assertTrue(BuildConfig.VERSION_CODE >= 15_000_000)
+        assertEquals("16.0.0", BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE >= 16_000_000)
+        assertTrue(GithubUpdateChecker.isRemoteVersionNewer("15.0.0", "v16.0.0"))
+        assertFalse(GithubUpdateChecker.isRemoteVersionNewer("16.0.0", "v15.0.0"))
         assertTrue(GithubUpdateChecker.isRemoteVersionNewer("14.0.0", "v15.0.0"))
         assertFalse(GithubUpdateChecker.isRemoteVersionNewer("15.0.0", "v14.0.0"))
         assertTrue(GithubUpdateChecker.isRemoteVersionNewer("13.0.0", "v14.0.0"))
@@ -100,9 +102,9 @@ class ExampleUnitTest {
 
     @Test
     fun lightThemeOffWhiteAndConversationListColorsAreDistinct() {
-        assertEquals(Color(0xFFFAF7F2), LightBg)
+        assertEquals(Color(0xFF040406), ObsidianBg)
+        assertTrue(ObsidianBg.luminance() < 0.01f)
         assertTrue(LightBg.luminance() >= 0.90f)
-        assertTrue(LightBg.red >= LightBg.green && LightBg.green >= LightBg.blue)
         assertTrue(com.example.ui.theme.LightTextPrimary.luminance() < 0.05f)
         assertTrue(com.example.ui.theme.LightTextSecondary.luminance() < 0.12f)
 
@@ -122,11 +124,12 @@ class ExampleUnitTest {
         assertNotEquals(darkUnread, darkSelected)
 
         val defaultSettings = SecuritySettings()
-        assertEquals(AppThemeMode.SYSTEM, defaultSettings.themeMode)
+        assertEquals(AppThemeMode.DARK, defaultSettings.themeMode)
+        assertTrue(defaultSettings.resolveIsDarkTheme(systemIsDark = false))
         assertTrue(defaultSettings.resolveIsDarkTheme(systemIsDark = true))
-        assertFalse(defaultSettings.resolveIsDarkTheme(systemIsDark = false))
         assertFalse(defaultSettings.copy(themeMode = AppThemeMode.LIGHT).resolveIsDarkTheme(systemIsDark = true))
-        assertTrue(defaultSettings.copy(themeMode = AppThemeMode.DARK).resolveIsDarkTheme(systemIsDark = false))
+        assertTrue(defaultSettings.copy(themeMode = AppThemeMode.SYSTEM).resolveIsDarkTheme(systemIsDark = true))
+        assertFalse(defaultSettings.copy(themeMode = AppThemeMode.SYSTEM).resolveIsDarkTheme(systemIsDark = false))
     }
 
     @Test

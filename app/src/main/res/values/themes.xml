@@ -5,7 +5,7 @@
         <item name="android:windowBackground">@color/mengitex_launch_bg</item>
         <item name="android:statusBarColor">@color/mengitex_launch_bg</item>
         <item name="android:navigationBarColor">@color/mengitex_launch_bg</item>
-        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightStatusBar">false</item>
     </style>
 
     <style name="Theme.MengiTex.QuickPop" parent="android:Theme.DeviceDefault.NoActionBar">
@@ -15,8 +15,8 @@
         <item name="android:windowNoTitle">true</item>
         <item name="android:statusBarColor">@color/mengitex_launch_bg</item>
         <item name="android:navigationBarColor">@color/mengitex_launch_bg</item>
-        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightStatusBar">false</item>
     </style>
 
-    <color name="mengitex_launch_bg">#FAF7F2</color>
+    <color name="mengitex_launch_bg">#040406</color>
 </resources>
