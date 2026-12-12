@@ -40,7 +40,7 @@ data class DatabaseEngineUiStats(
     val systemContactsCount: Int = 0,
     val dbSizeBytes: Long = 0L,
     val walSizeBytes: Long = 0L,
-    val journalMode: String = "WAL",
+    val journalMode: String = "WAL • TURBO",
     val integrityOk: Boolean = true,
     val isSmsBridgeActive: Boolean = false,
     val isContactsBridgeActive: Boolean = false,
@@ -95,17 +95,18 @@ class SiriSmsRepository(
 
         fun isBulkWriteActive(): Boolean = bulkWriteDepth.get() > 0
 
-        fun beginBulkWrite() {
-            bulkWriteDepth.incrementAndGet()
+        fun beginBulkWrite(context: Context? = null) {
+            val prev = bulkWriteDepth.getAndIncrement()
+            if (prev == 0) {
+                SiriSmsDatabase.enterBulkWalTurboMode(context)
+            }
         }
 
         fun endBulkWrite(context: Context? = null) {
             val remaining = bulkWriteDepth.updateAndGet { cur -> (cur - 1).coerceAtLeast(0) }
             if (remaining == 0) {
                 invalidateThreadHistory(null)
-                if (context != null) {
-                    SiriSmsDatabase.checkpointWalTruncateSafely(context)
-                }
+                SiriSmsDatabase.exitBulkWalTurboMode(context)
                 bulkWriteEpoch.value = bulkWriteEpoch.value + 1L
             }
         }
@@ -1519,8 +1520,8 @@ class SiriSmsRepository(
         }
 
         if (entitiesToInsert.isNotEmpty()) {
-            val insertChunkSize = 500
-            val cacheBatch = ArrayList<Pair<Long, CachedDecryptedMessage>>(minOf(entitiesToInsert.size, 1_500))
+            val insertChunkSize = performanceProfile.sqliteBulkInsertChunkSize.coerceIn(500, 2500)
+            val cacheBatch = ArrayList<Pair<Long, CachedDecryptedMessage>>(minOf(entitiesToInsert.size, 2_500))
             var offset = 0
             while (offset < entitiesToInsert.size) {
                 val end = (offset + insertChunkSize).coerceAtMost(entitiesToInsert.size)
@@ -2514,6 +2515,7 @@ class SiriSmsRepository(
         val localContacts = runCatching { dao.countLocalContactsOnce() }.getOrDefault(0)
         val syncState = runCatching { dao.getSystemSyncStateOnce() }.getOrNull()
         val (totalSize, walSize) = SiriSmsDatabase.getDatabaseDiskStats(context)
+        val liveJournalMode = SiriSmsDatabase.queryLiveJournalMode(context)
 
         DatabaseEngineUiStats(
             totalMessages = totalMessages,
@@ -2525,7 +2527,7 @@ class SiriSmsRepository(
             systemContactsCount = systemContactsCount,
             dbSizeBytes = totalSize,
             walSizeBytes = walSize,
-            journalMode = "WAL",
+            journalMode = liveJournalMode,
             integrityOk = syncState?.integrityStatus != "REPAIR_NEEDED",
             isSmsBridgeActive = isSmsBridgeActive,
             isContactsBridgeActive = isContactsBridgeActive,

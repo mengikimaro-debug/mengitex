@@ -32,10 +32,11 @@ object SmsInstantCache {
 
     private const val CACHE_FILE_NAME = "mengitex_sms_instant_cache_v1.bin"
     private const val CACHE_BACKUP_FILE_NAME = "mengitex_sms_instant_cache_v1.bin.bak"
+    private const val APP_STORAGE_DIR_NAME = "mengitex_app_storage"
     private const val CACHE_MAGIC = 0x4D545831 // "MTX1"
     private const val CACHE_VERSION = 1
-    private const val MAX_RECENT_MESSAGES = 1500
-    private const val MAX_TOTAL_SNAPSHOT_MESSAGES = 3000
+    private const val MAX_RECENT_MESSAGES = 2500
+    private const val MAX_TOTAL_SNAPSHOT_MESSAGES = 5000
 
     private val diskLock = Any()
     private val debounceLock = Any()
@@ -213,6 +214,14 @@ object SmsInstantCache {
                 if (!backup.exists() || backup.length() == 0L) {
                     runCatching { target.copyTo(backup, overwrite = true) }
                 }
+                // Triple-redundancy mirror inside dedicated App Storage so Android Backup & Keep-Data always retain it
+                runCatching {
+                    val appStorageDir = File(appContext.filesDir, APP_STORAGE_DIR_NAME).apply {
+                        if (!exists()) mkdirs()
+                    }
+                    val mirror = File(appStorageDir, CACHE_BACKUP_FILE_NAME)
+                    target.copyTo(mirror, overwrite = true)
+                }
                 lastSavedFingerprint = fingerprint
             }
         }
@@ -341,6 +350,7 @@ object SmsInstantCache {
             runCatching { File(dir, CACHE_FILE_NAME).delete() }
             runCatching { File(dir, CACHE_BACKUP_FILE_NAME).delete() }
             runCatching { File(dir, "$CACHE_FILE_NAME.tmp").delete() }
+            runCatching { File(File(dir, APP_STORAGE_DIR_NAME), CACHE_BACKUP_FILE_NAME).delete() }
         }
     }
 
@@ -374,7 +384,7 @@ object SmsInstantCache {
 
     private fun readSingleSnapshotFile(file: File, crypto: VaultCryptoManager): List<DecryptedSmsMessage> {
         return runCatching {
-            if (!file.exists() || file.length() <= 0L || file.length() > 16L * 1024L * 1024L) {
+            if (!file.exists() || file.length() <= 0L || file.length() > 32L * 1024L * 1024L) {
                 return@runCatching emptyList()
             }
             val encrypted = file.readBytes()
@@ -397,6 +407,14 @@ object SmsInstantCache {
             if (backupList.isNotEmpty()) {
                 runCatching { backupFile.copyTo(primaryFile, overwrite = true) }
                 return backupList
+            }
+
+            // Tier 3 mirror inside dedicated App Storage (survives Android Backup & Uninstall Keep-Data)
+            val mirrorFile = File(File(context.filesDir, APP_STORAGE_DIR_NAME), CACHE_BACKUP_FILE_NAME)
+            val mirrorList = readSingleSnapshotFile(mirrorFile, crypto)
+            if (mirrorList.isNotEmpty()) {
+                runCatching { mirrorFile.copyTo(primaryFile, overwrite = true) }
+                return mirrorList
             }
             return emptyList()
         }

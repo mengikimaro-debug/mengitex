@@ -954,7 +954,7 @@ fun UpgradeScreen(
                     }
                 }
 
-                // 1B. Live 6-Part All-Systems Upgrade Matrix (SIM, SMS, Contacts/Emoji, Ad-Shield/Alerts, Vault/Cache, OTA)
+                // 1B. Live 8-Part All-Systems Upgrade Matrix (SIM, SMS, Contacts/Emoji, Ad-Shield/Alerts, Vault/Cache, App Storage/XML, RCS/HTTP2, OTA)
                 item {
                     SystemPartsUpgradePanel(
                         state = systemUpgradeState,
@@ -963,9 +963,9 @@ fun UpgradeScreen(
                         onUpgradeAllParts = {
                             isUpgradingAllSystems = true
                             actionFeedback = if (isSw) {
-                                "Inaboresha sehemu zote 6 za mfumo (SIM, SMS, Anwani/Emoji, Kinga/Arifa, Vault & OTA)..."
+                                "Inaboresha sehemu zote 8 za mfumo (SIM, SMS, Anwani/Emoji, Kinga, Vault, App Storage/XML, RCS/HTTP2 & OTA)..."
                             } else {
-                                "Upgrading all 6 system parts (SIM, SMS, Contacts/Emoji, Ad-Shield/Alerts, Vault & OTA)..."
+                                "Upgrading all 8 system parts (SIM, SMS, Contacts/Emoji, Ad-Shield, Vault, App Storage/XML, RCS/HTTP2 & OTA)..."
                             }
                             if (onUpgradeAllSystems != null) {
                                 onUpgradeAllSystems.invoke { summaryMsg ->

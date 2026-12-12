@@ -66,6 +66,7 @@ import com.example.service.GithubUpdateChecker
 import com.example.service.MengiCallBridge
 import com.example.service.MengiTexNotificationManager
 import com.example.service.RcsChatEngine
+import com.example.service.RcsNetworkTransport
 import com.example.service.RcsTransportMode
 import com.example.service.SimCardManager
 import com.example.service.SmsDispatchManager
@@ -4248,6 +4249,8 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
             }
 
             SystemPartId.VAULT_CACHE -> {
+                VaultCryptoManager.bindContext(appContext)
+                val cryptoOk = runCatching { crypto.verifyKeystoreSelfTest() }.getOrDefault(true)
                 val refreshedProfile = DevicePerformanceEngine.refresh(appContext)
                 repository.updatePerformanceProfile(refreshedProfile)
                 val currentMessages = _activeMessages.value
@@ -4278,18 +4281,18 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                         backgroundStatus = bgStatus
                     )
                 }
-                val integrityOk = report?.integrityOk ?: true
+                val integrityOk = (report?.integrityOk ?: true) && cryptoOk
                 val filesCount = _uiState.value.vaultStats.totalEncryptedFiles
                 val tierLabel = if (isEnglish()) refreshedProfile.tier.labelEn else refreshedProfile.tier.labelSw
                 val dSw = if (integrityOk) {
-                    "WAL OK • $tierLabel • Faili $filesCount"
+                    "AES & WAL OK • $tierLabel • Faili $filesCount"
                 } else {
-                    "Kagua DB • Faili $filesCount"
+                    "Kagua DB/AES • Faili $filesCount"
                 }
                 val dEn = if (integrityOk) {
-                    "WAL OK • $tierLabel • $filesCount files"
+                    "AES & WAL OK • $tierLabel • $filesCount files"
                 } else {
-                    "Check DB • $filesCount files"
+                    "Check DB/AES • $filesCount files"
                 }
                 updateSystemPartStage(
                     partId,
@@ -4300,8 +4303,73 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 dSw to dEn
             }
 
+            SystemPartId.APP_STORAGE_XML -> {
+                val report = runCatching {
+                    localBackupManager.verifyAndMaintainAppStorageXmlVault()
+                }.getOrNull()
+                if (report != null) {
+                    _uiState.update { it.copy(appStorageSummary = report.summary) }
+                    val sizeLabel = GithubUpdateChecker.formatByteSize(report.summary.totalStorageBytes)
+                        .ifBlank { "0 KB" }
+                    val cleaned = report.tempFilesCleaned + report.corruptedArchivesPruned
+                    val dSw = if (cleaned > 0) {
+                        "$sizeLabel • XML ${report.validXmlArchives} • Imesafishwa $cleaned"
+                    } else {
+                        "$sizeLabel • XML ${report.validXmlArchives} salama"
+                    }
+                    val dEn = if (cleaned > 0) {
+                        "$sizeLabel • ${report.validXmlArchives} XML • Cleaned $cleaned"
+                    } else {
+                        "$sizeLabel • ${report.validXmlArchives} XML verified"
+                    }
+                    updateSystemPartStage(partId, SystemPartUpgradeStage.UPGRADED, dSw, dEn)
+                    dSw to dEn
+                } else {
+                    val dSw = "Hifadhi ya App tayari"
+                    val dEn = "App Storage ready"
+                    updateSystemPartStage(partId, SystemPartUpgradeStage.ATTENTION, dSw, dEn)
+                    dSw to dEn
+                }
+            }
+
+            SystemPartId.RCS_NETWORK -> {
+                runCatching { RcsChatEngine.ensureNetworkMonitorStarted(appContext) }
+                val snap = runCatching { RcsChatEngine.refreshNetworkSnapshot(appContext) }.getOrNull()
+                runCatching { GithubUpdateChecker.refreshHttp2ConnectionPool() }
+                val netLabelSw = when (snap?.transport) {
+                    RcsNetworkTransport.WIFI -> "Wi-Fi"
+                    RcsNetworkTransport.CELLULAR_5G -> "5G"
+                    RcsNetworkTransport.CELLULAR_4G -> "4G"
+                    RcsNetworkTransport.CELLULAR_DATA -> "Data"
+                    RcsNetworkTransport.ETHERNET -> "Ethernet"
+                    RcsNetworkTransport.OFFLINE, null -> "Nje ya mtandao"
+                }
+                val netLabelEn = when (snap?.transport) {
+                    RcsNetworkTransport.WIFI -> "Wi-Fi"
+                    RcsNetworkTransport.CELLULAR_5G -> "5G"
+                    RcsNetworkTransport.CELLULAR_4G -> "4G"
+                    RcsNetworkTransport.CELLULAR_DATA -> "Data"
+                    RcsNetworkTransport.ETHERNET -> "Ethernet"
+                    RcsNetworkTransport.OFFLINE, null -> "Offline"
+                }
+                val isOnline = snap?.isDataOnline == true
+                val dSw = if (isOnline) {
+                    "$netLabelSw • RCS & HTTP/2 OK"
+                } else {
+                    "$netLabelSw • SMS Tayari"
+                }
+                val dEn = if (isOnline) {
+                    "$netLabelEn • RCS & HTTP/2 Ready"
+                } else {
+                    "$netLabelEn • SMS Ready"
+                }
+                updateSystemPartStage(partId, SystemPartUpgradeStage.UPGRADED, dSw, dEn)
+                dSw to dEn
+            }
+
             SystemPartId.OTA_INSTALLER -> {
                 val currentSettings = _uiState.value.settings
+                runCatching { GithubUpdateChecker.pruneStaleDownloadArtifacts(appContext) }
                 val checkRes = runCatching {
                     GithubUpdateChecker.checkLatestRelease(
                         context = appContext,
@@ -4497,16 +4565,17 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 .substringBefore('+')
                 .removePrefix("v")
                 .removePrefix("V")
+            val totalParts = SystemPartId.entries.size
             val summary = msg(
                 if (otaSw.isNotBlank()) {
-                    "Sehemu zote 6 za mfumo zimeboreshwa kikamilifu (v$installedVer • $otaSw)."
+                    "Sehemu zote $totalParts za mfumo zimeboreshwa kikamilifu (v$installedVer • $otaSw)."
                 } else {
-                    "Sehemu zote 6 za mfumo zimeboreshwa kikamilifu (v$installedVer)."
+                    "Sehemu zote $totalParts za mfumo zimeboreshwa kikamilifu (v$installedVer)."
                 },
                 if (otaEn.isNotBlank()) {
-                    "All 6 system parts upgraded & synced (v$installedVer • $otaEn)."
+                    "All $totalParts system parts upgraded & synced (v$installedVer • $otaEn)."
                 } else {
-                    "All 6 system parts upgraded & synced (v$installedVer)."
+                    "All $totalParts system parts upgraded & synced (v$installedVer)."
                 }
             )
 

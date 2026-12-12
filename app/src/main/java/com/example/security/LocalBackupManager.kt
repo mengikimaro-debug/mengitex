@@ -48,6 +48,13 @@ data class AppStorageVaultSummary(
     val uninstallKeepDataSupported: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
 )
 
+data class AppStorageMaintenanceReport(
+    val validXmlArchives: Int = 0,
+    val corruptedArchivesPruned: Int = 0,
+    val tempFilesCleaned: Int = 0,
+    val summary: AppStorageVaultSummary = AppStorageVaultSummary()
+)
+
 data class LocalBackupSnapshot(
     val fileName: String,
     val label: String,
@@ -889,6 +896,47 @@ class LocalBackupManager(private val context: Context) {
                 uninstallKeepDataSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
             )
         }.getOrDefault(AppStorageVaultSummary())
+    }
+
+    /**
+     * Verifies GZIP header integrity of every XML / XLM archive stored inside MengiTex's dedicated
+     * internal App Storage, prunes orphaned `.tmp` artifacts, and returns live health telemetry.
+     */
+    fun verifyAndMaintainAppStorageXmlVault(): AppStorageMaintenanceReport {
+        return runCatching {
+            var validCount = 0
+            var prunedCorrupt = 0
+            var cleanedTmp = 0
+            val files = xmlVaultDir.listFiles() ?: emptyArray()
+            val header = ByteArray(2)
+            for (f in files) {
+                if (!f.isFile) continue
+                if (f.name.endsWith(".tmp")) {
+                    if (f.delete()) cleanedTmp++
+                    continue
+                }
+                if (f.name.endsWith(".xml.gz")) {
+                    val isGzip = f.length() >= 18L && runCatching {
+                        FileInputStream(f).use { fis ->
+                            fis.read(header) == 2 &&
+                                (header[0].toInt() and 0xFF) == 0x1F &&
+                                (header[1].toInt() and 0xFF) == 0x8B
+                        }
+                    }.getOrDefault(false)
+                    if (isGzip) {
+                        validCount++
+                    } else if (f.delete()) {
+                        prunedCorrupt++
+                    }
+                }
+            }
+            AppStorageMaintenanceReport(
+                validXmlArchives = validCount,
+                corruptedArchivesPruned = prunedCorrupt,
+                tempFilesCleaned = cleanedTmp,
+                summary = getAppStorageSummary()
+            )
+        }.getOrDefault(AppStorageMaintenanceReport(summary = getAppStorageSummary()))
     }
 
     /**

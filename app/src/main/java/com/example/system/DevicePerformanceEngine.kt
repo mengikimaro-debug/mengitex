@@ -37,10 +37,13 @@ data class DevicePerformanceProfile(
     val isSystemLowMemory: Boolean = false,
     val isPowerSaveMode: Boolean = false,
     val isThermalThrottled: Boolean = false,
-    // SQLite WAL adaptive tuning
-    val sqliteCacheSizeKb: Int = -8192,
-    val sqliteMmapBytes: Long = 16L * 1024L * 1024L,
-    val walAutoCheckpointPages: Int = 1000,
+    // SQLite WAL Turbo adaptive tuning
+    val sqliteCacheSizeKb: Int = -16384,
+    val sqliteMmapBytes: Long = 48L * 1024L * 1024L,
+    val walAutoCheckpointPages: Int = 2000,
+    val walJournalSizeLimitBytes: Long = 16L * 1024L * 1024L,
+    val sqliteCacheSpillOff: Boolean = true,
+    val sqliteBulkInsertChunkSize: Int = 1200,
     val sqliteBusyTimeoutMs: Int = 5000,
     // Repository & Engine adaptive limits
     val activeMessagesObserveLimit: Int = 3000,
@@ -196,9 +199,12 @@ object DevicePerformanceEngine {
                 isSystemLowMemory = isSystemLowMemory,
                 isPowerSaveMode = isPowerSaveMode,
                 isThermalThrottled = isThermalThrottled,
-                sqliteCacheSizeKb = -4096, // 4 MB SQLite page cache (safe on 1-3 GB phones)
-                sqliteMmapBytes = 0L, // Zero mmap overhead on low-RAM phones
-                walAutoCheckpointPages = 500,
+                sqliteCacheSizeKb = -6144, // 6 MB SQLite WAL page cache (safe on 1-3 GB phones)
+                sqliteMmapBytes = 8L * 1024L * 1024L, // Light 8 MB mmap for fast WAL reads
+                walAutoCheckpointPages = 1000,
+                walJournalSizeLimitBytes = 8L * 1024L * 1024L,
+                sqliteCacheSpillOff = false,
+                sqliteBulkInsertChunkSize = 600,
                 sqliteBusyTimeoutMs = 6000,
                 activeMessagesObserveLimit = 1800,
                 decryptCacheMaxEntries = 3_500,
@@ -223,17 +229,20 @@ object DevicePerformanceEngine {
                 isSystemLowMemory = isSystemLowMemory,
                 isPowerSaveMode = isPowerSaveMode,
                 isThermalThrottled = isThermalThrottled,
-                sqliteCacheSizeKb = -10240, // 10 MB SQLite page cache
-                sqliteMmapBytes = 24L * 1024L * 1024L, // 24 MB mmap
-                walAutoCheckpointPages = 1000,
+                sqliteCacheSizeKb = -16384, // 16 MB SQLite WAL page cache
+                sqliteMmapBytes = 48L * 1024L * 1024L, // 48 MB mmap
+                walAutoCheckpointPages = 2000,
+                walJournalSizeLimitBytes = 16L * 1024L * 1024L,
+                sqliteCacheSpillOff = true,
+                sqliteBulkInsertChunkSize = 1200,
                 sqliteBusyTimeoutMs = 5000,
-                activeMessagesObserveLimit = 3800,
-                decryptCacheMaxEntries = 28_000,
-                cursorPageSize = 1600,
+                activeMessagesObserveLimit = 4500,
+                decryptCacheMaxEntries = 36_000,
+                cursorPageSize = 1800,
                 parallelWorkerCount = cpuCores.coerceIn(2, 3),
-                systemSyncBatchSize = 350,
-                initialHydrationLimit = 220,
-                systemObserverDebounceMs = 120L,
+                systemSyncBatchSize = 400,
+                initialHydrationLimit = 260,
+                systemObserverDebounceMs = 90L,
                 enableRichVisualEffects = !throttleDown
             )
 
@@ -250,17 +259,20 @@ object DevicePerformanceEngine {
                 isSystemLowMemory = isSystemLowMemory,
                 isPowerSaveMode = isPowerSaveMode,
                 isThermalThrottled = isThermalThrottled,
-                sqliteCacheSizeKb = -20480, // 20 MB SQLite page cache
-                sqliteMmapBytes = 64L * 1024L * 1024L, // 64 MB mmap
-                walAutoCheckpointPages = 2000,
+                sqliteCacheSizeKb = -32768, // 32 MB SQLite WAL page cache
+                sqliteMmapBytes = 96L * 1024L * 1024L, // 96 MB mmap
+                walAutoCheckpointPages = 3500,
+                walJournalSizeLimitBytes = 32L * 1024L * 1024L,
+                sqliteCacheSpillOff = true,
+                sqliteBulkInsertChunkSize = 1800,
                 sqliteBusyTimeoutMs = 5000,
-                activeMessagesObserveLimit = 5500,
-                decryptCacheMaxEntries = 100_000,
-                cursorPageSize = 3200,
-                parallelWorkerCount = cpuCores.coerceIn(2, 5),
-                systemSyncBatchSize = 550,
-                initialHydrationLimit = 380,
-                systemObserverDebounceMs = 55L,
+                activeMessagesObserveLimit = 6500,
+                decryptCacheMaxEntries = 120_000,
+                cursorPageSize = 3600,
+                parallelWorkerCount = cpuCores.coerceIn(3, 6),
+                systemSyncBatchSize = 600,
+                initialHydrationLimit = 420,
+                systemObserverDebounceMs = 40L,
                 enableRichVisualEffects = !throttleDown
             )
 
@@ -277,17 +289,20 @@ object DevicePerformanceEngine {
                 isSystemLowMemory = isSystemLowMemory,
                 isPowerSaveMode = isPowerSaveMode,
                 isThermalThrottled = isThermalThrottled,
-                sqliteCacheSizeKb = -36864, // 36 MB SQLite page cache for instant queries
-                sqliteMmapBytes = 128L * 1024L * 1024L, // 128 MB mmap
-                walAutoCheckpointPages = 4000,
+                sqliteCacheSizeKb = -49152, // 48 MB SQLite WAL page cache for sub-ms queries
+                sqliteMmapBytes = 192L * 1024L * 1024L, // 192 MB zero-copy mmap
+                walAutoCheckpointPages = 5000,
+                walJournalSizeLimitBytes = 64L * 1024L * 1024L,
+                sqliteCacheSpillOff = true,
+                sqliteBulkInsertChunkSize = 2500,
                 sqliteBusyTimeoutMs = 4000,
-                activeMessagesObserveLimit = 7000,
-                decryptCacheMaxEntries = 260_000,
-                cursorPageSize = 4200,
+                activeMessagesObserveLimit = 8500,
+                decryptCacheMaxEntries = 300_000,
+                cursorPageSize = 4800,
                 parallelWorkerCount = cpuCores.coerceIn(4, 8),
-                systemSyncBatchSize = 800,
-                initialHydrationLimit = 500,
-                systemObserverDebounceMs = 25L,
+                systemSyncBatchSize = 900,
+                initialHydrationLimit = 600,
+                systemObserverDebounceMs = 20L,
                 enableRichVisualEffects = !throttleDown
             )
         }

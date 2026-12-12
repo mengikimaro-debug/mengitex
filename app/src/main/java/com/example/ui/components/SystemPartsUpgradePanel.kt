@@ -26,6 +26,8 @@ import androidx.compose.material.icons.filled.MarkChatRead
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PriorityHigh
 import androidx.compose.material.icons.filled.SimCard
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.CircularProgressIndicator
@@ -57,6 +59,8 @@ enum class SystemPartId {
     CONTACTS_REACTIONS,
     AD_SHIELD_NOTIFS,
     VAULT_CACHE,
+    APP_STORAGE_XML,
+    RCS_NETWORK,
     OTA_INSTALLER
 }
 
@@ -77,7 +81,7 @@ data class SystemPartState(
 data class SystemUpgradeAllState(
     val isRunning: Boolean = false,
     val completedCount: Int = 0,
-    val totalParts: Int = 6,
+    val totalParts: Int = SystemPartId.entries.size,
     val lastUpgradedMillis: Long = 0L,
     val parts: List<SystemPartState> = defaultSystemParts()
 )
@@ -105,8 +109,18 @@ fun defaultSystemParts(): List<SystemPartState> = listOf(
     ),
     SystemPartState(
         id = SystemPartId.VAULT_CACHE,
-        detailSw = "SQLite WAL, Vault & Cache",
-        detailEn = "SQLite WAL, Vault & Cache"
+        detailSw = "SQLite WAL, AES-256 & Cache",
+        detailEn = "SQLite WAL, AES-256 & Cache"
+    ),
+    SystemPartState(
+        id = SystemPartId.APP_STORAGE_XML,
+        detailSw = "App Storage & XML Vault",
+        detailEn = "App Storage & XML Vault"
+    ),
+    SystemPartState(
+        id = SystemPartId.RCS_NETWORK,
+        detailSw = "RCS, 5G/4G & HTTP/2 Turbo",
+        detailEn = "RCS, 5G/4G & HTTP/2 Turbo"
     ),
     SystemPartState(
         id = SystemPartId.OTA_INSTALLER,
@@ -121,6 +135,8 @@ private fun SystemPartId.icon(): ImageVector = when (this) {
     SystemPartId.CONTACTS_REACTIONS -> Icons.Filled.Contacts
     SystemPartId.AD_SHIELD_NOTIFS -> Icons.Filled.NotificationsActive
     SystemPartId.VAULT_CACHE -> Icons.Filled.EnhancedEncryption
+    SystemPartId.APP_STORAGE_XML -> Icons.Filled.Storage
+    SystemPartId.RCS_NETWORK -> Icons.Filled.Speed
     SystemPartId.OTA_INSTALLER -> Icons.Filled.SystemUpdate
 }
 
@@ -130,6 +146,8 @@ private fun SystemPartId.title(isSw: Boolean): String = when (this) {
     SystemPartId.CONTACTS_REACTIONS -> if (isSw) "Anwani & Emoji" else "Contacts & Emoji"
     SystemPartId.AD_SHIELD_NOTIFS -> if (isSw) "Kinga & Arifa" else "Ad-Shield & Alerts"
     SystemPartId.VAULT_CACHE -> if (isSw) "Vault & Cache" else "Vault & Cache"
+    SystemPartId.APP_STORAGE_XML -> if (isSw) "App Storage & XML" else "App Storage & XML"
+    SystemPartId.RCS_NETWORK -> if (isSw) "RCS & HTTP/2" else "RCS & HTTP/2"
     SystemPartId.OTA_INSTALLER -> if (isSw) "OTA Auto-Install" else "OTA Auto-Install"
 }
 
@@ -164,9 +182,9 @@ fun SystemPartsUpgradePanel(
         animationSpec = tween(180),
         label = "system_parts_progress"
     )
-    val lastSyncLabel = remember(state.lastUpgradedMillis, isSw) {
+    val lastSyncLabel = remember(state.lastUpgradedMillis, state.totalParts, isSw) {
         if (state.lastUpgradedMillis <= 0L) {
-            if (isSw) "Sehemu 6 tayari" else "6 subsystems ready"
+            if (isSw) "Sehemu ${state.totalParts} tayari" else "${state.totalParts} subsystems ready"
         } else {
             val fmt = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
             val timeStr = fmt.format(Date(state.lastUpgradedMillis))
@@ -199,7 +217,7 @@ fun SystemPartsUpgradePanel(
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Text(
-                        text = if (isSw) "Maboresho ya Sehemu Zote (6/6)" else "All System Parts Upgrade",
+                        text = if (isSw) "Maboresho ya Sehemu Zote (${state.totalParts}/${state.totalParts})" else "All System Parts Upgrade (${state.totalParts}/${state.totalParts})",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -300,9 +318,9 @@ fun SystemPartsUpgradePanel(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = when {
-                            state.isRunning -> if (isSw) "Inaboresha Sehemu Zote (${state.completedCount}/6)..." else "Upgrading All Parts (${state.completedCount}/6)..."
-                            allUpgraded -> if (isSw) "Sehemu Zote 6 Zimeboreshwa • Rudia" else "All 6 Parts Upgraded • Run Again"
-                            else -> if (isSw) "Boresha Sehemu Zote 6 Sasa" else "Upgrade All 6 System Parts Now"
+                            state.isRunning -> if (isSw) "Inaboresha Sehemu Zote (${state.completedCount}/${state.totalParts})..." else "Upgrading All Parts (${state.completedCount}/${state.totalParts})..."
+                            allUpgraded -> if (isSw) "Sehemu Zote ${state.totalParts} Zimeboreshwa • Rudia" else "All ${state.totalParts} Parts Upgraded • Run Again"
+                            else -> if (isSw) "Boresha Sehemu Zote ${state.totalParts} Sasa" else "Upgrade All ${state.totalParts} System Parts Now"
                         },
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
@@ -480,9 +498,9 @@ fun CompactSystemPartsStrip(
                     }
                     Text(
                         text = when {
-                            state.isRunning -> if (isSw) "Inaboresha Sehemu Zote (${state.completedCount}/6)..." else "Upgrading All Parts (${state.completedCount}/6)..."
-                            allDone -> if (isSw) "Sehemu Zote 6 Zimeboreshwa" else "All 6 System Parts Upgraded"
-                            else -> if (isSw) "Boresha Sehemu Zote 6 (Upgrade All)" else "Upgrade All 6 System Parts"
+                            state.isRunning -> if (isSw) "Inaboresha Sehemu Zote (${state.completedCount}/${state.totalParts})..." else "Upgrading All Parts (${state.completedCount}/${state.totalParts})..."
+                            allDone -> if (isSw) "Sehemu Zote ${state.totalParts} Zimeboreshwa" else "All ${state.totalParts} System Parts Upgraded"
+                            else -> if (isSw) "Boresha Sehemu Zote ${state.totalParts} (Upgrade All)" else "Upgrade All ${state.totalParts} System Parts"
                         },
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,

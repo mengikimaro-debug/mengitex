@@ -328,6 +328,33 @@ object GithubUpdateChecker {
         }
     }
 
+    /**
+     * Cleans aborted `.part` / `.tmp` OTA files while preserving the latest valid staged APK.
+     */
+    fun pruneStaleDownloadArtifacts(context: Context): Int {
+        var cleaned = 0
+        val dirs = listOf(
+            File(context.cacheDir, "github_updates"),
+            File(context.filesDir, "apk_exports")
+        )
+        dirs.forEach { dir ->
+            if (!dir.exists()) return@forEach
+            dir.listFiles()?.forEach { file ->
+                if (file.isFile && (file.name.endsWith(".part") || file.name.endsWith(".tmp"))) {
+                    if (runCatching { file.delete() }.getOrDefault(false)) cleaned++
+                }
+            }
+        }
+        return cleaned
+    }
+
+    /**
+     * Touches the shared OkHttp HTTP/2 client & evicts stale idle sockets so OTA checks/downloads start warm.
+     */
+    fun refreshHttp2ConnectionPool() {
+        runCatching { otaHttpClient.connectionPool.evictAll() }
+    }
+
     fun getSavedGithubToken(context: Context): String {
         return runCatching {
             context.getSharedPreferences(UPDATER_PREFS, Context.MODE_PRIVATE)

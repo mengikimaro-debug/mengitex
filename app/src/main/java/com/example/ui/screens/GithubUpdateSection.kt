@@ -1099,7 +1099,7 @@ fun GithubUpdateSectionContent(
                     }
                 }
 
-                // 2B. Live 6-Part "Upgrade All System Parts" 1-Tap Action Strip
+                // 2B. Live 8-Part "Upgrade All System Parts" 1-Tap Action Strip
                 CompactSystemPartsStrip(
                     state = systemUpgradeState,
                     isSw = isSw,
@@ -1107,9 +1107,9 @@ fun GithubUpdateSectionContent(
                     onUpgradeAllParts = {
                         isUpgradingAllSystems = true
                         actionFeedback = if (isSw) {
-                            "Inaboresha sehemu zote 6 za mfumo (SIM, SMS, Anwani/Emoji, Kinga, Vault & OTA)..."
+                            "Inaboresha sehemu zote 8 za mfumo (SIM, SMS, Anwani/Emoji, Kinga, Vault, App Storage/XML, RCS/HTTP2 & OTA)..."
                         } else {
-                            "Upgrading all 6 system parts (SIM, SMS, Contacts/Emoji, Ad-Shield, Vault & OTA)..."
+                            "Upgrading all 8 system parts (SIM, SMS, Contacts/Emoji, Ad-Shield, Vault, App Storage/XML, RCS/HTTP2 & OTA)..."
                         }
                         if (onUpgradeAllSystems != null) {
                             onUpgradeAllSystems.invoke { summaryMsg ->

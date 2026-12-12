@@ -27,8 +27,10 @@ class ExampleUnitTest {
 
     @Test
     fun versionComparisonAndRepoNormalizationWork() {
-        assertEquals("16.0.0", BuildConfig.VERSION_NAME)
-        assertTrue(BuildConfig.VERSION_CODE >= 16_000_000)
+        assertEquals("17.0.0", BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE >= 17_000_000)
+        assertTrue(GithubUpdateChecker.isRemoteVersionNewer("16.0.0", "v17.0.0"))
+        assertFalse(GithubUpdateChecker.isRemoteVersionNewer("17.0.0", "v16.0.0"))
         assertTrue(GithubUpdateChecker.isRemoteVersionNewer("15.0.0", "v16.0.0"))
         assertFalse(GithubUpdateChecker.isRemoteVersionNewer("16.0.0", "v15.0.0"))
         assertTrue(GithubUpdateChecker.isRemoteVersionNewer("14.0.0", "v15.0.0"))
@@ -428,5 +430,18 @@ class ExampleUnitTest {
         assertEquals(com.example.data.MessageDirection.OUTGOING, recovered[1].direction)
         assertTrue(recovered[2].timestamp > 1_700_000_000_000L)
         assertFalse(recovered[2].isRead)
+    }
+
+    @Test
+    fun sqliteWalTurboProfileIsConfiguredForHighThroughput() {
+        val defaultProfile = com.example.system.DevicePerformanceEngine.currentOrDefault()
+        assertTrue(defaultProfile.sqliteCacheSizeKb <= -16384)
+        assertTrue(defaultProfile.sqliteMmapBytes >= 48L * 1024L * 1024L)
+        assertTrue(defaultProfile.walAutoCheckpointPages >= 2000)
+        assertTrue(defaultProfile.walJournalSizeLimitBytes >= 16L * 1024L * 1024L)
+        assertTrue(defaultProfile.sqliteBulkInsertChunkSize >= 1200)
+        assertTrue(defaultProfile.sqliteCacheSpillOff)
+        val defaultStats = com.example.data.DatabaseEngineUiStats()
+        assertTrue(defaultStats.journalMode.contains("WAL"))
     }
 }
