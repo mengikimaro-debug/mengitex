@@ -4144,6 +4144,9 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 runCatching {
                     systemDbBridge?.startOrRefresh()
                     BackgroundEngineScheduler.ensureScheduled(appContext, forceReschedulePeriodic = true)
+                    if (_uiState.value.settings.alwaysAwakeEngineEnabled) {
+                        com.example.service.AlwaysAwakeEngineService.startIfPermitted(appContext)
+                    }
                 }
                 val now = System.currentTimeMillis()
                 var rearmedAlarms = 0
@@ -4218,6 +4221,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 }
                 runCatching { MessageReactionStore.ensureLoaded(appContext) }
                 runCatching { PinnedItemsStore.ensureLoaded(appContext) }
+                runCatching { com.example.data.DraftMessageStore.ensureLoaded(appContext) }
                 val totalContacts = allContacts.value.size
                 val totalPins = PinnedItemsStore.pinnedChats.value.size + PinnedItemsStore.pinnedMessages.value.size
                 val totalReactions = MessageReactionStore.reactions.value.size
@@ -4231,6 +4235,17 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 val currentSettings = _uiState.value.settings
                 runCatching {
                     MengiTexNotificationManager.ensureAllChannelsCreated(appContext, currentSettings)
+                }
+                runCatching {
+                    SmsAdBlockerEngine.warmModel(appContext)
+                    val replied = _activeMessages.value
+                        .asSequence()
+                        .filter { it.direction == MessageDirection.OUTGOING && it.canonicalThreadKey.isNotBlank() }
+                        .map { it.canonicalThreadKey }
+                        .toSet()
+                    if (replied.isNotEmpty()) {
+                        SmsAdBlockerEngine.seedConversationBehavior(replied)
+                    }
                 }
                 var sweptAds = 0
                 if (currentSettings.autoBlockAdsEnabled) {
@@ -4253,6 +4268,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 val cryptoOk = runCatching { crypto.verifyKeystoreSelfTest() }.getOrDefault(true)
                 val refreshedProfile = DevicePerformanceEngine.refresh(appContext)
                 repository.updatePerformanceProfile(refreshedProfile)
+                SiriSmsDatabase.prewarmWalEngine(appContext)
                 val currentMessages = _activeMessages.value
                 if (currentMessages.isNotEmpty()) {
                     runCatching { SmsInstantCache.saveSnapshotToDisk(appContext, crypto, currentMessages) }

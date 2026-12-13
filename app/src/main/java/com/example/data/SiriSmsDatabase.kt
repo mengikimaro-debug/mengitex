@@ -308,6 +308,18 @@ abstract class SiriSmsDatabase : RoomDatabase() {
         }
 
         /**
+         * Pre-warms the SQLite WAL Turbo engine asynchronously during cold boot so
+         * the first Inbox/Conversation query hits a hot WAL page cache & mmap (<1ms).
+         */
+        fun prewarmWalEngine(context: Context) {
+            runCatching {
+                val db = getInstance(context)
+                val sqlDb = db.openHelper.writableDatabase
+                applyAdaptiveSqlitePragmas(sqlDb, context.applicationContext)
+            }
+        }
+
+        /**
          * Temporarily suspends mid-import WAL auto-checkpoints (`wal_autocheckpoint = 0`)
          * during bulk XML/device SMS ingestion so massive batches append to the WAL at full
          * sequential disk speed with zero mid-stream checkpoint stalls.

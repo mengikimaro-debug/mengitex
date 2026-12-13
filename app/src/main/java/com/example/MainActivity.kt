@@ -469,7 +469,7 @@ private fun MengiTexAppRoot(
     val resolvedDarkTheme = if (uiState.hasLoadedSettings) {
         uiState.settings.resolveIsDarkTheme(systemIsDark)
     } else {
-        fastBootDark ?: systemIsDark
+        fastBootDark ?: true
     }
     val effectiveLocked = false
     val effectiveSecurityLevel = if (uiState.hasLoadedSettings) uiState.settings.securityLevel else fastBootSecurityLevel
@@ -813,48 +813,35 @@ private fun MengiTexAppRoot(
                                     transitionSpec = {
                                         val isOpeningSubScreen = initialState == DrawerDestination.NONE && targetState != DrawerDestination.NONE
                                         val isReturningHome = initialState != DrawerDestination.NONE && targetState == DrawerDestination.NONE
-                                        val enterMs = if (richMotion) 310 else 200
-                                        val exitMs = if (richMotion) 210 else 140
-                                        val enterSlideFrac = if (richMotion) 0.24f else 0.10f
-                                        val exitParallaxFrac = if (richMotion) 0.08f else 0.04f
+                                        val enterMs = if (richMotion) 220 else 150
+                                        val exitMs = if (richMotion) 150 else 110
+                                        val enterSlideFrac = if (richMotion) 0.16f else 0.08f
+                                        val exitParallaxFrac = if (richMotion) 0.06f else 0.03f
 
                                         when {
                                             isOpeningSubScreen -> {
                                                 (slideInHorizontally(
                                                     animationSpec = tween(enterMs, easing = MengiEmphasizedDecelerate),
                                                     initialOffsetX = { fullWidth -> (fullWidth * enterSlideFrac).toInt() }
-                                                ) + scaleIn(
-                                                    initialScale = 0.94f,
-                                                    animationSpec = tween(enterMs, easing = MengiEmphasizedDecelerate)
-                                                ) + fadeIn(tween(210, easing = MengiEmphasizedDecelerate))) togetherWith
+                                                ) + fadeIn(tween(170, easing = MengiEmphasizedDecelerate))) togetherWith
                                                     (slideOutHorizontally(
                                                         animationSpec = tween(enterMs, easing = MengiEmphasizedDecelerate),
                                                         targetOffsetX = { fullWidth -> -(fullWidth * exitParallaxFrac).toInt() }
-                                                    ) + scaleOut(
-                                                        targetScale = 0.93f,
-                                                        animationSpec = tween(enterMs, easing = MengiEmphasizedDecelerate)
                                                     ) + fadeOut(tween(exitMs, easing = MengiEmphasizedAccelerate)))
                                             }
                                             isReturningHome -> {
                                                 (slideInHorizontally(
                                                     animationSpec = tween(enterMs, easing = MengiEmphasizedDecelerate),
                                                     initialOffsetX = { fullWidth -> -(fullWidth * exitParallaxFrac).toInt() }
-                                                ) + scaleIn(
-                                                    initialScale = 0.93f,
-                                                    animationSpec = tween(enterMs, easing = MengiEmphasizedDecelerate)
-                                                ) + fadeIn(tween(220, easing = MengiEmphasizedDecelerate))) togetherWith
+                                                ) + fadeIn(tween(170, easing = MengiEmphasizedDecelerate))) togetherWith
                                                     (slideOutHorizontally(
                                                         animationSpec = tween(exitMs, easing = MengiEmphasizedAccelerate),
                                                         targetOffsetX = { fullWidth -> (fullWidth * enterSlideFrac).toInt() }
-                                                    ) + scaleOut(
-                                                        targetScale = 0.95f,
-                                                        animationSpec = tween(exitMs, easing = MengiEmphasizedAccelerate)
-                                                    ) + fadeOut(tween(165, easing = MengiEmphasizedAccelerate)))
+                                                    ) + fadeOut(tween(130, easing = MengiEmphasizedAccelerate)))
                                             }
                                             else -> {
-                                                (fadeIn(tween(230, easing = MengiEmphasizedDecelerate)) +
-                                                    scaleIn(initialScale = 0.95f, animationSpec = tween(230, easing = MengiEmphasizedDecelerate))) togetherWith
-                                                    fadeOut(tween(150, easing = MengiEmphasizedAccelerate))
+                                                fadeIn(tween(180, easing = MengiEmphasizedDecelerate)) togetherWith
+                                                    fadeOut(tween(120, easing = MengiEmphasizedAccelerate))
                                             }
                                         } using SizeTransform(clip = false)
                                     },
@@ -1214,7 +1201,10 @@ private fun MengiTexAppRoot(
                                             onCacheLatestRelease = viewModel::cacheGithubLatestRelease,
                                             onUpgradeAllSystems = viewModel::upgradeAllSystemsNow,
                                             systemUpgradeState = uiState.systemUpgradeState,
-                                            onUpgradeSinglePart = viewModel::upgradeSingleSystemPart
+                                            onUpgradeSinglePart = viewModel::upgradeSingleSystemPart,
+                                            deviceProfile = uiState.deviceProfile,
+                                            dbEngineStats = uiState.dbEngineStats,
+                                            appStorageSummary = uiState.appStorageSummary
                                         )
 
                                         DrawerDestination.NONE -> {

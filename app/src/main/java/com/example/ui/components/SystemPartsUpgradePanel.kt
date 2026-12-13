@@ -152,9 +152,9 @@ private fun SystemPartId.title(isSw: Boolean): String = when (this) {
 }
 
 /**
- * Interactive 6-Part System Upgrade Matrix for the Upgrade Hub screen.
- * Displays live per-part progress across all 6 core MengiTex subsystems and allows
- * either a 1-tap full system upgrade or tapping any individual part to refresh/upgrade it.
+ * Interactive 8-Part App & System Upgrade Matrix for the Upgrade Hub screen.
+ * Displays live telemetry + per-part progress across all 8 core MengiTex subsystems and allows
+ * either a 1-tap full app/system upgrade or tapping any individual part to refresh/upgrade it.
  */
 @Composable
 fun SystemPartsUpgradePanel(
@@ -163,6 +163,7 @@ fun SystemPartsUpgradePanel(
     isBusyExternal: Boolean,
     onUpgradeAllParts: () -> Unit,
     onUpgradeSinglePart: (SystemPartId) -> Unit,
+    systemTelemetryBadges: List<Pair<String, String>> = emptyList(),
     modifier: Modifier = Modifier
 ) {
     val primaryColor = MaterialTheme.colorScheme.primary
@@ -258,7 +259,46 @@ fun SystemPartsUpgradePanel(
                 strokeCap = StrokeCap.Round
             )
 
-            // 2-Column 6-Part Matrix
+            if (systemTelemetryBadges.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    systemTelemetryBadges.take(3).forEach { (label, value) ->
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 9.dp, vertical = 7.dp),
+                                verticalArrangement = Arrangement.spacedBy(1.dp)
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontSize = 9.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = value,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2-Column 8-Part Matrix
             val partRows = remember(state.parts) { state.parts.chunked(2) }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 partRows.forEach { rowItems ->
@@ -441,8 +481,8 @@ private fun SystemPartTile(
 }
 
 /**
- * Compact 6-dot status strip embedded in Settings -> GithubUpdateSection so users
- * can monitor and trigger a full 6-part upgrade directly from Settings.
+ * Compact 8-segment status strip embedded in Settings -> GithubUpdateSection so users
+ * can monitor and trigger a full 8-part app & system upgrade directly from Settings.
  */
 @Composable
 fun CompactSystemPartsStrip(

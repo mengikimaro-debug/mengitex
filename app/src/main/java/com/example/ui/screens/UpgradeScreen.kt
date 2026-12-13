@@ -97,6 +97,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.data.DatabaseEngineUiStats
+import com.example.security.AppStorageVaultSummary
 import com.example.security.SecuritySettings
 import com.example.service.GithubDownloadProgress
 import com.example.service.GithubReleaseInfo
@@ -106,6 +108,8 @@ import com.example.service.GithubUpdateChannel
 import com.example.service.GithubUpdateCheckResult
 import com.example.service.GithubUpdateChecker
 import com.example.service.PackageInstallSessionEvent
+import com.example.system.DevicePerformanceEngine
+import com.example.system.DevicePerformanceProfile
 import com.example.ui.components.OneUi85SubScreenHeader
 import com.example.ui.components.SystemPartId
 import com.example.ui.components.SystemPartsUpgradePanel
@@ -138,7 +142,10 @@ fun UpgradeScreen(
     onCacheLatestRelease: (GithubReleaseInfo) -> Unit,
     onUpgradeAllSystems: (((String) -> Unit) -> Unit)? = null,
     systemUpgradeState: SystemUpgradeAllState = SystemUpgradeAllState(),
-    onUpgradeSinglePart: (SystemPartId) -> Unit = {}
+    onUpgradeSinglePart: (SystemPartId) -> Unit = {},
+    deviceProfile: DevicePerformanceProfile = DevicePerformanceEngine.currentOrDefault(),
+    dbEngineStats: DatabaseEngineUiStats = DatabaseEngineUiStats(),
+    appStorageSummary: AppStorageVaultSummary = AppStorageVaultSummary()
 ) {
     BackHandler(onBack = onBack)
 
@@ -956,10 +963,33 @@ fun UpgradeScreen(
 
                 // 1B. Live 8-Part All-Systems Upgrade Matrix (SIM, SMS, Contacts/Emoji, Ad-Shield/Alerts, Vault/Cache, App Storage/XML, RCS/HTTP2, OTA)
                 item {
+                    val liveStorageSize = remember(appStorageSummary.totalStorageBytes) {
+                        if (appStorageSummary.totalStorageBytes > 0L) {
+                            GithubUpdateChecker.formatByteSize(appStorageSummary.totalStorageBytes)
+                        } else {
+                            "0 KB"
+                        }
+                    }
+                    val telemetryBadges = remember(
+                        dbEngineStats.journalMode,
+                        deviceProfile.tier,
+                        deviceProfile.sqliteCacheSizeKb,
+                        liveStorageSize,
+                        appStorageSummary.xmlArchiveCount,
+                        isSw
+                    ) {
+                        val cacheMb = kotlin.math.abs(deviceProfile.sqliteCacheSizeKb) / 1024
+                        listOf(
+                            (if (isSw) "Injini DB" else "SQLite Engine") to dbEngineStats.journalMode.ifBlank { "WAL • TURBO" },
+                            (if (isSw) "Kasi ya Simu" else "Perf Tier") to "${deviceProfile.tier.code} • ${cacheMb}MB",
+                            (if (isSw) "App Storage" else "App Storage") to "$liveStorageSize • ${appStorageSummary.xmlArchiveCount} XML"
+                        )
+                    }
                     SystemPartsUpgradePanel(
                         state = systemUpgradeState,
                         isSw = isSw,
                         isBusyExternal = ctaBusy || isAllSystemsBusy,
+                        systemTelemetryBadges = telemetryBadges,
                         onUpgradeAllParts = {
                             isUpgradingAllSystems = true
                             actionFeedback = if (isSw) {

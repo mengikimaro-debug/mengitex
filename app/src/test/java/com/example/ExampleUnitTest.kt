@@ -27,8 +27,10 @@ class ExampleUnitTest {
 
     @Test
     fun versionComparisonAndRepoNormalizationWork() {
-        assertEquals("17.0.0", BuildConfig.VERSION_NAME)
-        assertTrue(BuildConfig.VERSION_CODE >= 17_000_000)
+        assertEquals("18.0.0", BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE >= 18_000_000)
+        assertTrue(GithubUpdateChecker.isRemoteVersionNewer("17.0.0", "v18.0.0"))
+        assertFalse(GithubUpdateChecker.isRemoteVersionNewer("18.0.0", "v17.0.0"))
         assertTrue(GithubUpdateChecker.isRemoteVersionNewer("16.0.0", "v17.0.0"))
         assertFalse(GithubUpdateChecker.isRemoteVersionNewer("17.0.0", "v16.0.0"))
         assertTrue(GithubUpdateChecker.isRemoteVersionNewer("15.0.0", "v16.0.0"))
@@ -443,5 +445,8 @@ class ExampleUnitTest {
         assertTrue(defaultProfile.sqliteCacheSpillOff)
         val defaultStats = com.example.data.DatabaseEngineUiStats()
         assertTrue(defaultStats.journalMode.contains("WAL"))
+        val allParts = com.example.ui.components.defaultSystemParts()
+        assertEquals(8, allParts.size)
+        assertEquals(8, com.example.ui.components.SystemUpgradeAllState().totalParts)
     }
 }
