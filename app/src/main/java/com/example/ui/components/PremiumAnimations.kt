@@ -3,6 +3,7 @@ package com.example.ui.components
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -64,76 +65,95 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.ui.MainTab
-import com.example.ui.theme.SilkAmbientShadow
-import com.example.ui.theme.SilkEmeraldDeep
-import com.example.ui.theme.SilkEmeraldGlow
-import com.example.ui.theme.SilkPorcelainCard
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Solaris Silk Fluid Motion Curves — buttery, effortless Apple/Behance spring physics.
+ * MengiTex v19 Material 3 Expressive Fluid Motion Engine:
+ * Interruptible spring physics for 60–120 FPS spatial slides, tactile presses, and organic reveals.
  */
 val MengiEmphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
 val MengiEmphasizedAccelerate = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)
 val MengiStandardEasing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)
 
+object MengiMotion {
+    const val SPATIAL_FAST_DAMPING = 0.82f
+    const val SPATIAL_FAST_STIFFNESS = 520f
+    const val SPATIAL_DEFAULT_DAMPING = 0.84f
+    const val SPATIAL_DEFAULT_STIFFNESS = 380f
+    const val SPATIAL_BOUNCY_DAMPING = 0.68f
+    const val SPATIAL_BOUNCY_STIFFNESS = 420f
+
+    fun <T> spatialFast() = spring<T>(
+        dampingRatio = SPATIAL_FAST_DAMPING,
+        stiffness = SPATIAL_FAST_STIFFNESS
+    )
+
+    fun <T> spatialDefault() = spring<T>(
+        dampingRatio = SPATIAL_DEFAULT_DAMPING,
+        stiffness = SPATIAL_DEFAULT_STIFFNESS
+    )
+
+    fun <T> spatialBouncy() = spring<T>(
+        dampingRatio = SPATIAL_BOUNCY_DAMPING,
+        stiffness = SPATIAL_BOUNCY_STIFFNESS
+    )
+
+    fun intOffsetSpatialFast() = spring<IntOffset>(
+        dampingRatio = SPATIAL_FAST_DAMPING,
+        stiffness = SPATIAL_FAST_STIFFNESS
+    )
+
+    fun intOffsetSpatialDefault() = spring<IntOffset>(
+        dampingRatio = SPATIAL_DEFAULT_DAMPING,
+        stiffness = SPATIAL_DEFAULT_STIFFNESS
+    )
+}
+
 fun mengiExpandEnter(): EnterTransition =
     expandVertically(
-        animationSpec = spring(
-            dampingRatio = 0.86f,
-            stiffness = Spring.StiffnessMediumLow
-        )
-    ) + fadeIn(animationSpec = tween(220, easing = MengiEmphasizedDecelerate))
+        animationSpec = MengiMotion.spatialDefault()
+    ) + fadeIn(animationSpec = tween(200, easing = MengiEmphasizedDecelerate))
 
 fun mengiExpandExit(): ExitTransition =
     shrinkVertically(
-        animationSpec = tween(190, easing = MengiEmphasizedAccelerate)
-    ) + fadeOut(animationSpec = tween(140, easing = MengiEmphasizedAccelerate))
+        animationSpec = tween(175, easing = MengiEmphasizedAccelerate)
+    ) + fadeOut(animationSpec = tween(135, easing = MengiEmphasizedAccelerate))
 
 fun mengiPopScaleEnter(): EnterTransition =
     scaleIn(
         initialScale = 0.88f,
-        animationSpec = spring(
-            dampingRatio = 0.78f,
-            stiffness = Spring.StiffnessMedium
-        )
-    ) + fadeIn(animationSpec = tween(180, easing = MengiEmphasizedDecelerate))
+        animationSpec = MengiMotion.spatialBouncy()
+    ) + fadeIn(animationSpec = tween(170, easing = MengiEmphasizedDecelerate))
 
 fun mengiPopScaleExit(): ExitTransition =
     scaleOut(
-        targetScale = 0.88f,
-        animationSpec = tween(140, easing = MengiEmphasizedAccelerate)
-    ) + fadeOut(animationSpec = tween(120, easing = MengiEmphasizedAccelerate))
+        targetScale = 0.90f,
+        animationSpec = tween(135, easing = MengiEmphasizedAccelerate)
+    ) + fadeOut(animationSpec = tween(115, easing = MengiEmphasizedAccelerate))
 
 /**
- * Silky soft press-scale clickable modifier with native ripple.
+ * Silky soft press-scale clickable modifier with native ripple & interruptible spring rebound.
  */
 fun Modifier.premiumBounceClickable(
     enabled: Boolean = true,
-    pressedScale: Float = 0.968f,
+    pressedScale: Float = 0.962f,
     onClick: () -> Unit
 ): Modifier = composed {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (isPressed && enabled) pressedScale else 1f,
-        animationSpec = spring(
-            dampingRatio = 0.72f,
-            stiffness = Spring.StiffnessMedium
-        ),
+        animationSpec = MengiMotion.spatialBouncy(),
         label = "silk_press_scale"
     )
     this
@@ -150,7 +170,7 @@ fun Modifier.premiumBounceClickable(
 }
 
 /**
- * Effortless silky upward glide + soft scale-in staggered entrance (zero harsh tilting).
+ * GPU-accelerated silky upward spring glide + fade entrance (capped stagger so deep lists stay instant).
  */
 @Composable
 fun StaggeredEntrance(
@@ -158,13 +178,34 @@ fun StaggeredEntrance(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    Box(modifier = modifier) {
+    val cappedIndex = index.coerceIn(0, 7)
+    val alpha = remember { Animatable(0f) }
+    val offsetY = remember { Animatable(22f) }
+
+    LaunchedEffect(Unit) {
+        if (cappedIndex > 0) {
+            delay(cappedIndex * 24L)
+        }
+        launch {
+            alpha.animateTo(1f, animationSpec = tween(180, easing = MengiEmphasizedDecelerate))
+        }
+        launch {
+            offsetY.animateTo(0f, animationSpec = MengiMotion.spatialFast())
+        }
+    }
+
+    Box(
+        modifier = modifier.graphicsLayer {
+            this.alpha = alpha.value
+            translationY = offsetY.value
+        }
+    ) {
         content()
     }
 }
 
 /**
- * Solid circular live status dot (100% opaque, zero translucent halo).
+ * Solid circular live status dot with crisp GPU-accelerated breathing rhythm (100% opaque, zero muddy halo).
  */
 @Composable
 fun PulsingStatusDot(
@@ -172,10 +213,24 @@ fun PulsingStatusDot(
     size: Dp = 8.dp,
     modifier: Modifier = Modifier
 ) {
+    val infiniteTransition = rememberInfiniteTransition(label = "status_dot_breath")
+    val pulseScale by infiniteTransition.animateFloat(
+        initialValue = 0.92f,
+        targetValue = 1.22f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "status_dot_scale"
+    )
     Box(modifier = modifier.size(size * 1.5f), contentAlignment = Alignment.Center) {
         Box(
             modifier = Modifier
                 .size(size)
+                .graphicsLayer {
+                    scaleX = pulseScale
+                    scaleY = pulseScale
+                }
                 .clip(CircleShape)
                 .background(color)
         )
@@ -183,7 +238,7 @@ fun PulsingStatusDot(
 }
 
 /**
- * Smooth rolling vertical odometer counter.
+ * Smooth spring-driven rolling vertical odometer counter.
  */
 @Composable
 fun AnimatedStatNumber(
@@ -196,13 +251,13 @@ fun AnimatedStatNumber(
         transitionSpec = {
             val increasing = targetState >= initialState
             (slideInVertically(
-                animationSpec = tween(240, easing = MengiEmphasizedDecelerate),
+                animationSpec = MengiMotion.intOffsetSpatialFast(),
                 initialOffsetY = { if (increasing) it / 2 else -it / 2 }
-            ) + fadeIn(tween(180))) togetherWith
+            ) + fadeIn(tween(170, easing = MengiEmphasizedDecelerate))) togetherWith
                 (slideOutVertically(
-                    animationSpec = tween(180, easing = MengiEmphasizedAccelerate),
+                    animationSpec = tween(150, easing = MengiEmphasizedAccelerate),
                     targetOffsetY = { if (increasing) -it / 2 else it / 2 }
-                ) + fadeOut(tween(130)))
+                ) + fadeOut(tween(120)))
         },
         modifier = modifier,
         label = "animated_stat_number"
@@ -249,7 +304,7 @@ fun VoiceWaveformVisualizer(
             val targetHeight = (6f + (16f * (0.28f + clampedRms * 0.72f) * wave * centerWeight)).dp
             val animatedHeight by animateDpAsState(
                 targetValue = targetHeight,
-                animationSpec = tween(110),
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessHigh),
                 label = "wave_bar_$i"
             )
             Box(
@@ -265,8 +320,8 @@ fun VoiceWaveformVisualizer(
 
 /**
  * Android Vision Material 3 Expressive Floating Matte Navigation Dock:
- * Clean solid matte surface capsule with solid primaryContainer sliding indicator pill
- * (zero gradients, zero glare, zero glow).
+ * Solid matte surface capsule with interruptible spring-sliding primaryContainer indicator pill,
+ * smooth tint morphing, and tactile spring icon pop.
  */
 @Composable
 fun PremiumBottomNavBar(
@@ -303,13 +358,13 @@ fun PremiumBottomNavBar(
                 val indicatorOffset by animateDpAsState(
                     targetValue = segmentWidth * selectedIndex,
                     animationSpec = spring(
-                        dampingRatio = 0.80f,
-                        stiffness = Spring.StiffnessMediumLow
+                        dampingRatio = 0.74f,
+                        stiffness = Spring.StiffnessMedium
                     ),
                     label = "matte_nav_glide"
                 )
 
-                // Matte M3 Expressive active pill indicator
+                // Matte M3 Expressive active pill indicator with elastic spring slide
                 Box(
                     modifier = Modifier
                         .offset(x = indicatorOffset)
@@ -357,25 +412,23 @@ private fun SilkNavDockItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val contentColor = if (selected) {
-        MaterialTheme.colorScheme.onPrimaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = tween(200, easing = MengiEmphasizedDecelerate),
+        label = "matte_nav_item_color"
+    )
     val iconScale by animateFloatAsState(
-        targetValue = if (selected) 1.06f else 0.96f,
-        animationSpec = spring(
-            dampingRatio = 0.72f,
-            stiffness = Spring.StiffnessMedium
-        ),
+        targetValue = if (selected) 1.10f else 0.94f,
+        animationSpec = MengiMotion.spatialBouncy(),
         label = "matte_nav_item_scale"
     )
     val iconLift by animateDpAsState(
-        targetValue = if (selected) (-1).dp else 0.dp,
-        animationSpec = spring(
-            dampingRatio = 0.72f,
-            stiffness = Spring.StiffnessMedium
-        ),
+        targetValue = if (selected) (-1.5).dp else 0.dp,
+        animationSpec = MengiMotion.spatialBouncy(),
         label = "silk_nav_item_lift"
     )
 
@@ -384,7 +437,7 @@ private fun SilkNavDockItem(
             .fillMaxHeight()
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(50))
-            .premiumBounceClickable(pressedScale = 0.96f, onClick = onClick)
+            .premiumBounceClickable(pressedScale = 0.95f, onClick = onClick)
             .testTag(testTag),
         contentAlignment = Alignment.Center
     ) {

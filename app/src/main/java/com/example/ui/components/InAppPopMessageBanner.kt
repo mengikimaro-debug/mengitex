@@ -6,6 +6,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
@@ -102,13 +104,19 @@ fun InAppPopMessageOverlay(
     AnimatedVisibility(
         visible = message != null,
         enter = slideInVertically(
-            animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+            animationSpec = MengiMotion.intOffsetSpatialFast(),
             initialOffsetY = { -it }
-        ) + fadeIn(tween(180, easing = MengiEmphasizedDecelerate)),
+        ) + scaleIn(
+            initialScale = 0.94f,
+            animationSpec = MengiMotion.spatialBouncy()
+        ) + fadeIn(tween(170, easing = MengiEmphasizedDecelerate)),
         exit = slideOutVertically(
-            animationSpec = tween(200, easing = MengiEmphasizedAccelerate),
+            animationSpec = tween(180, easing = MengiEmphasizedAccelerate),
             targetOffsetY = { -it }
-        ) + fadeOut(tween(150)),
+        ) + scaleOut(
+            targetScale = 0.95f,
+            animationSpec = tween(160, easing = MengiEmphasizedAccelerate)
+        ) + fadeOut(tween(130)),
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()

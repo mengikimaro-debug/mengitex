@@ -1,7 +1,16 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -180,7 +190,10 @@ fun SystemPartsUpgradePanel(
     } else 0f
     val animatedProgress by animateFloatAsState(
         targetValue = if (state.isRunning) progressFrac.coerceAtLeast(0.12f) else if (allUpgraded) 1f else progressFrac,
-        animationSpec = tween(180),
+        animationSpec = spring(
+            dampingRatio = 0.84f,
+            stiffness = Spring.StiffnessLow
+        ),
         label = "system_parts_progress"
     )
     val lastSyncLabel = remember(state.lastUpgradedMillis, state.totalParts, isSw) {
@@ -380,26 +393,48 @@ private fun SystemPartTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val tileBg = when (part.stage) {
+    val targetTileBg = when (part.stage) {
         SystemPartUpgradeStage.UPGRADED -> MaterialTheme.colorScheme.primaryContainer
         SystemPartUpgradeStage.UPGRADING -> MaterialTheme.colorScheme.tertiaryContainer
         SystemPartUpgradeStage.ATTENTION -> MaterialTheme.colorScheme.secondaryContainer
         SystemPartUpgradeStage.IDLE -> MaterialTheme.colorScheme.surfaceContainer
     }
-    val contentTint = when (part.stage) {
+    val targetContentTint = when (part.stage) {
         SystemPartUpgradeStage.UPGRADED -> MaterialTheme.colorScheme.onPrimaryContainer
         SystemPartUpgradeStage.UPGRADING -> MaterialTheme.colorScheme.onTertiaryContainer
         SystemPartUpgradeStage.ATTENTION -> MaterialTheme.colorScheme.onSecondaryContainer
         SystemPartUpgradeStage.IDLE -> MaterialTheme.colorScheme.onSurface
     }
+    val tileBg by animateColorAsState(
+        targetValue = targetTileBg,
+        animationSpec = tween(240, easing = MengiEmphasizedDecelerate),
+        label = "system_part_bg_${part.id.name}"
+    )
+    val contentTint by animateColorAsState(
+        targetValue = targetContentTint,
+        animationSpec = tween(220, easing = MengiEmphasizedDecelerate),
+        label = "system_part_tint_${part.id.name}"
+    )
+    val tilePopScale by animateFloatAsState(
+        targetValue = when (part.stage) {
+            SystemPartUpgradeStage.UPGRADING -> 1.02f
+            else -> 1f
+        },
+        animationSpec = MengiMotion.spatialBouncy(),
+        label = "system_part_pop_${part.id.name}"
+    )
 
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = tileBg,
         modifier = modifier
             .heightIn(min = 66.dp)
+            .graphicsLayer {
+                scaleX = tilePopScale
+                scaleY = tilePopScale
+            }
             .clip(RoundedCornerShape(16.dp))
-            .clickable(enabled = enabled, onClick = onClick)
+            .premiumBounceClickable(enabled = enabled, pressedScale = 0.965f, onClick = onClick)
             .testTag("system_part_tile_${part.id.name.lowercase()}")
     ) {
         Column(
@@ -423,37 +458,46 @@ private fun SystemPartTile(
                     },
                     modifier = Modifier.size(18.dp)
                 )
-                when (part.stage) {
-                    SystemPartUpgradeStage.UPGRADING -> {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(14.dp),
-                            strokeWidth = 2.dp,
-                            color = contentTint
-                        )
-                    }
-                    SystemPartUpgradeStage.UPGRADED -> {
-                        Icon(
-                            imageVector = Icons.Filled.CheckCircle,
-                            contentDescription = null,
-                            tint = contentTint,
-                            modifier = Modifier.size(15.dp)
-                        )
-                    }
-                    SystemPartUpgradeStage.ATTENTION -> {
-                        Icon(
-                            imageVector = Icons.Filled.PriorityHigh,
-                            contentDescription = null,
-                            tint = contentTint,
-                            modifier = Modifier.size(15.dp)
-                        )
-                    }
-                    SystemPartUpgradeStage.IDLE -> {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.outlineVariant)
-                        )
+                AnimatedContent(
+                    targetState = part.stage,
+                    transitionSpec = {
+                        (scaleIn(initialScale = 0.72f, animationSpec = MengiMotion.spatialBouncy()) + fadeIn(tween(150))) togetherWith
+                            (scaleOut(targetScale = 0.75f, animationSpec = tween(120)) + fadeOut(tween(100)))
+                    },
+                    label = "system_part_stage_icon_${part.id.name}"
+                ) { stage ->
+                    when (stage) {
+                        SystemPartUpgradeStage.UPGRADING -> {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                strokeWidth = 2.dp,
+                                color = contentTint
+                            )
+                        }
+                        SystemPartUpgradeStage.UPGRADED -> {
+                            Icon(
+                                imageVector = Icons.Filled.CheckCircle,
+                                contentDescription = null,
+                                tint = contentTint,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                        SystemPartUpgradeStage.ATTENTION -> {
+                            Icon(
+                                imageVector = Icons.Filled.PriorityHigh,
+                                contentDescription = null,
+                                tint = contentTint,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                        SystemPartUpgradeStage.IDLE -> {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.outlineVariant)
+                            )
+                        }
                     }
                 }
             }
@@ -562,12 +606,16 @@ fun CompactSystemPartsStrip(
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 state.parts.forEach { part ->
-                    val segColor = when (part.stage) {
-                        SystemPartUpgradeStage.UPGRADED -> primaryColor
-                        SystemPartUpgradeStage.UPGRADING -> MaterialTheme.colorScheme.tertiary
-                        SystemPartUpgradeStage.ATTENTION -> MaterialTheme.colorScheme.secondary
-                        SystemPartUpgradeStage.IDLE -> MaterialTheme.colorScheme.surfaceContainerHighest
-                    }
+                    val segColor by animateColorAsState(
+                        targetValue = when (part.stage) {
+                            SystemPartUpgradeStage.UPGRADED -> primaryColor
+                            SystemPartUpgradeStage.UPGRADING -> MaterialTheme.colorScheme.tertiary
+                            SystemPartUpgradeStage.ATTENTION -> MaterialTheme.colorScheme.secondary
+                            SystemPartUpgradeStage.IDLE -> MaterialTheme.colorScheme.surfaceContainerHighest
+                        },
+                        animationSpec = tween(220, easing = MengiEmphasizedDecelerate),
+                        label = "compact_part_seg_${part.id.name}"
+                    )
                     Box(
                         modifier = Modifier
                             .weight(1f)

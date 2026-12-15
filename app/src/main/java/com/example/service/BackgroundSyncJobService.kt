@@ -339,10 +339,14 @@ class BackgroundSyncJobService : JobService() {
             }
         }
 
-        // 3. On periodic runs (not rapid content triggers), run lightweight SQLite WAL optimize
+        // 3. On periodic runs (not rapid content triggers), run full self-healing system maintenance:
+        //    SQLite WAL Turbo optimize, App Storage XML vault verification, stale OTA cleanup & RCS refresh
         if (!isContentTrigger && !SiriSmsRepository.isBulkWriteActive()) {
             runCatching {
                 val report = SiriSmsDatabase.runMaintenanceOptimize(appCtx)
+                runCatching { backupManager.verifyAndMaintainAppStorageXmlVault() }
+                runCatching { GithubUpdateChecker.pruneStaleDownloadArtifacts(appCtx) }
+                runCatching { RcsChatEngine.refreshNetworkSnapshot(appCtx) }
                 repo.recordSystemSyncState(
                     context = appCtx,
                     smsSynced = syncedSms,

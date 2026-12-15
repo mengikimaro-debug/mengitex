@@ -10,10 +10,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import com.example.ui.components.MengiMotion
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -1337,6 +1339,11 @@ fun ConversationScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .animateItem(
+                                            fadeInSpec = tween(150),
+                                            placementSpec = MengiMotion.intOffsetSpatialFast(),
+                                            fadeOutSpec = tween(120)
+                                        )
                                         .padding(vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1379,6 +1386,11 @@ fun ConversationScreen(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .animateItem(
+                                            fadeInSpec = tween(160),
+                                            placementSpec = MengiMotion.intOffsetSpatialFast(),
+                                            fadeOutSpec = tween(130)
+                                        )
                                         .padding(top = if (item.isFirstInGroup) 6.dp else 0.dp)
                                 ) {
                                     PremiumChatBubble(
@@ -2132,23 +2144,28 @@ fun ConversationScreen(
 
                     val canSend = draftText.isNotBlank() || pendingAttachment != null
                     val sendScale by animateFloatAsState(
-                        targetValue = if (canSend) 1.0f else 0.94f,
-                        animationSpec = spring(
-                            dampingRatio = 0.65f,
-                            stiffness = Spring.StiffnessMedium
-                        ),
+                        targetValue = if (canSend) 1.03f else 0.94f,
+                        animationSpec = MengiMotion.spatialBouncy(),
                         label = "send_btn_scale"
                     )
-                    val sendFg = if (canSend) {
-                        MaterialTheme.colorScheme.onPrimary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    }
-                    val sendBg = if (canSend) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        composerPillBg
-                    }
+                    val sendFg by animateColorAsState(
+                        targetValue = if (canSend) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        animationSpec = tween(180),
+                        label = "send_btn_fg"
+                    )
+                    val sendBg by animateColorAsState(
+                        targetValue = if (canSend) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            composerPillBg
+                        },
+                        animationSpec = tween(200),
+                        label = "send_btn_bg"
+                    )
                     Box(
                         modifier = Modifier
                             .size(44.dp)
