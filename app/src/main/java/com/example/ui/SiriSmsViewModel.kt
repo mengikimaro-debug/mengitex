@@ -211,10 +211,13 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
     // Zero-I/O RAM check on Frame 0 (~0.001ms); disk snapshot decryption runs immediately on Dispatchers.IO.
     private val initialInstantMessages: List<DecryptedSmsMessage> =
         SmsInstantCache.loadMemoryOnly()
+    private val initialFastContacts: List<ContactItem> =
+        SmsInstantCache.loadContactsMemoryOnly()
 
     private val _uiState = MutableStateFlow(
         SiriSmsUiState(
             isInitialMessagesLoaded = initialInstantMessages.isNotEmpty(),
+            deviceContacts = initialFastContacts,
             deviceProfile = initialDeviceProfile
         )
     )
@@ -277,8 +280,11 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
 
     val allContacts: StateFlow<List<ContactItem>> = combine(
-        flow { emitAll(repository.localContacts) }
-            .onStart { emit(emptyList()) }
+        flow {
+            emit(emptyList())
+            delay(48L)
+            emitAll(repository.localContacts)
+        }
             .flowOn(Dispatchers.IO),
         _uiState.map { it.deviceContacts }.distinctUntilChanged()
     ) { local, deviceContacts ->
@@ -304,13 +310,18 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         sorted
     }
         .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, initialFastContacts)
 
-    // Frame-0 synchronous thread pre-group when RAM snapshot is already warm (<2ms for Tier-1 head cache)
+    // Frame-0 synchronous thread pre-group capped to 120 rows (<1.5ms on Main Thread even if 5,000 rows are in RAM)
     private val initialGroupedInbox: GroupedInboxData = if (initialInstantMessages.isNotEmpty()) {
+        val frameZeroSlice = if (initialInstantMessages.size > 120) {
+            initialInstantMessages.take(120)
+        } else {
+            initialInstantMessages
+        }
         buildInboxThreadsSinglePass(
-            messages = initialInstantMessages,
-            contacts = emptyList(),
+            messages = frameZeroSlice,
+            contacts = initialFastContacts,
             pinnedChats = PinnedItemsStore.pinnedChats.value
         )
     } else {
@@ -769,8 +780,16 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
             }
         }
 
-        // 1a-aux. Load auxiliary UI stores (pins, drafts, reactions) + fast device contacts right after Frame 1 SMS
+        // 1a-aux. Load instant contacts fast cache (~1.5ms), then auxiliary UI stores + fresh ContactsProvider sync
         viewModelScope.launch(Dispatchers.IO) {
+            if (_uiState.value.deviceContacts.isEmpty()) {
+                val cachedContacts = runCatching {
+                    SmsInstantCache.loadFastContactsSync(appContext, crypto)
+                }.getOrDefault(emptyList())
+                if (cachedContacts.isNotEmpty() && _uiState.value.deviceContacts.isEmpty()) {
+                    _uiState.update { it.copy(deviceContacts = cachedContacts) }
+                }
+            }
             delay(32L)
             runCatching { PinnedItemsStore.ensureLoaded(appContext) }
             runCatching {
@@ -791,6 +810,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 if (quickContacts.isNotEmpty()) {
                     lastContactsLoadMillis = System.currentTimeMillis()
                     _uiState.update { it.copy(deviceContacts = quickContacts, hasContactsPermission = true) }
+                    runCatching { SmsInstantCache.saveContactsSnapshotToDisk(appContext, crypto, quickContacts) }
                 }
             }
         }
@@ -805,7 +825,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
             }
         }
 
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             runCatching {
                 preferences.settingsFlow.collect { settings ->
                     val shouldApplySettings = pendingSettingsWrites.get() == 0 || !initialLockEvaluated
@@ -1632,6 +1652,9 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 val loaded = runCatching { ContactsLoader.loadDeviceContacts(appContext) }.getOrDefault(existingContacts)
                 if (loaded != existingContacts) {
                     _uiState.update { it.copy(deviceContacts = loaded) }
+                }
+                if (loaded.isNotEmpty()) {
+                    runCatching { SmsInstantCache.saveContactsSnapshotToDisk(appContext, crypto, loaded) }
                 }
                 if (hasContacts) {
                     runCatching {

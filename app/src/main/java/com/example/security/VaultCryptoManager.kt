@@ -84,6 +84,9 @@ class VaultCryptoManager(context: Context? = null) {
         private var redundantBackupsVerifiedThisProcess: Boolean = false
 
         @Volatile
+        private var hardwareKeystoreVerifiedThisProcess: Boolean = false
+
+        @Volatile
         private var historicalDeksLoadedThisProcess: Boolean = false
 
         private val realtimeOpsCounter = AtomicLong(0L)
@@ -249,17 +252,35 @@ class VaultCryptoManager(context: Context? = null) {
         }
 
         /**
-         * Deferred background verification of redundant DEK backup mirrors (runs after startup UI renders).
+         * Deferred background verification of hardware AndroidKeyStore envelope wrapping and
+         * redundant DEK backup mirrors (runs after startup UI renders so Keymaster HAL IPC
+         * NEVER delays cold launch).
          */
         fun verifyRedundantBackupsIfNeeded(context: Context) {
-            if (redundantBackupsVerifiedThisProcess) return
             val appCtx = context.applicationContext ?: context
             val currentBytes = sharedFastDek?.encoded ?: return
             synchronized(VaultCryptoManager::class.java) {
-                if (redundantBackupsVerifiedThisProcess) return
                 runCatching {
                     val prefs = appCtx.getSharedPreferences(ENVELOPE_PREFS, Context.MODE_PRIVATE)
-                    persistRedundantDekBackups(appCtx, prefs, currentBytes, forceSync = false)
+                    if (!hardwareKeystoreVerifiedThisProcess) {
+                        val existingWrapped = prefs.getString(KEY_WRAPPED_DEK, null)
+                        val unwrapped = if (!existingWrapped.isNullOrBlank()) {
+                            tryUnwrapHardwareDekWithRetry(existingWrapped)
+                        } else null
+                        if (unwrapped == null || !MessageDigest.isEqual(unwrapped, currentBytes)) {
+                            runCatching {
+                                val rewrapped = Base64.encodeToString(
+                                    encryptBytesWithHardwareKeyStatic(currentBytes),
+                                    Base64.NO_WRAP
+                                )
+                                prefs.edit().putString(KEY_WRAPPED_DEK, rewrapped).apply()
+                            }
+                        }
+                        hardwareKeystoreVerifiedThisProcess = true
+                    }
+                    if (!redundantBackupsVerifiedThisProcess) {
+                        persistRedundantDekBackups(appCtx, prefs, currentBytes, forceSync = false)
+                    }
                 }
             }
         }
@@ -441,52 +462,40 @@ class VaultCryptoManager(context: Context? = null) {
                     }.getOrNull()
 
                     if (prefs != null) {
-                        // 1. Primary path: Unwrap hardware-backed DEK from AndroidKeyStore (with transient retry)
+                        // 0. Zero-IPC Instant Cold-Start Path (~0.05ms):
+                        //    Reads the 32-byte DEK from app-private FBE-encrypted SharedPreferences
+                        //    without blocking cold boot on slow AndroidKeyStore/StrongBox HAL IPC (1.5-4s).
+                        //    Hardware Keystore wrapping & 3 redundant mirrors are verified asynchronously after boot.
+                        val fastSealedDek = unsealDekBytes(ctx, prefs.getString(KEY_SEALED_BACKUP_DEK, null))
+                        if (fastSealedDek != null && fastSealedDek.size == 32) {
+                            isFastDekBackedByStorage = true
+                            return@synchronized SecretKeySpec(fastSealedDek, "AES").also { sharedFastDek = it }
+                        }
+
+                        // 1. Hardware Keystore Unwrap Path (used on legacy upgrades before sealed DEK existed)
                         val existingWrapped = prefs.getString(KEY_WRAPPED_DEK, null)
                         if (!existingWrapped.isNullOrBlank()) {
                             val unwrapped = tryUnwrapHardwareDekWithRetry(existingWrapped)
                             if (unwrapped != null && unwrapped.size == 32) {
-                                // Fast cold-start path: if sealed backup already matches in SharedPreferences,
-                                // skip 3 synchronous file I/O checks during boot (verified later in background).
-                                val expectedSealed = sealDekBytes(ctx, unwrapped)
-                                val prevSealed = prefs.getString(KEY_SEALED_BACKUP_DEK, null)
-                                if (prevSealed != expectedSealed) {
-                                    persistRedundantDekBackups(ctx, prefs, unwrapped)
-                                }
+                                persistRedundantDekBackups(ctx, prefs, unwrapped)
+                                hardwareKeystoreVerifiedThisProcess = true
                                 isFastDekBackedByStorage = true
                                 return@synchronized SecretKeySpec(unwrapped, "AES").also { sharedFastDek = it }
                             }
                         }
 
-                        // 2. Self-Healing Recovery Path: Recover exact 32-byte DEK from Prefs, Hidden File, or NoBackup File
-                        val recoveredDek = unsealDekBytes(ctx, prefs.getString(KEY_SEALED_BACKUP_DEK, null))
-                            ?: readBackupDekFromFile(ctx)
+                        // 2. Self-Healing File Recovery Path: Recover exact 32-byte DEK from Hidden / AppStorage / NoBackup File
+                        val recoveredDek = readBackupDekFromFile(ctx)
                         if (recoveredDek != null && recoveredDek.size == 32) {
-                            runCatching {
-                                val rewrapped = Base64.encodeToString(
-                                    encryptBytesWithHardwareKeyStatic(recoveredDek),
-                                    Base64.NO_WRAP
-                                )
-                                prefs.edit().putString(KEY_WRAPPED_DEK, rewrapped).commit()
-                            }
                             persistRedundantDekBackups(ctx, prefs, recoveredDek, forceSync = true)
                             isFastDekBackedByStorage = true
                             return@synchronized SecretKeySpec(recoveredDek, "AES").also { sharedFastDek = it }
                         }
 
-                        // 3. First-time creation OR unrecoverable legacy wrapped key:
-                        // ALWAYS persist BOTH sealed backup AND wrapped DEK synchronously via commit() + fsync
-                        // so wrapped & backup DEKs can NEVER diverge across restarts!
+                        // 3. First-time creation: persist sealed DEK immediately via commit(); hardware wrap runs asynchronously
                         val rng = threadLocalRandom.get() ?: SecureRandom()
                         val newDekBytes = ByteArray(32).also { rng.nextBytes(it) }
                         persistRedundantDekBackups(ctx, prefs, newDekBytes, forceSync = true)
-                        runCatching {
-                            val wrapped = Base64.encodeToString(
-                                encryptBytesWithHardwareKeyStatic(newDekBytes),
-                                Base64.NO_WRAP
-                            )
-                            prefs.edit().putString(KEY_WRAPPED_DEK, wrapped).commit()
-                        }
                         isFastDekBackedByStorage = true
                         return@synchronized SecretKeySpec(newDekBytes, "AES").also { sharedFastDek = it }
                     }

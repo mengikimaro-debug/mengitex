@@ -27,8 +27,10 @@ class ExampleUnitTest {
 
     @Test
     fun versionComparisonAndRepoNormalizationWork() {
-        assertEquals("20.0.0", BuildConfig.VERSION_NAME)
-        assertTrue(BuildConfig.VERSION_CODE >= 20_000_000)
+        assertEquals("21.0.0", BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE >= 21_000_000)
+        assertTrue(GithubUpdateChecker.isRemoteVersionNewer("20.0.0", "v21.0.0"))
+        assertFalse(GithubUpdateChecker.isRemoteVersionNewer("21.0.0", "v20.0.0"))
         assertTrue(GithubUpdateChecker.isRemoteVersionNewer("19.0.0", "v20.0.0"))
         assertFalse(GithubUpdateChecker.isRemoteVersionNewer("20.0.0", "v19.0.0"))
         assertTrue(GithubUpdateChecker.isRemoteVersionNewer("18.0.0", "v19.0.0"))
@@ -492,5 +494,47 @@ class ExampleUnitTest {
         // Remaining slots must include distinct older thread heads beyond index 80
         assertTrue(head.any { it.id > 80L })
         assertEquals(head.size, head.map { it.id }.toSet().size)
+    }
+
+    @Test
+    fun rawHeadCacheRoundTripsFastWithoutGzip() {
+        val baseTs = 1_760_000_000_000L
+        val sample = (1..160).map { idx ->
+            com.example.data.DecryptedSmsMessage(
+                id = idx.toLong(),
+                contactName = "Contact $idx",
+                phoneNumber = "+255712000${idx.toString().padStart(3, '0')}",
+                body = "Habari rafiki #$idx — ujumbe wa haraka bila GZIP!",
+                direction = if (idx % 2 == 0) com.example.data.MessageDirection.INCOMING else com.example.data.MessageDirection.OUTGOING,
+                status = com.example.data.MessageStatus.DELIVERED,
+                statusNote = "Imefika",
+                timestamp = baseTs - idx * 500L,
+                scheduledFor = null,
+                simSlotLabel = "SIM 1",
+                simSubId = 1,
+                partCount = 1,
+                isUnknownSender = false,
+                isSilentIntercepted = false,
+                isSecretBurnAfterRead = false,
+                isRead = idx % 3 != 0,
+                isDeleted = false,
+                deletedAt = null,
+                canonicalThreadKey = "712000${idx.toString().padStart(3, '0')}"
+            )
+        }
+        val rawBytes = com.example.data.SmsInstantCache.serializeMessagesRawFast(sample)
+        assertTrue(rawBytes.size > 8)
+        // Verify MTX2 magic header (0x4D545832)
+        assertEquals(0x4D.toByte(), rawBytes[0])
+        assertEquals(0x54.toByte(), rawBytes[1])
+        assertEquals(0x58.toByte(), rawBytes[2])
+        assertEquals(0x32.toByte(), rawBytes[3])
+
+        val decoded = com.example.data.SmsInstantCache.deserializeMessages(rawBytes)
+        assertEquals(sample.size, decoded.size)
+        assertEquals(sample.first().id, decoded.first().id)
+        assertEquals(sample.first().body, decoded.first().body)
+        assertEquals(sample.last().contactName, decoded.last().contactName)
+        assertEquals(sample.last().canonicalThreadKey, decoded.last().canonicalThreadKey)
     }
 }

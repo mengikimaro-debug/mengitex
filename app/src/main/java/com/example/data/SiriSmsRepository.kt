@@ -320,16 +320,26 @@ class SiriSmsRepository(
         val maxRecentRows = performanceProfile.activeMessagesObserveLimit.coerceIn(2_500, 6_000)
         val out = ArrayList<SmsMessageEntity>(minOf(maxRecentRows, 4096))
         val seenIds = HashSet<Long>(minOf(maxRecentRows, 4096))
-        var offset = 0
+        var cursorTs: Long? = null
+        var cursorId: Long = Long.MAX_VALUE
 
         while (out.size < maxRecentRows) {
             val remaining = maxRecentRows - out.size
             val chunkLimit = minOf(pageSize, remaining)
             val page = runCatching {
-                dao.getActiveMessagesPaged(limit = chunkLimit, offset = offset)
+                val ts = cursorTs
+                if (ts == null) {
+                    dao.getRecentActiveMessagesOnce(limit = chunkLimit)
+                } else {
+                    dao.getActiveMessagesBeforeCursor(cursorTimestamp = ts, cursorId = cursorId, limit = chunkLimit)
+                }
             }.getOrElse {
                 // Retry once with an ultra-small CursorWindow-safe chunk (for unusually long 10KB+ SMS)
-                runCatching { dao.getActiveMessagesPaged(limit = 150, offset = offset) }.getOrDefault(emptyList())
+                val ts = cursorTs
+                runCatching {
+                    if (ts == null) dao.getRecentActiveMessagesOnce(limit = 150)
+                    else dao.getActiveMessagesBeforeCursor(cursorTimestamp = ts, cursorId = cursorId, limit = 150)
+                }.getOrDefault(emptyList())
             }
             if (page.isEmpty()) break
             for (i in 0 until page.size) {
@@ -338,7 +348,9 @@ class SiriSmsRepository(
                     out.add(row)
                 }
             }
-            offset += page.size
+            val lastRow = page[page.lastIndex]
+            cursorTs = lastRow.timestamp
+            cursorId = lastRow.id
             if (page.size < chunkLimit) break
         }
 

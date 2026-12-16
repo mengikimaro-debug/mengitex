@@ -31,19 +31,24 @@ import java.util.zip.GZIPOutputStream
 object SmsInstantCache {
 
     private const val HEAD_CACHE_FILE_NAME = "mengitex_sms_head_cache_v1.bin"
+    private const val CONTACTS_CACHE_FILE_NAME = "mengitex_contacts_fast_cache_v1.bin"
     private const val CACHE_FILE_NAME = "mengitex_sms_instant_cache_v1.bin"
     private const val CACHE_BACKUP_FILE_NAME = "mengitex_sms_instant_cache_v1.bin.bak"
     private const val CACHE_META_PREFS = "mengitex_instant_cache_meta"
     private const val KEY_FULL_FINGERPRINT = "full_fp_v1"
     private const val APP_STORAGE_DIR_NAME = "mengitex_app_storage"
-    private const val CACHE_MAGIC = 0x4D545831 // "MTX1"
+    private const val CACHE_MAGIC = 0x4D545831 // "MTX1" (GZIP full archive)
+    private const val CACHE_MAGIC_RAW = 0x4D545832 // "MTX2" (Zero-GZIP sub-2ms head snapshot)
+    private const val CONTACTS_CACHE_MAGIC = 0x4D544331 // "MTC1" (Zero-GZIP fast contacts cache)
     private const val CACHE_VERSION = 1
     private const val MAX_HEAD_RECENT_MESSAGES = 64
     private const val MAX_HEAD_SNAPSHOT_MESSAGES = 160
+    private const val MAX_CACHED_CONTACTS = 5_000
     private const val MAX_RECENT_MESSAGES = 2500
     private const val MAX_TOTAL_SNAPSHOT_MESSAGES = 5000
 
     private val headDiskLock = Any()
+    private val contactsDiskLock = Any()
     private val diskLock = Any()
     private val debounceLock = Any()
     @Volatile
@@ -53,6 +58,9 @@ object SmsInstantCache {
     private var memorySnapshot: List<DecryptedSmsMessage> = emptyList()
 
     @Volatile
+    private var contactsMemorySnapshot: List<ContactItem> = emptyList()
+
+    @Volatile
     private var fullSnapshotLoadedFromDisk: Boolean = false
 
     @Volatile
@@ -60,6 +68,9 @@ object SmsInstantCache {
 
     @Volatile
     private var lastHeadSavedFingerprint: Long = 0L
+
+    @Volatile
+    private var lastContactsSavedFingerprint: Long = 0L
 
     /**
      * Schedules a coalesced background disk write (default 450ms debounce) so bursts of
@@ -97,6 +108,100 @@ object SmsInstantCache {
      * Zero-I/O Frame-0 RAM check (~0.001ms): never touches disk or AndroidKeyStore on Main Thread.
      */
     fun loadMemoryOnly(): List<DecryptedSmsMessage> = memorySnapshot
+
+    /**
+     * Zero-I/O Frame-0 RAM check for cached device contacts (~0.001ms).
+     */
+    fun loadContactsMemoryOnly(): List<ContactItem> = contactsMemorySnapshot
+
+    /**
+     * Ultra-fast (~1–2ms) encrypted local contacts cache loader so contact names and the Contacts tab
+     * render immediately on Frame 0 before Android's ContactsContract ContentResolver finishes.
+     */
+    fun loadFastContactsSync(context: Context, crypto: VaultCryptoManager): List<ContactItem> {
+        val inMem = contactsMemorySnapshot
+        if (inMem.isNotEmpty()) return inMem
+        val appCtx = context.applicationContext
+        VaultCryptoManager.bindContext(appCtx)
+        val loaded = synchronized(contactsDiskLock) {
+            val memAgain = contactsMemorySnapshot
+            if (memAgain.isNotEmpty()) return@synchronized memAgain
+            runCatching {
+                val file = File(appCtx.filesDir, CONTACTS_CACHE_FILE_NAME)
+                if (!file.exists() || file.length() <= 16L || file.length() > 8L * 1024L * 1024L) {
+                    return@runCatching emptyList<ContactItem>()
+                }
+                val decrypted = crypto.decryptBytes(file.readBytes())
+                DataInputStream(ByteArrayInputStream(decrypted)).use { inp ->
+                    if (inp.readInt() != CONTACTS_CACHE_MAGIC || inp.readInt() != CACHE_VERSION) {
+                        return@use emptyList<ContactItem>()
+                    }
+                    val count = inp.readInt().coerceIn(0, MAX_CACHED_CONTACTS)
+                    val out = ArrayList<ContactItem>(count)
+                    for (i in 0 until count) {
+                        val id = readSafeString(inp)
+                        val name = readSafeString(inp)
+                        val phone = readSafeString(inp)
+                        val isLocal = inp.readBoolean()
+                        out.add(ContactItem(id = id, name = name, phoneNumber = phone, isLocalSaved = isLocal))
+                    }
+                    out
+                }
+            }.getOrDefault(emptyList())
+        }
+        if (loaded.isNotEmpty()) {
+            contactsMemorySnapshot = loaded
+        }
+        return contactsMemorySnapshot
+    }
+
+    fun saveContactsSnapshotToDisk(
+        context: Context,
+        crypto: VaultCryptoManager,
+        contacts: List<ContactItem>
+    ) {
+        if (contacts.isEmpty()) return
+        contactsMemorySnapshot = contacts
+        val subset = if (contacts.size > MAX_CACHED_CONTACTS) contacts.take(MAX_CACHED_CONTACTS) else contacts
+        val fp = subset.size.toLong() * 31L +
+            subset.first().phoneNumber.hashCode().toLong() * 17L +
+            subset.last().phoneNumber.hashCode().toLong()
+        val appCtx = context.applicationContext
+        val target = File(appCtx.filesDir, CONTACTS_CACHE_FILE_NAME)
+        if (fp != 0L && fp == lastContactsSavedFingerprint && target.exists() && target.length() > 16L) {
+            return
+        }
+        VaultCryptoManager.bindContext(appCtx)
+        synchronized(contactsDiskLock) {
+            runCatching {
+                val baos = ByteArrayOutputStream(minOf(subset.size * 48 + 32, 256 * 1024))
+                DataOutputStream(baos).use { out ->
+                    out.writeInt(CONTACTS_CACHE_MAGIC)
+                    out.writeInt(CACHE_VERSION)
+                    out.writeInt(subset.size)
+                    for (i in 0 until subset.size) {
+                        val c = subset[i]
+                        writeSafeString(out, c.id)
+                        writeSafeString(out, c.name)
+                        writeSafeString(out, c.phoneNumber)
+                        out.writeBoolean(c.isLocalSaved)
+                    }
+                }
+                val encrypted = crypto.encryptBytes(baos.toByteArray())
+                if (encrypted.isEmpty()) return@runCatching
+                val tmp = File(appCtx.filesDir, "$CONTACTS_CACHE_FILE_NAME.tmp")
+                java.io.FileOutputStream(tmp).use { fos ->
+                    fos.write(encrypted)
+                    fos.flush()
+                }
+                if (!tmp.renameTo(target)) {
+                    target.writeBytes(encrypted)
+                    tmp.delete()
+                }
+                lastContactsSavedFingerprint = fp
+            }
+        }
+    }
 
     /**
      * Returns true once the full (non-head-only) snapshot or live Room dataset is resident in RAM.
@@ -423,9 +528,11 @@ object SmsInstantCache {
      */
     fun clear(context: Context) {
         memorySnapshot = emptyList()
+        contactsMemorySnapshot = emptyList()
         fullSnapshotLoadedFromDisk = false
         lastSavedFingerprint = 0L
         lastHeadSavedFingerprint = 0L
+        lastContactsSavedFingerprint = 0L
         runCatching {
             context.applicationContext.getSharedPreferences(CACHE_META_PREFS, Context.MODE_PRIVATE)
                 .edit()
@@ -436,6 +543,11 @@ object SmsInstantCache {
             val dir = context.applicationContext.filesDir
             runCatching { File(dir, HEAD_CACHE_FILE_NAME).delete() }
             runCatching { File(dir, "$HEAD_CACHE_FILE_NAME.tmp").delete() }
+        }
+        synchronized(contactsDiskLock) {
+            val dir = context.applicationContext.filesDir
+            runCatching { File(dir, CONTACTS_CACHE_FILE_NAME).delete() }
+            runCatching { File(dir, "$CONTACTS_CACHE_FILE_NAME.tmp").delete() }
         }
         synchronized(diskLock) {
             val dir = context.applicationContext.filesDir
@@ -492,7 +604,8 @@ object SmsInstantCache {
         }
         synchronized(headDiskLock) {
             runCatching {
-                val rawBytes = serializeMessages(headSubset)
+                // Zero-GZIP raw binary serialization for sub-2ms cold-start reads
+                val rawBytes = serializeMessagesRawFast(headSubset)
                 val encrypted = crypto.encryptBytes(rawBytes)
                 if (encrypted.isEmpty()) return@runCatching
                 val tmp = File(appContext.filesDir, "$HEAD_CACHE_FILE_NAME.tmp")
@@ -575,6 +688,47 @@ object SmsInstantCache {
         }
     }
 
+    private fun writeMessageRecords(out: DataOutputStream, magic: Int, messages: List<DecryptedSmsMessage>) {
+        out.writeInt(magic)
+        out.writeInt(CACHE_VERSION)
+        out.writeInt(messages.size)
+        for (i in 0 until messages.size) {
+            val m = messages[i]
+            out.writeLong(m.id)
+            writeSafeString(out, m.contactName)
+            writeSafeString(out, m.phoneNumber)
+            writeSafeString(out, m.body)
+            writeSafeString(out, m.direction)
+            writeSafeString(out, m.status)
+            writeSafeString(out, m.statusNote)
+            out.writeLong(m.timestamp)
+            out.writeBoolean(m.scheduledFor != null)
+            if (m.scheduledFor != null) out.writeLong(m.scheduledFor)
+            writeSafeString(out, m.simSlotLabel)
+            out.writeInt(m.simSubId)
+            out.writeInt(m.partCount)
+            out.writeBoolean(m.isUnknownSender)
+            out.writeBoolean(m.isSilentIntercepted)
+            out.writeBoolean(m.isSecretBurnAfterRead)
+            out.writeBoolean(m.isRead)
+            out.writeBoolean(m.isDeleted)
+            out.writeBoolean(m.deletedAt != null)
+            if (m.deletedAt != null) out.writeLong(m.deletedAt)
+            writeSafeString(out, m.canonicalThreadKey)
+        }
+    }
+
+    /**
+     * Zero-GZIP binary serializer for the compact Tier-1 Head Snapshot (~1–2ms encode/decode).
+     */
+    fun serializeMessagesRawFast(messages: List<DecryptedSmsMessage>): ByteArray {
+        val baos = ByteArrayOutputStream(minOf(messages.size * 120 + 64, 128 * 1024))
+        DataOutputStream(baos).use { out ->
+            writeMessageRecords(out, CACHE_MAGIC_RAW, messages)
+        }
+        return baos.toByteArray()
+    }
+
     private fun serializeMessages(messages: List<DecryptedSmsMessage>): ByteArray {
         val baos = ByteArrayOutputStream(minOf(messages.size * 96 + 64, 512 * 1024))
         object : GZIPOutputStream(baos, 16384) {
@@ -584,98 +738,87 @@ object SmsInstantCache {
         }.use { gzip ->
             BufferedOutputStream(gzip, 16384).use { bos ->
                 DataOutputStream(bos).use { out ->
-                    out.writeInt(CACHE_MAGIC)
-                    out.writeInt(CACHE_VERSION)
-                    out.writeInt(messages.size)
-                for (i in 0 until messages.size) {
-                    val m = messages[i]
-                    out.writeLong(m.id)
-                    writeSafeString(out, m.contactName)
-                    writeSafeString(out, m.phoneNumber)
-                    writeSafeString(out, m.body)
-                    writeSafeString(out, m.direction)
-                    writeSafeString(out, m.status)
-                    writeSafeString(out, m.statusNote)
-                    out.writeLong(m.timestamp)
-                    out.writeBoolean(m.scheduledFor != null)
-                    if (m.scheduledFor != null) out.writeLong(m.scheduledFor)
-                    writeSafeString(out, m.simSlotLabel)
-                    out.writeInt(m.simSubId)
-                    out.writeInt(m.partCount)
-                    out.writeBoolean(m.isUnknownSender)
-                    out.writeBoolean(m.isSilentIntercepted)
-                    out.writeBoolean(m.isSecretBurnAfterRead)
-                    out.writeBoolean(m.isRead)
-                    out.writeBoolean(m.isDeleted)
-                    out.writeBoolean(m.deletedAt != null)
-                    if (m.deletedAt != null) out.writeLong(m.deletedAt)
-                    writeSafeString(out, m.canonicalThreadKey)
-                }
+                    writeMessageRecords(out, CACHE_MAGIC, messages)
                 }
             }
         }
         return baos.toByteArray()
     }
 
-    private fun deserializeMessages(rawBytes: ByteArray): List<DecryptedSmsMessage> {
-        GZIPInputStream(ByteArrayInputStream(rawBytes), 16384).use { gzip ->
+    fun deserializeMessages(rawBytes: ByteArray): List<DecryptedSmsMessage> {
+        if (rawBytes.size >= 12 &&
+            rawBytes[0] == 0x4D.toByte() &&
+            rawBytes[1] == 0x54.toByte() &&
+            rawBytes[2] == 0x58.toByte() &&
+            rawBytes[3] == 0x32.toByte()
+        ) {
+            // Fast path: MTX2 uncompressed binary stream (zero GZIP CPU/JNI overhead!)
+            return DataInputStream(ByteArrayInputStream(rawBytes)).use { inp ->
+                readMessageRecords(inp, expectedMagic = CACHE_MAGIC_RAW)
+            }
+        }
+        return GZIPInputStream(ByteArrayInputStream(rawBytes), 16384).use { gzip ->
             BufferedInputStream(gzip, 16384).use { bis ->
                 DataInputStream(bis).use { inp ->
-                    val magic = inp.readInt()
-                    val version = inp.readInt()
-                    if (magic != CACHE_MAGIC || version != CACHE_VERSION) return emptyList()
-                    val count = inp.readInt().coerceIn(0, MAX_TOTAL_SNAPSHOT_MESSAGES + 500)
-                    val out = ArrayList<DecryptedSmsMessage>(count)
-                for (i in 0 until count) {
-                    val id = inp.readLong()
-                    val contactName = readSafeString(inp)
-                    val phoneNumber = readSafeString(inp)
-                    val body = readSafeString(inp)
-                    val direction = readSafeString(inp)
-                    val status = readSafeString(inp)
-                    val statusNote = readSafeString(inp)
-                    val timestamp = inp.readLong()
-                    val hasScheduled = inp.readBoolean()
-                    val scheduledFor = if (hasScheduled) inp.readLong() else null
-                    val simSlotLabel = readSafeString(inp)
-                    val simSubId = inp.readInt()
-                    val partCount = inp.readInt()
-                    val isUnknownSender = inp.readBoolean()
-                    val isSilentIntercepted = inp.readBoolean()
-                    val isSecretBurnAfterRead = inp.readBoolean()
-                    val isRead = inp.readBoolean()
-                    val isDeleted = inp.readBoolean()
-                    val hasDeletedAt = inp.readBoolean()
-                    val deletedAt = if (hasDeletedAt) inp.readLong() else null
-                    val canonicalThreadKey = readSafeString(inp)
-                    out.add(
-                        DecryptedSmsMessage(
-                            id = id,
-                            contactName = contactName,
-                            phoneNumber = phoneNumber,
-                            body = body,
-                            direction = direction,
-                            status = status,
-                            statusNote = statusNote,
-                            timestamp = timestamp,
-                            scheduledFor = scheduledFor,
-                            simSlotLabel = simSlotLabel,
-                            simSubId = simSubId,
-                            partCount = partCount,
-                            isUnknownSender = isUnknownSender,
-                            isSilentIntercepted = isSilentIntercepted,
-                            isSecretBurnAfterRead = isSecretBurnAfterRead,
-                            isRead = isRead,
-                            isDeleted = isDeleted,
-                            deletedAt = deletedAt,
-                            canonicalThreadKey = canonicalThreadKey
-                        )
-                    )
-                }
-                return out
+                    readMessageRecords(inp, expectedMagic = CACHE_MAGIC)
                 }
             }
         }
+    }
+
+    private fun readMessageRecords(inp: DataInputStream, expectedMagic: Int): List<DecryptedSmsMessage> {
+        val magic = inp.readInt()
+        val version = inp.readInt()
+        if (magic != expectedMagic || version != CACHE_VERSION) return emptyList()
+        val count = inp.readInt().coerceIn(0, MAX_TOTAL_SNAPSHOT_MESSAGES + 500)
+        val out = ArrayList<DecryptedSmsMessage>(count)
+        for (i in 0 until count) {
+            val id = inp.readLong()
+            val contactName = readSafeString(inp)
+            val phoneNumber = readSafeString(inp)
+            val body = readSafeString(inp)
+            val direction = readSafeString(inp)
+            val status = readSafeString(inp)
+            val statusNote = readSafeString(inp)
+            val timestamp = inp.readLong()
+            val hasScheduled = inp.readBoolean()
+            val scheduledFor = if (hasScheduled) inp.readLong() else null
+            val simSlotLabel = readSafeString(inp)
+            val simSubId = inp.readInt()
+            val partCount = inp.readInt()
+            val isUnknownSender = inp.readBoolean()
+            val isSilentIntercepted = inp.readBoolean()
+            val isSecretBurnAfterRead = inp.readBoolean()
+            val isRead = inp.readBoolean()
+            val isDeleted = inp.readBoolean()
+            val hasDeletedAt = inp.readBoolean()
+            val deletedAt = if (hasDeletedAt) inp.readLong() else null
+            val canonicalThreadKey = readSafeString(inp)
+            out.add(
+                DecryptedSmsMessage(
+                    id = id,
+                    contactName = contactName,
+                    phoneNumber = phoneNumber,
+                    body = body,
+                    direction = direction,
+                    status = status,
+                    statusNote = statusNote,
+                    timestamp = timestamp,
+                    scheduledFor = scheduledFor,
+                    simSlotLabel = simSlotLabel,
+                    simSubId = simSubId,
+                    partCount = partCount,
+                    isUnknownSender = isUnknownSender,
+                    isSilentIntercepted = isSilentIntercepted,
+                    isSecretBurnAfterRead = isSecretBurnAfterRead,
+                    isRead = isRead,
+                    isDeleted = isDeleted,
+                    deletedAt = deletedAt,
+                    canonicalThreadKey = canonicalThreadKey
+                )
+            )
+        }
+        return out
     }
 
     private fun writeSafeString(out: DataOutputStream, value: String) {

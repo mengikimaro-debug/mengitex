@@ -23,6 +23,11 @@ object MessageStatus {
     tableName = "sms_messages",
     indices = [
         Index(
+            value = ["isDeleted", "timestamp", "id"],
+            orders = [Index.Order.ASC, Index.Order.DESC, Index.Order.DESC],
+            name = "idx_sms_active_ts_desc"
+        ),
+        Index(
             value = ["isDeleted", "status", "timestamp"],
             orders = [Index.Order.ASC, Index.Order.ASC, Index.Order.DESC],
             name = "idx_sms_active_timestamp"
