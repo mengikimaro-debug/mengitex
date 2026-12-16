@@ -83,6 +83,9 @@ class VaultCryptoManager(context: Context? = null) {
         @Volatile
         private var redundantBackupsVerifiedThisProcess: Boolean = false
 
+        @Volatile
+        private var historicalDeksLoadedThisProcess: Boolean = false
+
         private val realtimeOpsCounter = AtomicLong(0L)
 
         @Volatile
@@ -229,6 +232,36 @@ class VaultCryptoManager(context: Context? = null) {
                 }
             }
             historicalFastDeks = collected.map { SecretKeySpec(it, "AES") }
+            historicalDeksLoadedThisProcess = true
+        }
+
+        private fun ensureHistoricalDeksLoadedStatic() {
+            if (historicalDeksLoadedThisProcess) return
+            val ctx = globalAppContext ?: return
+            val primaryBytes = sharedFastDek?.encoded ?: return
+            synchronized(VaultCryptoManager::class.java) {
+                if (historicalDeksLoadedThisProcess) return
+                runCatching {
+                    val prefs = ctx.getSharedPreferences(ENVELOPE_PREFS, Context.MODE_PRIVATE)
+                    loadHistoricalDeksLocked(ctx, prefs, primaryBytes)
+                }
+            }
+        }
+
+        /**
+         * Deferred background verification of redundant DEK backup mirrors (runs after startup UI renders).
+         */
+        fun verifyRedundantBackupsIfNeeded(context: Context) {
+            if (redundantBackupsVerifiedThisProcess) return
+            val appCtx = context.applicationContext ?: context
+            val currentBytes = sharedFastDek?.encoded ?: return
+            synchronized(VaultCryptoManager::class.java) {
+                if (redundantBackupsVerifiedThisProcess) return
+                runCatching {
+                    val prefs = appCtx.getSharedPreferences(ENVELOPE_PREFS, Context.MODE_PRIVATE)
+                    persistRedundantDekBackups(appCtx, prefs, currentBytes, forceSync = false)
+                }
+            }
         }
 
         private fun rememberHistoricalDekLocked(
@@ -413,7 +446,13 @@ class VaultCryptoManager(context: Context? = null) {
                         if (!existingWrapped.isNullOrBlank()) {
                             val unwrapped = tryUnwrapHardwareDekWithRetry(existingWrapped)
                             if (unwrapped != null && unwrapped.size == 32) {
-                                persistRedundantDekBackups(ctx, prefs, unwrapped)
+                                // Fast cold-start path: if sealed backup already matches in SharedPreferences,
+                                // skip 3 synchronous file I/O checks during boot (verified later in background).
+                                val expectedSealed = sealDekBytes(ctx, unwrapped)
+                                val prevSealed = prefs.getString(KEY_SEALED_BACKUP_DEK, null)
+                                if (prevSealed != expectedSealed) {
+                                    persistRedundantDekBackups(ctx, prefs, unwrapped)
+                                }
                                 isFastDekBackedByStorage = true
                                 return@synchronized SecretKeySpec(unwrapped, "AES").also { sharedFastDek = it }
                             }
@@ -488,6 +527,7 @@ class VaultCryptoManager(context: Context? = null) {
                 cipher.updateAAD(AAD_V3_BYTES)
                 cipher.doFinal(encryptedPayload, GCM_IV_BYTES, encryptedPayload.size - GCM_IV_BYTES)
             } catch (primaryErr: Exception) {
+                ensureHistoricalDeksLoadedStatic()
                 var recovered: ByteArray? = null
                 val fallbacks = historicalFastDeks
                 for (i in 0 until fallbacks.size) {
@@ -516,6 +556,7 @@ class VaultCryptoManager(context: Context? = null) {
                 cipher.init(Cipher.DECRYPT_MODE, primaryKey, spec)
                 cipher.doFinal(encryptedPayload, GCM_IV_BYTES, encryptedPayload.size - GCM_IV_BYTES)
             } catch (primaryErr: Exception) {
+                ensureHistoricalDeksLoadedStatic()
                 val fallbacks = historicalFastDeks
                 for (i in 0 until fallbacks.size) {
                     try {

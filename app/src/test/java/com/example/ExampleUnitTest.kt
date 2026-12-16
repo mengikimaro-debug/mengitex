@@ -27,8 +27,10 @@ class ExampleUnitTest {
 
     @Test
     fun versionComparisonAndRepoNormalizationWork() {
-        assertEquals("19.0.0", BuildConfig.VERSION_NAME)
-        assertTrue(BuildConfig.VERSION_CODE >= 19_000_000)
+        assertEquals("20.0.0", BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE >= 20_000_000)
+        assertTrue(GithubUpdateChecker.isRemoteVersionNewer("19.0.0", "v20.0.0"))
+        assertFalse(GithubUpdateChecker.isRemoteVersionNewer("20.0.0", "v19.0.0"))
         assertTrue(GithubUpdateChecker.isRemoteVersionNewer("18.0.0", "v19.0.0"))
         assertFalse(GithubUpdateChecker.isRemoteVersionNewer("19.0.0", "v18.0.0"))
         assertTrue(GithubUpdateChecker.isRemoteVersionNewer("17.0.0", "v18.0.0"))
@@ -452,5 +454,43 @@ class ExampleUnitTest {
         assertEquals(8, com.example.ui.components.SystemUpgradeAllState().totalParts)
         assertTrue(com.example.ui.components.MengiMotion.SPATIAL_FAST_STIFFNESS > com.example.ui.components.MengiMotion.SPATIAL_DEFAULT_STIFFNESS)
         assertTrue(com.example.ui.components.MengiMotion.SPATIAL_BOUNCY_DAMPING < com.example.ui.components.MengiMotion.SPATIAL_DEFAULT_DAMPING)
+    }
+
+    @Test
+    fun coldStartHeadSnapshotSelectsRecentMessagesAndDistinctThreadHeads() {
+        val baseTs = 1_760_000_000_000L
+        val messages = (1..400).map { idx ->
+            val threadNum = if (idx <= 80) idx % 5 else idx
+            val phone = "+255700${threadNum.toString().padStart(6, '0')}"
+            com.example.data.DecryptedSmsMessage(
+                id = idx.toLong(),
+                contactName = "User $threadNum",
+                phoneNumber = phone,
+                body = "Msg #$idx",
+                direction = com.example.data.MessageDirection.INCOMING,
+                status = com.example.data.MessageStatus.RECEIVED,
+                statusNote = "",
+                timestamp = baseTs - idx * 1_000L,
+                scheduledFor = null,
+                simSlotLabel = "SIM 1",
+                simSubId = 1,
+                partCount = 1,
+                isUnknownSender = false,
+                isSilentIntercepted = false,
+                isSecretBurnAfterRead = false,
+                isRead = true,
+                isDeleted = false,
+                deletedAt = null,
+                canonicalThreadKey = "700${threadNum.toString().padStart(6, '0')}"
+            )
+        }
+        val head = com.example.data.SmsInstantCache.selectHeadSnapshotSubset(messages)
+        assertEquals(160, head.size)
+        // Newest 64 messages must be preserved verbatim at the front
+        assertEquals(1L, head.first().id)
+        assertEquals(64L, head[63].id)
+        // Remaining slots must include distinct older thread heads beyond index 80
+        assertTrue(head.any { it.id > 80L })
+        assertEquals(head.size, head.map { it.id }.toSet().size)
     }
 }

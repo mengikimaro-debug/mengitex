@@ -257,6 +257,8 @@ abstract class SiriSmsDatabase : RoomDatabase() {
             // - mmap_size + large negative cache_size enable zero-copy memory-mapped reads
             // - journal_size_limit caps WAL log bloat so the -wal stays compact and hot in OS page cache
             // - cache_spill = OFF prevents mid-query disk spills on devices with ample RAM
+            // Note: PRAGMA optimize is intentionally kept ONLY in maintenance / post-bulk-import paths
+            // so opening the database during cold boot NEVER triggers a multi-second ANALYZE scan.
             execPragmaSafe(db, "PRAGMA journal_mode = WAL")
             execPragmaSafe(db, "PRAGMA busy_timeout = ${profile.sqliteBusyTimeoutMs}")
             execPragmaSafe(db, "PRAGMA synchronous = NORMAL")
@@ -271,7 +273,6 @@ abstract class SiriSmsDatabase : RoomDatabase() {
                 execPragmaSafe(db, "PRAGMA cache_spill = ON")
             }
             execPragmaSafe(db, "PRAGMA foreign_keys = ON")
-            execPragmaSafe(db, "PRAGMA optimize")
         }
 
         fun getInstance(context: Context): SiriSmsDatabase {
@@ -309,13 +310,15 @@ abstract class SiriSmsDatabase : RoomDatabase() {
 
         /**
          * Pre-warms the SQLite WAL Turbo engine asynchronously during cold boot so
-         * the first Inbox/Conversation query hits a hot WAL page cache & mmap (<1ms).
+         * the first Inbox/Conversation query hits a hot WAL page cache & mmap (<1ms)
+         * without acquiring a write lock or re-running PRAGMAs twice.
          */
         fun prewarmWalEngine(context: Context) {
             runCatching {
                 val db = getInstance(context)
-                val sqlDb = db.openHelper.writableDatabase
-                applyAdaptiveSqlitePragmas(sqlDb, context.applicationContext)
+                // Opening readableDatabase triggers Callback.onOpen once cleanly in WAL mode
+                // without stalling concurrent UI readers on a writable lock.
+                db.openHelper.readableDatabase
             }
         }
 

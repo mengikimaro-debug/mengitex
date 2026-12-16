@@ -30,14 +30,20 @@ import java.util.zip.GZIPOutputStream
  */
 object SmsInstantCache {
 
+    private const val HEAD_CACHE_FILE_NAME = "mengitex_sms_head_cache_v1.bin"
     private const val CACHE_FILE_NAME = "mengitex_sms_instant_cache_v1.bin"
     private const val CACHE_BACKUP_FILE_NAME = "mengitex_sms_instant_cache_v1.bin.bak"
+    private const val CACHE_META_PREFS = "mengitex_instant_cache_meta"
+    private const val KEY_FULL_FINGERPRINT = "full_fp_v1"
     private const val APP_STORAGE_DIR_NAME = "mengitex_app_storage"
     private const val CACHE_MAGIC = 0x4D545831 // "MTX1"
     private const val CACHE_VERSION = 1
+    private const val MAX_HEAD_RECENT_MESSAGES = 64
+    private const val MAX_HEAD_SNAPSHOT_MESSAGES = 160
     private const val MAX_RECENT_MESSAGES = 2500
     private const val MAX_TOTAL_SNAPSHOT_MESSAGES = 5000
 
+    private val headDiskLock = Any()
     private val diskLock = Any()
     private val debounceLock = Any()
     @Volatile
@@ -47,7 +53,13 @@ object SmsInstantCache {
     private var memorySnapshot: List<DecryptedSmsMessage> = emptyList()
 
     @Volatile
+    private var fullSnapshotLoadedFromDisk: Boolean = false
+
+    @Volatile
     private var lastSavedFingerprint: Long = 0L
+
+    @Volatile
+    private var lastHeadSavedFingerprint: Long = 0L
 
     /**
      * Schedules a coalesced background disk write (default 450ms debounce) so bursts of
@@ -87,21 +99,62 @@ object SmsInstantCache {
     fun loadMemoryOnly(): List<DecryptedSmsMessage> = memorySnapshot
 
     /**
-     * Returns immediately cached messages for Frame 1 hydration & self-healing recovery:
-     * - First checks in-process RAM snapshot (~0ms).
-     * - Falls back to primary encrypted disk snapshot (.bin) or shadow backup (.bin.bak) on IO thread.
+     * Returns true once the full (non-head-only) snapshot or live Room dataset is resident in RAM.
      */
-    fun loadInstantSync(context: Context, crypto: VaultCryptoManager): List<DecryptedSmsMessage> {
+    fun isFullSnapshotResident(): Boolean = fullSnapshotLoadedFromDisk && memorySnapshot.isNotEmpty()
+
+    /**
+     * Tier-1 Ultra-Fast Cold-Start Head Loader (~3–10ms):
+     * - Reads ONLY the tiny ~15 KB head snapshot (newest messages + latest message per active thread)
+     *   using an independent lock (`headDiskLock`) so Frame 1 renders ALL visible Inbox conversations
+     *   immediately without waiting for the 5,000-message full archive or Room SQLite!
+     */
+    fun loadFastHeadSync(context: Context, crypto: VaultCryptoManager): List<DecryptedSmsMessage> {
         val inMem = memorySnapshot
         if (inMem.isNotEmpty()) return inMem
 
-        VaultCryptoManager.bindContext(context.applicationContext)
-        val fromDisk = readDiskSnapshot(context.applicationContext, crypto)
-        if (fromDisk.isNotEmpty()) {
-            memorySnapshot = fromDisk
-            lastSavedFingerprint = computeListFingerprint(fromDisk)
+        val appCtx = context.applicationContext
+        VaultCryptoManager.bindContext(appCtx)
+        val fromHead = synchronized(headDiskLock) {
+            val memAgain = memorySnapshot
+            if (memAgain.isNotEmpty()) return@synchronized memAgain
+            readSingleSnapshotFile(File(appCtx.filesDir, HEAD_CACHE_FILE_NAME), crypto)
         }
-        return fromDisk
+        if (fromHead.isNotEmpty()) {
+            if (memorySnapshot.isEmpty()) {
+                memorySnapshot = fromHead
+            }
+            return memorySnapshot
+        }
+        return emptyList()
+    }
+
+    /**
+     * Returns immediately cached messages for full hydration & self-healing recovery:
+     * - If the full snapshot is already resident in RAM, returns it in ~0ms without re-reading disk.
+     * - Otherwise reads the full encrypted disk snapshot (.bin / .bin.bak / mirror) on IO thread
+     *   and seeds the Tier-1 head snapshot file if it was not yet created.
+     */
+    fun loadInstantSync(context: Context, crypto: VaultCryptoManager): List<DecryptedSmsMessage> {
+        val inMem = memorySnapshot
+        if (inMem.isNotEmpty() && fullSnapshotLoadedFromDisk) return inMem
+
+        val appCtx = context.applicationContext
+        VaultCryptoManager.bindContext(appCtx)
+        val fromDisk = readDiskSnapshot(appCtx, crypto)
+        if (fromDisk.isNotEmpty()) {
+            if (memorySnapshot.size < fromDisk.size || !fullSnapshotLoadedFromDisk) {
+                memorySnapshot = fromDisk
+            }
+            fullSnapshotLoadedFromDisk = true
+            lastSavedFingerprint = computeListFingerprint(fromDisk)
+            val headFile = File(appCtx.filesDir, HEAD_CACHE_FILE_NAME)
+            if (!headFile.exists() || headFile.length() <= 32L) {
+                saveHeadSnapshotToDisk(appCtx, crypto, fromDisk)
+            }
+            return memorySnapshot
+        }
+        return memorySnapshot
     }
 
     private fun computeListFingerprint(messages: List<DecryptedSmsMessage>): Long {
@@ -127,6 +180,9 @@ object SmsInstantCache {
             return
         }
         memorySnapshot = messages
+        if (messages.isNotEmpty()) {
+            fullSnapshotLoadedFromDisk = true
+        }
     }
 
     /**
@@ -179,10 +235,27 @@ object SmsInstantCache {
         val appContext = context.applicationContext
         val fingerprint = computeListFingerprint(validMessages)
         val targetFile = File(appContext.filesDir, CACHE_FILE_NAME)
-        if (fingerprint != 0L && fingerprint == lastSavedFingerprint && targetFile.exists() && targetFile.length() > 32L) {
+        val headFile = File(appContext.filesDir, HEAD_CACHE_FILE_NAME)
+        val persistedFp = if (lastSavedFingerprint != 0L) {
+            lastSavedFingerprint
+        } else {
+            runCatching {
+                appContext.getSharedPreferences(CACHE_META_PREFS, Context.MODE_PRIVATE)
+                    .getLong(KEY_FULL_FINGERPRINT, 0L)
+            }.getOrDefault(0L)
+        }
+        if (fingerprint != 0L &&
+            fingerprint == persistedFp &&
+            targetFile.exists() && targetFile.length() > 32L &&
+            headFile.exists() && headFile.length() > 32L
+        ) {
+            lastSavedFingerprint = persistedFp
             return
         }
         VaultCryptoManager.bindContext(appContext)
+
+        // Write Tier-1 tiny head cache first (~3ms) so the very next cold launch opens in <10ms
+        saveHeadSnapshotToDisk(appContext, crypto, validMessages)
 
         val selected = selectSnapshotSubset(validMessages)
         synchronized(diskLock) {
@@ -223,6 +296,12 @@ object SmsInstantCache {
                     target.copyTo(mirror, overwrite = true)
                 }
                 lastSavedFingerprint = fingerprint
+                runCatching {
+                    appContext.getSharedPreferences(CACHE_META_PREFS, Context.MODE_PRIVATE)
+                        .edit()
+                        .putLong(KEY_FULL_FINGERPRINT, fingerprint)
+                        .apply()
+                }
             }
         }
     }
@@ -344,13 +423,89 @@ object SmsInstantCache {
      */
     fun clear(context: Context) {
         memorySnapshot = emptyList()
+        fullSnapshotLoadedFromDisk = false
         lastSavedFingerprint = 0L
+        lastHeadSavedFingerprint = 0L
+        runCatching {
+            context.applicationContext.getSharedPreferences(CACHE_META_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .remove(KEY_FULL_FINGERPRINT)
+                .apply()
+        }
+        synchronized(headDiskLock) {
+            val dir = context.applicationContext.filesDir
+            runCatching { File(dir, HEAD_CACHE_FILE_NAME).delete() }
+            runCatching { File(dir, "$HEAD_CACHE_FILE_NAME.tmp").delete() }
+        }
         synchronized(diskLock) {
             val dir = context.applicationContext.filesDir
             runCatching { File(dir, CACHE_FILE_NAME).delete() }
             runCatching { File(dir, CACHE_BACKUP_FILE_NAME).delete() }
             runCatching { File(dir, "$CACHE_FILE_NAME.tmp").delete() }
             runCatching { File(File(dir, APP_STORAGE_DIR_NAME), CACHE_BACKUP_FILE_NAME).delete() }
+        }
+    }
+
+    /**
+     * Builds the compact Tier-1 cold-start Head Snapshot:
+     * keeps the newest [MAX_HEAD_RECENT_MESSAGES] messages PLUS the latest message of up to
+     * [MAX_HEAD_SNAPSHOT_MESSAGES] distinct conversation threads so Frame 0/1 displays every
+     * recent Inbox conversation in ~3–10ms without decompressing thousands of older messages.
+     */
+    fun selectHeadSnapshotSubset(messages: List<DecryptedSmsMessage>): List<DecryptedSmsMessage> {
+        if (messages.size <= MAX_HEAD_SNAPSHOT_MESSAGES) return messages
+
+        val out = ArrayList<DecryptedSmsMessage>(MAX_HEAD_SNAPSHOT_MESSAGES)
+        val seenThreads = HashSet<String>(256)
+        val addedIds = HashSet<Long>(MAX_HEAD_SNAPSHOT_MESSAGES * 2)
+
+        val recentCount = minOf(messages.size, MAX_HEAD_RECENT_MESSAGES)
+        for (i in 0 until recentCount) {
+            val m = messages[i]
+            out.add(m)
+            addedIds.add(m.id)
+            seenThreads.add("${m.status == MessageStatus.BLOCKED_AD}_${m.canonicalThreadKey}")
+        }
+
+        for (i in recentCount until messages.size) {
+            if (out.size >= MAX_HEAD_SNAPSHOT_MESSAGES) break
+            val m = messages[i]
+            val threadBucket = "${m.status == MessageStatus.BLOCKED_AD}_${m.canonicalThreadKey}"
+            if (seenThreads.add(threadBucket) && addedIds.add(m.id)) {
+                out.add(m)
+            }
+        }
+        return out
+    }
+
+    private fun saveHeadSnapshotToDisk(
+        appContext: Context,
+        crypto: VaultCryptoManager,
+        validMessages: List<DecryptedSmsMessage>
+    ) {
+        if (validMessages.isEmpty()) return
+        val headSubset = selectHeadSnapshotSubset(validMessages)
+        val headFp = computeListFingerprint(headSubset)
+        val target = File(appContext.filesDir, HEAD_CACHE_FILE_NAME)
+        if (headFp != 0L && headFp == lastHeadSavedFingerprint && target.exists() && target.length() > 32L) {
+            return
+        }
+        synchronized(headDiskLock) {
+            runCatching {
+                val rawBytes = serializeMessages(headSubset)
+                val encrypted = crypto.encryptBytes(rawBytes)
+                if (encrypted.isEmpty()) return@runCatching
+                val tmp = File(appContext.filesDir, "$HEAD_CACHE_FILE_NAME.tmp")
+                java.io.FileOutputStream(tmp).use { fos ->
+                    fos.write(encrypted)
+                    fos.flush()
+                }
+                if (!tmp.renameTo(target)) {
+                    target.writeBytes(encrypted)
+                    tmp.delete()
+                }
+                lastHeadSavedFingerprint = headFp
+            }
         }
     }
 

@@ -95,6 +95,7 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -276,7 +277,9 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
 
     val allContacts: StateFlow<List<ContactItem>> = combine(
-        flow { emitAll(repository.localContacts) }.flowOn(Dispatchers.IO),
+        flow { emitAll(repository.localContacts) }
+            .onStart { emit(emptyList()) }
+            .flowOn(Dispatchers.IO),
         _uiState.map { it.deviceContacts }.distinctUntilChanged()
     ) { local, deviceContacts ->
         val localMapped = local.map {
@@ -301,9 +304,20 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         sorted
     }
         .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    // Pre-computed O(N) inbox conversation groups on Default dispatcher so Inbox/Contacts/Back switch in ~0ms
+    // Frame-0 synchronous thread pre-group when RAM snapshot is already warm (<2ms for Tier-1 head cache)
+    private val initialGroupedInbox: GroupedInboxData = if (initialInstantMessages.isNotEmpty()) {
+        buildInboxThreadsSinglePass(
+            messages = initialInstantMessages,
+            contacts = emptyList(),
+            pinnedChats = PinnedItemsStore.pinnedChats.value
+        )
+    } else {
+        GroupedInboxData(emptyList(), 0)
+    }
+
+    // Pre-computed O(N) inbox conversation groups on Default dispatcher (Eagerly so Frame 0 NEVER waits on WhileSubscribed)
     val groupedInboxData: StateFlow<GroupedInboxData> = combine(
         _activeMessages,
         allContacts,
@@ -316,7 +330,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
             buildInboxThreadsSinglePass(messages, contacts, pinned)
         }
         .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), GroupedInboxData(emptyList(), 0))
+        .stateIn(viewModelScope, SharingStarted.Eagerly, initialGroupedInbox)
 
     val trashCount: StateFlow<Int> = combine(trashedMessages, trashedTemplates) { msgs, tmpls ->
         msgs.size + tmpls.size
@@ -564,48 +578,48 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
     }
 
     init {
-        // 1. Non-blocking multi-stage hydration on IO:
-        //    - Pre-warm Keystore & load single-blob instant cache on IO (~3–10ms, zero Main-Thread freeze)
-        //    - Fallback to 120-message quick slice if disk snapshot empty
-        //    - Give Frame 1 a brief uncontended window before observing full Room history
+        // 1. Zero-Delay Multi-Tier SMS Hydration on IO (strictly prioritized — NEVER blocked by auxiliary stores):
+        //    - Tier 0: Process RAM already populated by MengiTexApplication (~0.001ms)
+        //    - Tier 1: Tiny ~15KB encrypted Head Cache (~3–10ms, covers latest threads immediately)
+        //    - Tier 1b: 80-row SQLite WAL quick slice (<10ms) if head cache not built yet
+        //    - Tier 2: Full disk snapshot fallback (if DB empty/reset) -> live Room WAL stream
         viewModelScope.launch(Dispatchers.IO) {
             VaultCryptoManager.bindContext(appContext)
-            runCatching { PinnedItemsStore.ensureLoaded(appContext) }
-            runCatching {
-                com.example.data.DraftMessageStore.ensureLoaded(appContext)
-                val savedComposeDraft = com.example.data.DraftMessageStore.getDraft(
-                    appContext,
-                    com.example.data.DraftMessageStore.COMPOSE_DRAFT_KEY
-                )
-                if (savedComposeDraft.isNotEmpty() && _uiState.value.composeBody.isEmpty()) {
-                    val parts = SmsDispatchManager.estimateSmsPartsFast(savedComposeDraft)
-                    _uiState.update { it.copy(composeBody = savedComposeDraft, composePartsCount = parts) }
+            var loadedFast = _activeMessages.value.isNotEmpty()
+            if (!loadedFast) {
+                val headInstant = runCatching {
+                    SmsInstantCache.loadFastHeadSync(appContext, crypto)
+                }.getOrDefault(emptyList())
+                if (headInstant.isNotEmpty() && _activeMessages.value.isEmpty()) {
+                    _activeMessages.value = headInstant
+                    _uiState.update { it.copy(isInitialMessagesLoaded = true) }
+                    loadedFast = true
                 }
             }
-            runCatching { MessageReactionStore.ensureLoaded(appContext) }
-            var loadedFastFromCache = _activeMessages.value.isNotEmpty()
-            if (!loadedFastFromCache) {
+            if (!loadedFast && _activeMessages.value.isEmpty()) {
+                // Ultra-fast 80-row WAL slice (~5–12ms) beats decompressing a 5,000-row blob on first open after update
+                val quickSlice = runCatching {
+                    repository.getRecentActiveMessagesOnce(80)
+                }.getOrDefault(emptyList())
+                if (quickSlice.isNotEmpty() && _activeMessages.value.isEmpty()) {
+                    _activeMessages.value = quickSlice
+                    _uiState.update { it.copy(isInitialMessagesLoaded = true) }
+                    loadedFast = true
+                }
+            }
+            if (!loadedFast && _activeMessages.value.isEmpty()) {
                 val diskInstant = runCatching {
                     SmsInstantCache.loadInstantSync(appContext, crypto)
                 }.getOrDefault(emptyList())
                 if (diskInstant.isNotEmpty() && _activeMessages.value.isEmpty()) {
                     _activeMessages.value = diskInstant
                     _uiState.update { it.copy(isInitialMessagesLoaded = true) }
-                    loadedFastFromCache = true
+                    loadedFast = true
                 }
             }
-            if (_activeMessages.value.isEmpty()) {
-                val quickLimit = DevicePerformanceEngine.profile(appContext).initialHydrationLimit
-                val quickSlice = runCatching { repository.getRecentActiveMessagesOnce(quickLimit) }.getOrDefault(emptyList())
-                if (quickSlice.isNotEmpty() && _activeMessages.value.isEmpty()) {
-                    SmsInstantCache.updateMemory(quickSlice)
-                    _activeMessages.value = quickSlice
-                    _uiState.update { it.copy(isInitialMessagesLoaded = true) }
-                    delay(80L)
-                }
-            } else if (loadedFastFromCache) {
-                // Frame 1 is already populated from instant cache; yield briefly so Compose renders at 120fps
-                delay(180L)
+            if (loadedFast) {
+                // Single-frame 16ms yield so Compose paints Frame 1 at 120fps before full Room history streams in
+                delay(16L)
             }
             repository.activeMessages.collect { fullList ->
                 if (fullList.isEmpty()) {
@@ -755,9 +769,35 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
             }
         }
 
+        // 1a-aux. Load auxiliary UI stores (pins, drafts, reactions) + fast device contacts right after Frame 1 SMS
+        viewModelScope.launch(Dispatchers.IO) {
+            delay(32L)
+            runCatching { PinnedItemsStore.ensureLoaded(appContext) }
+            runCatching {
+                com.example.data.DraftMessageStore.ensureLoaded(appContext)
+                val savedComposeDraft = com.example.data.DraftMessageStore.getDraft(
+                    appContext,
+                    com.example.data.DraftMessageStore.COMPOSE_DRAFT_KEY
+                )
+                if (savedComposeDraft.isNotEmpty() && _uiState.value.composeBody.isEmpty()) {
+                    val parts = SmsDispatchManager.estimateSmsPartsFast(savedComposeDraft)
+                    _uiState.update { it.copy(composeBody = savedComposeDraft, composePartsCount = parts) }
+                }
+            }
+            runCatching { MessageReactionStore.ensureLoaded(appContext) }
+            delay(48L)
+            if (_uiState.value.deviceContacts.isEmpty() && ContactsLoader.hasContactsPermission(appContext)) {
+                val quickContacts = runCatching { ContactsLoader.loadDeviceContacts(appContext) }.getOrDefault(emptyList())
+                if (quickContacts.isNotEmpty()) {
+                    lastContactsLoadMillis = System.currentTimeMillis()
+                    _uiState.update { it.copy(deviceContacts = quickContacts, hasContactsPermission = true) }
+                }
+            }
+        }
+
         viewModelScope.launch(Dispatchers.IO) {
             if (!syncPrefs.getBoolean("starter_templates_seeded_v1", false)) {
-                delay(450L)
+                delay(1_800L)
                 runCatching {
                     repository.seedStarterTemplatesIfEmpty()
                     syncPrefs.edit().putBoolean("starter_templates_seeded_v1", true).apply()
@@ -837,11 +877,11 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
             }
         }
 
-        // Start reactive RCS Network & Carrier IMS monitor
-        RcsChatEngine.ensureNetworkMonitorStarted(appContext)
-
+        // Defer RCS network monitor, telephony ContentObserver & delivery reconciliation off Main Thread
+        // so 100% of cold-start CPU/IO belongs to displaying the user's SMS instantly.
         viewModelScope.launch(Dispatchers.IO) {
-            delay(250L)
+            delay(1_200L)
+            runCatching { RcsChatEngine.ensureNetworkMonitorStarted(appContext) }
             registerRealtimeTelephonyObserver()
             runCatching {
                 val curSettings = _uiState.value.settings
@@ -1524,7 +1564,13 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch(Dispatchers.IO) {
             try {
             if (startupDeferHeavyQueries) {
-                delay(120L)
+                // Wait briefly for Stage-1 SMS hydration to land on screen before running heavy Binder IPC
+                var waitTicks = 0
+                while (!_uiState.value.isInitialMessagesLoaded && waitTicks < 12) {
+                    delay(25L)
+                    waitTicks++
+                }
+                delay(650L)
             }
             val sims = runCatching { SimCardManager.detectSimCards(appContext) }.getOrDefault(emptyList())
             val simSummary = runCatching { SimCardManager.getSimStateSummary(appContext) }.getOrDefault("SIM...")
@@ -1616,6 +1662,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                             val currentSettings = _uiState.value.settings
                             val currentContacts = allContacts.value
                             var session: SiriSmsRepository.StreamingImportSession? = null
+                            var publishedFirstBatch = false
                             localBackupManager.streamSystemDeviceSms(batchSize = adaptiveBatch) { chunk, _ ->
                                 val activeSession = session ?: repository.beginStreamingImportSession(
                                     replaceExisting = false,
@@ -1627,6 +1674,18 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                                     session = it
                                 }
                                 repository.ingestStreamingBatch(activeSession, chunk, "Phone SMS")
+                                // Progressive instant reveal: publish newest batch IMMEDIATELY after batch #1
+                                // so brand-new installs NEVER stare at a 5-second empty screen during bulk sync!
+                                if (!publishedFirstBatch && _activeMessages.value.isEmpty()) {
+                                    publishedFirstBatch = true
+                                    val preview = runCatching {
+                                        repository.getRecentActiveMessagesOnce(120)
+                                    }.getOrDefault(emptyList())
+                                    if (preview.isNotEmpty()) {
+                                        _activeMessages.value = preview
+                                        _uiState.update { it.copy(isInitialMessagesLoaded = true) }
+                                    }
+                                }
                             }
                         } finally {
                             SiriSmsRepository.endBulkWrite(appContext)

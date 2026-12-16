@@ -572,16 +572,20 @@ fun InboxAndReportsScreen(
         }
     }
 
-    // Zero-latency precomputed thread index from ViewModel when provided; otherwise fallback to fast async pass.
-    val groupedInboxData = if (precomputedGroupedInbox != null) {
+    // Zero-latency precomputed thread index from ViewModel when ready; never flash an empty screen if messages already arrived!
+    val groupedInboxData = if (precomputedGroupedInbox != null &&
+        (precomputedGroupedInbox.threadsWithMessages.isNotEmpty() || messages.isEmpty())
+    ) {
         precomputedGroupedInbox
-    } else if (messages.size <= 120) {
+    } else if (messages.size <= 160) {
         remember(messages, contacts, pinnedChats) {
             buildInboxThreadsSinglePass(messages, contacts, pinnedChats)
         }
     } else {
         val asyncGrouped by androidx.compose.runtime.produceState(
-            initialValue = remember { buildInboxThreadsSinglePass(messages.take(120), contacts, pinnedChats) },
+            initialValue = remember(messages.firstOrNull()?.id, messages.size) {
+                buildInboxThreadsSinglePass(messages.take(120), contacts, pinnedChats)
+            },
             key1 = messages,
             key2 = contacts,
             key3 = pinnedChats

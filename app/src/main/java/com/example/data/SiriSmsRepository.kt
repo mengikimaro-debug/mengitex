@@ -633,7 +633,7 @@ class SiriSmsRepository(
 
     private suspend fun decryptEntitiesParallel(list: List<SmsMessageEntity>): List<DecryptedSmsMessage> {
         val workers = performanceProfile.parallelWorkerCount.coerceIn(1, 8)
-        return if (workers <= 1 || list.size <= 3_000) {
+        return if (workers <= 1 || list.size <= 250) {
             val out = ArrayList<DecryptedSmsMessage>(list.size)
             for (i in 0 until list.size) {
                 out.add(list[i].toDecryptedCached())
@@ -926,11 +926,15 @@ class SiriSmsRepository(
         val safeChunk = 500
         if (limit <= safeChunk) {
             val rows = runCatching { dao.getRecentActiveMessagesOnce(limit) }.getOrDefault(emptyList())
-            val out = ArrayList<DecryptedSmsMessage>(rows.size)
-            for (i in 0 until rows.size) {
-                out.add(rows[i].toDecryptedCached())
+            return if (rows.size > 250) {
+                decryptEntitiesParallel(rows)
+            } else {
+                val out = ArrayList<DecryptedSmsMessage>(rows.size)
+                for (i in 0 until rows.size) {
+                    out.add(rows[i].toDecryptedCached())
+                }
+                out
             }
-            return out
         }
         val out = ArrayList<DecryptedSmsMessage>(minOf(limit, 2000))
         var offset = 0

@@ -12,13 +12,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Process-level Application entry point (System v18.0):
- * - Parallel 4-lane cold-boot warm-up: Keystore/InstantCache, SQLite WAL Turbo pre-warm,
- *   lightweight stores/Ad-Shield, and Telephony/RCS/Background engines
- * - Live OS memory-pressure trimming + non-blocking WAL flush wired to SiriSmsDatabase & Repository
+ * Process-level Application entry point (Zero-Delay Cold-Boot Engine):
+ * - Priority Stage 1 (0–15ms): Keystore DEK + Tier-1 Head Cache (~160 thread heads) + SQLite WAL readable pre-warm
+ * - Stage 2 (Post-Head): Instant stores (pins/drafts/reactions), cached settings, and full disk cache warm-up
+ * - Stage 3 (Deferred 1.6s): Telephony SIM probe, RCS Network Monitor, Ad-Shield model, and Background Watchdog
+ *   so cold launch NEVER stalls Frame 0/1 SMS display behind heavy system Binder IPC.
  */
 class MengiTexApplication : Application() {
 
@@ -31,49 +33,62 @@ class MengiTexApplication : Application() {
         }
         appScope.launch {
             val appCtx = this@MengiTexApplication
+            // Stage 1: Uncontested Critical Data Path (populates RAM head snapshot + opens WAL in <20ms)
             coroutineScope {
-                // Lane 1: Critical Fast Path (Keystore DEK, Instant Cache, Hardware Profile)
                 launch {
                     runCatching {
                         DevicePerformanceEngine.profile(appCtx)
                         VaultCryptoManager.bindContext(appCtx)
-                        val cached = com.example.data.SmsInstantCache.loadInstantSync(appCtx, VaultCryptoManager(appCtx))
-                        if (cached.isNotEmpty()) {
-                            val replied = cached
-                                .asSequence()
-                                .filter { it.direction == com.example.data.MessageDirection.OUTGOING && it.canonicalThreadKey.isNotBlank() }
-                                .map { it.canonicalThreadKey }
-                                .toSet()
-                            com.example.security.SmsAdBlockerEngine.seedConversationBehavior(replied)
-                        }
+                        val crypto = VaultCryptoManager(appCtx)
+                        // Load tiny ~15KB head cache FIRST so ViewModel gets instant SMS on Frame 0/1
+                        com.example.data.SmsInstantCache.loadFastHeadSync(appCtx, crypto)
                     }
                 }
-                // Lane 2: SQLite WAL Turbo Pre-Warm (opens DB & applies WAL PRAGMAs before Frame 1 queries)
                 launch {
                     runCatching {
+                        // Opens readable WAL connection once cleanly (no PRAGMA optimize stall)
                         SiriSmsDatabase.prewarmWalEngine(appCtx)
                     }
                 }
-                // Lane 3: Instant Stores & Structural Ad-Shield Model
-                launch {
-                    runCatching {
-                        com.example.security.SmsAdBlockerEngine.warmModel(appCtx)
-                        com.example.data.PinnedItemsStore.ensureLoaded(appCtx)
-                        com.example.data.DraftMessageStore.ensureLoaded(appCtx)
-                        com.example.data.MessageReactionStore.ensureLoaded(appCtx)
+            }
+
+            // Stage 2: Lightweight auxiliary stores + Tier-2 full disk snapshot warm-up
+            launch {
+                runCatching {
+                    val prefs = com.example.security.SecurityPreferences(appCtx).getSnapshot()
+                    com.example.data.LiveSmsEventBus.updateCachedSettings(prefs)
+                    com.example.data.PinnedItemsStore.ensureLoaded(appCtx)
+                    com.example.data.DraftMessageStore.ensureLoaded(appCtx)
+                    com.example.data.MessageReactionStore.ensureLoaded(appCtx)
+                }
+            }
+            launch {
+                runCatching {
+                    val fullCached = com.example.data.SmsInstantCache.loadInstantSync(appCtx, VaultCryptoManager(appCtx))
+                    if (fullCached.isNotEmpty()) {
+                        val replied = fullCached
+                            .asSequence()
+                            .filter { it.direction == com.example.data.MessageDirection.OUTGOING && it.canonicalThreadKey.isNotBlank() }
+                            .map { it.canonicalThreadKey }
+                            .toSet()
+                        com.example.security.SmsAdBlockerEngine.seedConversationBehavior(replied)
                     }
                 }
-                // Lane 4: Preferences, SIM Telephony, RCS Network Monitor & Persistent OS Background Engine
-                launch {
-                    runCatching {
-                        val prefs = com.example.security.SecurityPreferences(appCtx).getSnapshot()
-                        com.example.data.LiveSmsEventBus.updateCachedSettings(prefs)
-                        com.example.service.SimCardManager.detectSimCards(appCtx)
-                        RcsChatEngine.ensureNetworkMonitorStarted(appCtx)
-                        BackgroundEngineScheduler.ensureScheduled(appCtx)
-                        if (prefs.alwaysAwakeEngineEnabled) {
-                            com.example.service.AlwaysAwakeEngineService.startIfPermitted(appCtx)
-                        }
+            }
+
+            // Stage 3: Deferred Telephony / RCS / Ad-Shield / OS Watchdog (never steals cold-start CPU/Binder!)
+            launch {
+                delay(1_600L)
+                runCatching {
+                    VaultCryptoManager.verifyRedundantBackupsIfNeeded(appCtx)
+                    com.example.security.SmsAdBlockerEngine.warmModel(appCtx)
+                    com.example.service.SimCardManager.detectSimCards(appCtx)
+                    RcsChatEngine.ensureNetworkMonitorStarted(appCtx)
+                    BackgroundEngineScheduler.ensureScheduled(appCtx)
+                    val prefs = com.example.data.LiveSmsEventBus.cachedSettings
+                        ?: com.example.security.SecurityPreferences(appCtx).getSnapshot()
+                    if (prefs.alwaysAwakeEngineEnabled) {
+                        com.example.service.AlwaysAwakeEngineService.startIfPermitted(appCtx)
                     }
                 }
             }
