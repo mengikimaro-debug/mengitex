@@ -644,6 +644,7 @@ private fun MengiTexAppRoot(
         if (!uiState.hasLoadedSettings || uiState.isLocked || autoSystemCheckedThisSession) return@LaunchedEffect
         autoSystemCheckedThisSession = true
         withFrameNanos { }
+        kotlinx.coroutines.delay(450L)
         val sysPrefs = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             context.getSharedPreferences("mengitex_auto_system_prefs", Context.MODE_PRIVATE)
         }
@@ -1447,7 +1448,7 @@ private fun MengiTexAppRoot(
                             scheduledCount = scheduledMessages.size,
                             trashCount = trashCount,
                             hiddenFilesCount = uiState.vaultStats.totalEncryptedFiles,
-                            totalMessagesCount = activeMessages.size,
+                            totalMessagesCount = maxOf(uiState.dbEngineStats.activeMessages, activeMessages.size),
                             isDefaultSmsApp = uiState.isDefaultSmsApp,
                             hasUpgradeAvailable = uiState.hasUpgradeAvailable,
                             latestUpgradeTag = uiState.latestUpgradeTag,

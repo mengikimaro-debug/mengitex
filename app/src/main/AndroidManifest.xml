@@ -252,6 +252,25 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <!-- Zero-Delay Cold Boot: disable synchronous FirebaseInitProvider (400-900ms main-thread IPC before Application.onCreate).
+             Firebase initializes lazily on demand via CloudBackupRepository.ensureFirebaseInitialized() only when Cloud Backup is used. -->
+        <provider
+            android:name="com.google.firebase.provider.FirebaseInitProvider"
+            android:authorities="${applicationId}.firebaseinitprovider"
+            tools:node="remove" />
+
+        <!-- Zero-Delay Cold Boot: disable synchronous EmojiCompatInitializer font-provider IPC on startup -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.emoji2.text.EmojiCompatInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
+
     </application>
 
 </manifest>

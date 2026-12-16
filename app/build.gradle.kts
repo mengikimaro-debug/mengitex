@@ -15,7 +15,7 @@ android {
   defaultConfig {
     val propVersionName = (project.findProperty("APP_VERSION_NAME") as String?)?.takeIf { it.isNotBlank() }
       ?: System.getenv("APP_VERSION_NAME")?.takeIf { it.isNotBlank() }
-      ?: "21.0.0"
+      ?: "22.0.0"
     val derivedVersionCode = propVersionName
       .trim()
       .removePrefix("v")
@@ -62,7 +62,8 @@ android {
   buildTypes {
     release {
       isCrunchPngs = false
-      isMinifyEnabled = false
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.

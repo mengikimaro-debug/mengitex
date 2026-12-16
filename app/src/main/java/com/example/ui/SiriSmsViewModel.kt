@@ -208,9 +208,12 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         )
     }
 
-    // Zero-I/O RAM check on Frame 0 (~0.001ms); disk snapshot decryption runs immediately on Dispatchers.IO.
-    private val initialInstantMessages: List<DecryptedSmsMessage> =
+    // Synchronize with MengiTexApplication's MAX_PRIORITY fast-boot thread (bounded <=45ms, typically 0–3ms)
+    // so Frame 0 ALWAYS renders actual SMS conversations & contacts instead of an empty skeleton!
+    private val initialInstantMessages: List<DecryptedSmsMessage> = run {
+        com.example.MengiTexApplication.awaitFastBootReady(maxWaitMs = 45L)
         SmsInstantCache.loadMemoryOnly()
+    }
     private val initialFastContacts: List<ContactItem> =
         SmsInstantCache.loadContactsMemoryOnly()
 
@@ -282,7 +285,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
     val allContacts: StateFlow<List<ContactItem>> = combine(
         flow {
             emit(emptyList())
-            delay(48L)
+            delay(if (initialFastContacts.isNotEmpty()) 320L else 120L)
             emitAll(repository.localContacts)
         }
             .flowOn(Dispatchers.IO),
@@ -629,8 +632,9 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
             if (loadedFast) {
-                // Single-frame 16ms yield so Compose paints Frame 1 at 120fps before full Room history streams in
-                delay(16L)
+                // Give Compose + RenderThread an uncontested 360ms window to finish Frame 0 & Frame 1
+                // at full 120fps BEFORE full Room WAL history (thousands of rows) streams in.
+                delay(360L)
             }
             repository.activeMessages.collect { fullList ->
                 if (fullList.isEmpty()) {
@@ -780,7 +784,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
             }
         }
 
-        // 1a-aux. Load instant contacts fast cache (~1.5ms), then auxiliary UI stores + fresh ContactsProvider sync
+        // 1a-aux. Load instant contacts fast cache (~1.5ms), then stagger auxiliary stores past Frame 1
         viewModelScope.launch(Dispatchers.IO) {
             if (_uiState.value.deviceContacts.isEmpty()) {
                 val cachedContacts = runCatching {
@@ -790,7 +794,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                     _uiState.update { it.copy(deviceContacts = cachedContacts) }
                 }
             }
-            delay(32L)
+            delay(280L)
             runCatching { PinnedItemsStore.ensureLoaded(appContext) }
             runCatching {
                 com.example.data.DraftMessageStore.ensureLoaded(appContext)
@@ -804,7 +808,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
             runCatching { MessageReactionStore.ensureLoaded(appContext) }
-            delay(48L)
+            delay(200L)
             if (_uiState.value.deviceContacts.isEmpty() && ContactsLoader.hasContactsPermission(appContext)) {
                 val quickContacts = runCatching { ContactsLoader.loadDeviceContacts(appContext) }.getOrDefault(emptyList())
                 if (quickContacts.isNotEmpty()) {
@@ -1078,7 +1082,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         }
         autoGuardianSaveJob?.cancel()
         autoGuardianSaveJob = viewModelScope.launch(Dispatchers.IO) {
-            delay(2200L)
+            delay(15_000L)
             if (_uiState.value.isBackupBusy || messages.isEmpty()) return@launch
             val savedSig = syncPrefs.getString("last_auto_guardian_sig", "")
             val savedAt = syncPrefs.getLong("last_auto_guardian_ms", 0L)
@@ -1724,10 +1728,11 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                     }
                 } else {
                     hasAutoSyncedPhoneSmsThisSession = true
-                    if (startupDeferHeavyQueries) delay(250L)
+                    if (startupDeferHeavyQueries) delay(1_200L)
                     syncNewDeviceSmsDelta(force = false)
                 }
             }
+            if (startupDeferHeavyQueries) delay(1_000L)
             refreshDatabaseEngineStatsAsync()
             } finally {
                 isEnvRefreshRunning = false

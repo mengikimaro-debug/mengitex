@@ -83,6 +83,24 @@ interface SiriSmsDao {
     )
     suspend fun getLatestActiveMessagePerPhonePaged(limit: Int, offset: Int): List<SmsMessageEntity>
 
+    // Single-shot indexed thread-head query (zero OFFSET re-scan loop!) backed by idx_sms_phone_latest
+    @Query(
+        """
+        SELECT * FROM sms_messages
+        WHERE id IN (
+            SELECT id FROM (
+                SELECT id, MAX(timestamp)
+                FROM sms_messages
+                WHERE isDeleted = 0 AND status != 'SCHEDULED'
+                GROUP BY phoneNumber
+            )
+        )
+        ORDER BY timestamp DESC, id DESC
+        LIMIT :limit
+        """
+    )
+    suspend fun getLatestActiveMessagePerPhoneOnce(limit: Int): List<SmsMessageEntity>
+
     // Indexed B-tree thread history query (sub-millisecond even on 600k+ SMS archives)
     @Query(
         """

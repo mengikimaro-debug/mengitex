@@ -33,7 +33,7 @@ data class DbMaintenanceReport(
         SavedContactEntity::class,
         SystemSyncStateEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class SiriSmsDatabase : RoomDatabase() {
@@ -107,6 +107,41 @@ abstract class SiriSmsDatabase : RoomDatabase() {
         }
 
         val MIGRATION_1_5: Migration = object : Migration(1, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                migrateSchemaToLatest(db)
+            }
+        }
+
+        val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `idx_sms_sig_cover` ON `sms_messages` (`isDeleted` ASC, `status` ASC, `isRead` ASC, `timestamp` DESC, `id` DESC)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `idx_sms_phone_latest` ON `sms_messages` (`isDeleted` ASC, `phoneNumber` ASC, `timestamp` DESC, `id` DESC)"
+                )
+            }
+        }
+
+        val MIGRATION_4_6: Migration = object : Migration(4, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                migrateSchemaToLatest(db)
+            }
+        }
+
+        val MIGRATION_3_6: Migration = object : Migration(3, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                migrateSchemaToLatest(db)
+            }
+        }
+
+        val MIGRATION_2_6: Migration = object : Migration(2, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                migrateSchemaToLatest(db)
+            }
+        }
+
+        val MIGRATION_1_6: Migration = object : Migration(1, 6) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 migrateSchemaToLatest(db)
             }
@@ -187,6 +222,8 @@ abstract class SiriSmsDatabase : RoomDatabase() {
             db.execSQL("DROP INDEX IF EXISTS `idx_sms_thread_latest`")
             db.execSQL("DROP INDEX IF EXISTS `idx_sms_phone`")
             db.execSQL("DROP INDEX IF EXISTS `idx_sms_contact_name`")
+            db.execSQL("DROP INDEX IF EXISTS `idx_sms_sig_cover`")
+            db.execSQL("DROP INDEX IF EXISTS `idx_sms_phone_latest`")
             db.execSQL("DROP INDEX IF EXISTS `idx_sms_deleted`")
             db.execSQL("DROP INDEX IF EXISTS `idx_contacts_phone`")
             db.execSQL("DROP INDEX IF EXISTS `idx_templates_active`")
@@ -230,6 +267,12 @@ abstract class SiriSmsDatabase : RoomDatabase() {
             )
             db.execSQL(
                 "CREATE INDEX IF NOT EXISTS `idx_sms_contact_name` ON `sms_messages` (`contactName`)"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `idx_sms_sig_cover` ON `sms_messages` (`isDeleted` ASC, `status` ASC, `isRead` ASC, `timestamp` DESC, `id` DESC)"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `idx_sms_phone_latest` ON `sms_messages` (`isDeleted` ASC, `phoneNumber` ASC, `timestamp` DESC, `id` DESC)"
             )
             db.execSQL(
                 "CREATE INDEX IF NOT EXISTS `idx_sms_deleted` ON `sms_messages` (`isDeleted` ASC, `deletedAt` DESC)"
@@ -327,7 +370,12 @@ abstract class SiriSmsDatabase : RoomDatabase() {
                         MIGRATION_4_5,
                         MIGRATION_3_5,
                         MIGRATION_2_5,
-                        MIGRATION_1_5
+                        MIGRATION_1_5,
+                        MIGRATION_5_6,
+                        MIGRATION_4_6,
+                        MIGRATION_3_6,
+                        MIGRATION_2_6,
+                        MIGRATION_1_6
                     )
                     .addCallback(object : Callback() {
                         override fun onOpen(db: SupportSQLiteDatabase) {

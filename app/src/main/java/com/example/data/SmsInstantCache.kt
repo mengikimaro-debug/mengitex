@@ -35,7 +35,7 @@ object SmsInstantCache {
     private const val CACHE_FILE_NAME = "mengitex_sms_instant_cache_v1.bin"
     private const val CACHE_BACKUP_FILE_NAME = "mengitex_sms_instant_cache_v1.bin.bak"
     private const val CACHE_META_PREFS = "mengitex_instant_cache_meta"
-    private const val KEY_FULL_FINGERPRINT = "full_fp_v1"
+    private const val KEY_FULL_FINGERPRINT = "full_fp_v3"
     private const val APP_STORAGE_DIR_NAME = "mengitex_app_storage"
     private const val CACHE_MAGIC = 0x4D545831 // "MTX1" (GZIP full archive)
     private const val CACHE_MAGIC_RAW = 0x4D545832 // "MTX2" (Zero-GZIP sub-2ms head snapshot)
@@ -44,8 +44,8 @@ object SmsInstantCache {
     private const val MAX_HEAD_RECENT_MESSAGES = 64
     private const val MAX_HEAD_SNAPSHOT_MESSAGES = 160
     private const val MAX_CACHED_CONTACTS = 5_000
-    private const val MAX_RECENT_MESSAGES = 2500
-    private const val MAX_TOTAL_SNAPSHOT_MESSAGES = 5000
+    private const val MAX_RECENT_MESSAGES = 350
+    private const val MAX_TOTAL_SNAPSHOT_MESSAGES = 750
 
     private val headDiskLock = Any()
     private val contactsDiskLock = Any()
@@ -381,7 +381,6 @@ object SmsInstantCache {
                 java.io.FileOutputStream(tmp).use { fos ->
                     fos.write(encrypted)
                     fos.flush()
-                    runCatching { fos.fd.sync() }
                 }
                 if (!tmp.renameTo(target)) {
                     target.writeBytes(encrypted)

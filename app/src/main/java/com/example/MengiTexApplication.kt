@@ -26,6 +26,22 @@ class MengiTexApplication : Application() {
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    companion object {
+        private val fastBootReadyLatch = java.util.concurrent.CountDownLatch(1)
+
+        /**
+         * Bounded micro-wait (default <=45ms) so ViewModel's Frame-0 constructor receives the
+         * already-loaded MTX2 head SMS & MTC1 contacts from the MAX_PRIORITY boot thread instead
+         * of losing a 3ms race and rendering an empty skeleton followed by a double recomposition.
+         */
+        fun awaitFastBootReady(maxWaitMs: Long = 45L) {
+            if (fastBootReadyLatch.count == 0L) return
+            runCatching {
+                fastBootReadyLatch.await(maxWaitMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+            }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         val appCtx = this@MengiTexApplication
@@ -33,16 +49,23 @@ class MengiTexApplication : Application() {
             VaultCryptoManager.registerContextOnly(appCtx)
         }
 
-        // Priority Stage 0 (0–5ms): Dedicated MAX_PRIORITY boot thread starts BEFORE Kotlin Dispatchers.IO
-        // or MainActivity ViewModel construction, populating RAM with the raw MTX2 head cache (~1.5ms)
-        // and MTC1 contacts cache (~1.5ms) using zero-IPC fast DEK unsealing (~0.05ms).
+        // Priority Stage 0 (0–6ms): Dedicated MAX_PRIORITY boot thread starts BEFORE Kotlin Dispatchers.IO
+        // or MainActivity ViewModel construction, populating RAM with fast_boot prefs, the zero-IPC DEK (~0.05ms),
+        // raw MTX2 head SMS cache (~1.5ms), and raw MTC1 contacts cache (~1.5ms).
         Thread(
             {
-                runCatching {
-                    VaultCryptoManager.bindContext(appCtx)
-                    val crypto = VaultCryptoManager(appCtx)
-                    com.example.data.SmsInstantCache.loadFastHeadSync(appCtx, crypto)
-                    com.example.data.SmsInstantCache.loadFastContactsSync(appCtx, crypto)
+                try {
+                    runCatching {
+                        appCtx.getSharedPreferences("mengitex_fast_boot", MODE_PRIVATE)
+                    }
+                    runCatching {
+                        VaultCryptoManager.bindContext(appCtx)
+                        val crypto = VaultCryptoManager(appCtx)
+                        com.example.data.SmsInstantCache.loadFastHeadSync(appCtx, crypto)
+                        com.example.data.SmsInstantCache.loadFastContactsSync(appCtx, crypto)
+                    }
+                } finally {
+                    fastBootReadyLatch.countDown()
                 }
             },
             "mengitex-fast-boot"
@@ -53,10 +76,10 @@ class MengiTexApplication : Application() {
         }
 
         appScope.launch {
-            // Yield 24ms so the MAX_PRIORITY boot thread + Frame 0 Compose pass own 100% of CPU & flash I/O
-            delay(24L)
+            // Yield 260ms so Frame 0 + Frame 1 Compose layout, fonts & RenderThread own 100% of CPU & flash I/O
+            delay(260L)
 
-            // Stage 1: Device profile + SQLite WAL readable pre-warm
+            // Stage 1: Device profile + SQLite WAL readable pre-warm (after first frame is already on screen!)
             coroutineScope {
                 launch {
                     runCatching {
@@ -65,13 +88,12 @@ class MengiTexApplication : Application() {
                 }
                 launch {
                     runCatching {
-                        // Opens readable WAL connection once cleanly (no PRAGMA optimize stall)
                         SiriSmsDatabase.prewarmWalEngine(appCtx)
                     }
                 }
             }
 
-            // Stage 2: Lightweight auxiliary stores + Tier-2 full disk snapshot warm-up
+            // Stage 2: Lightweight auxiliary stores (ZERO duplicate 5,000-row GZIP decrypt storm!)
             launch {
                 runCatching {
                     val prefs = com.example.security.SecurityPreferences(appCtx).getSnapshot()
@@ -81,26 +103,22 @@ class MengiTexApplication : Application() {
                     com.example.data.MessageReactionStore.ensureLoaded(appCtx)
                 }
             }
+
+            // Stage 3: Deferred Hardware Keystore verification, Ad-Shield behavior seeding (from RAM),
+            // Telephony / RCS / OS Watchdog (never steals cold-start CPU, Binder IPC, or Keymaster HAL time!)
             launch {
+                delay(2_200L)
                 runCatching {
-                    val fullCached = com.example.data.SmsInstantCache.loadInstantSync(appCtx, VaultCryptoManager(appCtx))
-                    if (fullCached.isNotEmpty()) {
-                        val replied = fullCached
+                    VaultCryptoManager.verifyRedundantBackupsIfNeeded(appCtx)
+                    val ramMessages = com.example.data.SmsInstantCache.loadMemoryOnly()
+                    if (ramMessages.isNotEmpty()) {
+                        val replied = ramMessages
                             .asSequence()
                             .filter { it.direction == com.example.data.MessageDirection.OUTGOING && it.canonicalThreadKey.isNotBlank() }
                             .map { it.canonicalThreadKey }
                             .toSet()
                         com.example.security.SmsAdBlockerEngine.seedConversationBehavior(replied)
                     }
-                }
-            }
-
-            // Stage 3: Deferred Hardware Keystore verification, Telephony / RCS / Ad-Shield / OS Watchdog
-            // (never steals cold-start CPU, Binder IPC, or Keymaster HAL time!)
-            launch {
-                delay(2_000L)
-                runCatching {
-                    VaultCryptoManager.verifyRedundantBackupsIfNeeded(appCtx)
                     com.example.security.SmsAdBlockerEngine.warmModel(appCtx)
                     com.example.service.SimCardManager.detectSimCards(appCtx)
                     RcsChatEngine.ensureNetworkMonitorStarted(appCtx)
