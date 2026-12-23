@@ -1279,7 +1279,7 @@ private fun LocalSnapshotRow(
             ) {
                 Text(s.btnRestore, style = MaterialTheme.typography.labelMedium)
             }
-            IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = onDelete) {
                 Icon(
                     Icons.Filled.DeleteOutline,
                     contentDescription = s.btnDelete,

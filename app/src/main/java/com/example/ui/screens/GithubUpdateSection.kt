@@ -1929,7 +1929,7 @@ private fun CompactActionIcon(
     IconButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.size(34.dp)
+        modifier = modifier
     ) {
         Icon(
             imageVector = icon,

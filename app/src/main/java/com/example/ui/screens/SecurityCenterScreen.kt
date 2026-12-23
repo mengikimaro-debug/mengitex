@@ -480,8 +480,8 @@ fun SecurityCenterScreen(
                     statusBadgeColor = MaterialTheme.colorScheme.secondary,
                     trailingAction = {
                         if (simExpanded) {
-                            IconButton(onClick = onRefreshSims, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                            IconButton(onClick = onRefreshSims) {
+                                Icon(Icons.Filled.Refresh, contentDescription = s.simCardTitle, modifier = Modifier.size(18.dp))
                             }
                         }
                     }

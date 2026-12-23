@@ -27,8 +27,10 @@ class ExampleUnitTest {
 
     @Test
     fun versionComparisonAndRepoNormalizationWork() {
-        assertEquals("22.0.0", BuildConfig.VERSION_NAME)
-        assertTrue(BuildConfig.VERSION_CODE >= 22_000_000)
+        assertEquals("23.0.0", BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE >= 23_000_000)
+        assertTrue(GithubUpdateChecker.isRemoteVersionNewer("22.0.0", "v23.0.0"))
+        assertFalse(GithubUpdateChecker.isRemoteVersionNewer("23.0.0", "v22.0.0"))
         assertTrue(GithubUpdateChecker.isRemoteVersionNewer("21.0.0", "v22.0.0"))
         assertFalse(GithubUpdateChecker.isRemoteVersionNewer("22.0.0", "v21.0.0"))
         assertTrue(GithubUpdateChecker.isRemoteVersionNewer("20.0.0", "v21.0.0"))
@@ -456,6 +458,7 @@ class ExampleUnitTest {
         val allParts = com.example.ui.components.defaultSystemParts()
         assertEquals(8, allParts.size)
         assertEquals(8, com.example.ui.components.SystemUpgradeAllState().totalParts)
+        assertTrue(defaultProfile.compactTierCacheBadge.contains("MB"))
         assertTrue(com.example.ui.components.MengiMotion.SPATIAL_FAST_STIFFNESS > com.example.ui.components.MengiMotion.SPATIAL_DEFAULT_STIFFNESS)
         assertTrue(com.example.ui.components.MengiMotion.SPATIAL_BOUNCY_DAMPING < com.example.ui.components.MengiMotion.SPATIAL_DEFAULT_DAMPING)
     }

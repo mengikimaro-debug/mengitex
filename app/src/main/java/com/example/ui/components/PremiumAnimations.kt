@@ -78,7 +78,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * MengiTex v19 Material 3 Expressive Fluid Motion Engine:
+ * MengiTex v23 Material 3 Expressive Fluid Motion Engine:
  * Interruptible spring physics for 60–120 FPS spatial slides, tactile presses, and organic reveals.
  */
 val MengiEmphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
@@ -86,12 +86,12 @@ val MengiEmphasizedAccelerate = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)
 val MengiStandardEasing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)
 
 object MengiMotion {
-    const val SPATIAL_FAST_DAMPING = 0.82f
-    const val SPATIAL_FAST_STIFFNESS = 520f
+    const val SPATIAL_FAST_DAMPING = 0.80f
+    const val SPATIAL_FAST_STIFFNESS = 560f
     const val SPATIAL_DEFAULT_DAMPING = 0.84f
     const val SPATIAL_DEFAULT_STIFFNESS = 380f
-    const val SPATIAL_BOUNCY_DAMPING = 0.68f
-    const val SPATIAL_BOUNCY_STIFFNESS = 420f
+    const val SPATIAL_BOUNCY_DAMPING = 0.66f
+    const val SPATIAL_BOUNCY_STIFFNESS = 440f
 
     fun <T> spatialFast() = spring<T>(
         dampingRatio = SPATIAL_FAST_DAMPING,
@@ -140,6 +140,18 @@ fun mengiPopScaleExit(): ExitTransition =
         targetScale = 0.90f,
         animationSpec = tween(135, easing = MengiEmphasizedAccelerate)
     ) + fadeOut(animationSpec = tween(115, easing = MengiEmphasizedAccelerate))
+
+fun mengiModalSlideEnter(): EnterTransition =
+    slideInVertically(
+        animationSpec = MengiMotion.intOffsetSpatialFast(),
+        initialOffsetY = { it / 6 }
+    ) + fadeIn(animationSpec = tween(190, easing = MengiEmphasizedDecelerate))
+
+fun mengiModalSlideExit(): ExitTransition =
+    slideOutVertically(
+        animationSpec = tween(160, easing = MengiEmphasizedAccelerate),
+        targetOffsetY = { it / 7 }
+    ) + fadeOut(animationSpec = tween(130, easing = MengiEmphasizedAccelerate))
 
 /**
  * Silky soft press-scale clickable modifier with native ripple & interruptible spring rebound.

@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.provider.Telephony
 import androidx.core.content.ContextCompat
@@ -4217,6 +4218,11 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         partId: SystemPartId,
         allowAutoOtaInstall: Boolean = false
     ): Pair<String, String> {
+        val stepStartedAt = SystemClock.elapsedRealtime()
+        fun withLatency(label: String): String {
+            val ms = (SystemClock.elapsedRealtime() - stepStartedAt).coerceAtLeast(1L)
+            return "$label • ${ms}ms"
+        }
         updateSystemPartStage(
             partId = partId,
             stage = SystemPartUpgradeStage.UPGRADING,
@@ -4251,8 +4257,8 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 val isDefault = _uiState.value.isDefaultSmsApp
                 val roleLabelSw = if (isDefault) "Chaguo-msingi" else "SIM $simsCount"
                 val roleLabelEn = if (isDefault) "Default SMS" else "$simsCount SIMs"
-                val dSw = if (rearmedAlarms > 0) "$roleLabelSw • Kengele $rearmedAlarms • BG OK" else "$roleLabelSw • BG Tayari"
-                val dEn = if (rearmedAlarms > 0) "$roleLabelEn • $rearmedAlarms alarms • BG OK" else "$roleLabelEn • BG Ready"
+                val dSw = withLatency(if (rearmedAlarms > 0) "$roleLabelSw • Kengele $rearmedAlarms • BG OK" else "$roleLabelSw • BG Tayari")
+                val dEn = withLatency(if (rearmedAlarms > 0) "$roleLabelEn • $rearmedAlarms alarms • BG OK" else "$roleLabelEn • BG Ready")
                 updateSystemPartStage(
                     partId,
                     if (stepOk) SystemPartUpgradeStage.UPGRADED else SystemPartUpgradeStage.ATTENTION,
@@ -4275,9 +4281,11 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                     )
                     true
                 }.getOrDefault(false)
-                val msgCount = _activeMessages.value.size
-                val dSw = if (syncOk) "SMS $msgCount zimeunganishwa" else "SMS $msgCount (Kagua ruhusa)"
-                val dEn = if (syncOk) "$msgCount SMS synced" else "$msgCount SMS (Check sync)"
+                val trueVaultCount = runCatching {
+                    repository.countActiveMessagesOnce()
+                }.getOrDefault(0).coerceAtLeast(_activeMessages.value.size)
+                val dSw = withLatency(if (syncOk) "SMS $trueVaultCount zimeunganishwa" else "SMS $trueVaultCount (Kagua ruhusa)")
+                val dEn = withLatency(if (syncOk) "$trueVaultCount SMS synced" else "$trueVaultCount SMS (Check sync)")
                 updateSystemPartStage(
                     partId,
                     if (syncOk) SystemPartUpgradeStage.UPGRADED else SystemPartUpgradeStage.ATTENTION,
@@ -4312,8 +4320,8 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 val totalContacts = allContacts.value.size
                 val totalPins = PinnedItemsStore.pinnedChats.value.size + PinnedItemsStore.pinnedMessages.value.size
                 val totalReactions = MessageReactionStore.reactions.value.size
-                val dSw = "Anwani $totalContacts • Pin $totalPins • Emoji $totalReactions"
-                val dEn = "$totalContacts contacts • $totalPins pins • $totalReactions emoji"
+                val dSw = withLatency("Anwani $totalContacts • Pin $totalPins • Emoji $totalReactions")
+                val dEn = withLatency("$totalContacts contacts • $totalPins pins • $totalReactions emoji")
                 updateSystemPartStage(partId, SystemPartUpgradeStage.UPGRADED, dSw, dEn)
                 dSw to dEn
             }
@@ -4344,8 +4352,8 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                         )
                     }.getOrDefault(0)
                 }
-                val dSw = if (sweptAds > 0) "Matangazo $sweptAds yamezuiwa" else "Kinga & Arifa tayari"
-                val dEn = if (sweptAds > 0) "$sweptAds ads swept • Alerts OK" else "Ad-Shield & Channels OK"
+                val dSw = withLatency(if (sweptAds > 0) "Matangazo $sweptAds yamezuiwa" else "Kinga & Arifa tayari")
+                val dEn = withLatency(if (sweptAds > 0) "$sweptAds ads swept • Alerts OK" else "Ad-Shield & Channels OK")
                 updateSystemPartStage(partId, SystemPartUpgradeStage.UPGRADED, dSw, dEn)
                 dSw to dEn
             }
@@ -4387,16 +4395,20 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                 val integrityOk = (report?.integrityOk ?: true) && cryptoOk
                 val filesCount = _uiState.value.vaultStats.totalEncryptedFiles
                 val tierLabel = if (isEnglish()) refreshedProfile.tier.labelEn else refreshedProfile.tier.labelSw
-                val dSw = if (integrityOk) {
-                    "AES & WAL OK • $tierLabel • Faili $filesCount"
-                } else {
-                    "Kagua DB/AES • Faili $filesCount"
-                }
-                val dEn = if (integrityOk) {
-                    "AES & WAL OK • $tierLabel • $filesCount files"
-                } else {
-                    "Check DB/AES • $filesCount files"
-                }
+                val dSw = withLatency(
+                    if (integrityOk) {
+                        "AES & WAL OK • $tierLabel • Faili $filesCount"
+                    } else {
+                        "Kagua DB/AES • Faili $filesCount"
+                    }
+                )
+                val dEn = withLatency(
+                    if (integrityOk) {
+                        "AES & WAL OK • $tierLabel • $filesCount files"
+                    } else {
+                        "Check DB/AES • $filesCount files"
+                    }
+                )
                 updateSystemPartStage(
                     partId,
                     if (integrityOk) SystemPartUpgradeStage.UPGRADED else SystemPartUpgradeStage.ATTENTION,
@@ -4415,21 +4427,25 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                     val sizeLabel = GithubUpdateChecker.formatByteSize(report.summary.totalStorageBytes)
                         .ifBlank { "0 KB" }
                     val cleaned = report.tempFilesCleaned + report.corruptedArchivesPruned
-                    val dSw = if (cleaned > 0) {
-                        "$sizeLabel • XML ${report.validXmlArchives} • Imesafishwa $cleaned"
-                    } else {
-                        "$sizeLabel • XML ${report.validXmlArchives} salama"
-                    }
-                    val dEn = if (cleaned > 0) {
-                        "$sizeLabel • ${report.validXmlArchives} XML • Cleaned $cleaned"
-                    } else {
-                        "$sizeLabel • ${report.validXmlArchives} XML verified"
-                    }
+                    val dSw = withLatency(
+                        if (cleaned > 0) {
+                            "$sizeLabel • XML ${report.validXmlArchives} • Imesafishwa $cleaned"
+                        } else {
+                            "$sizeLabel • XML ${report.validXmlArchives} salama"
+                        }
+                    )
+                    val dEn = withLatency(
+                        if (cleaned > 0) {
+                            "$sizeLabel • ${report.validXmlArchives} XML • Cleaned $cleaned"
+                        } else {
+                            "$sizeLabel • ${report.validXmlArchives} XML verified"
+                        }
+                    )
                     updateSystemPartStage(partId, SystemPartUpgradeStage.UPGRADED, dSw, dEn)
                     dSw to dEn
                 } else {
-                    val dSw = "Hifadhi ya App tayari"
-                    val dEn = "App Storage ready"
+                    val dSw = withLatency("Hifadhi ya App tayari")
+                    val dEn = withLatency("App Storage ready")
                     updateSystemPartStage(partId, SystemPartUpgradeStage.ATTENTION, dSw, dEn)
                     dSw to dEn
                 }
@@ -4456,16 +4472,20 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                     RcsNetworkTransport.OFFLINE, null -> "Offline"
                 }
                 val isOnline = snap?.isDataOnline == true
-                val dSw = if (isOnline) {
-                    "$netLabelSw • RCS & HTTP/2 OK"
-                } else {
-                    "$netLabelSw • SMS Tayari"
-                }
-                val dEn = if (isOnline) {
-                    "$netLabelEn • RCS & HTTP/2 Ready"
-                } else {
-                    "$netLabelEn • SMS Ready"
-                }
+                val dSw = withLatency(
+                    if (isOnline) {
+                        "$netLabelSw • RCS & HTTP/2 OK"
+                    } else {
+                        "$netLabelSw • SMS Tayari"
+                    }
+                )
+                val dEn = withLatency(
+                    if (isOnline) {
+                        "$netLabelEn • RCS & HTTP/2 Ready"
+                    } else {
+                        "$netLabelEn • SMS Ready"
+                    }
+                )
                 updateSystemPartStage(partId, SystemPartUpgradeStage.UPGRADED, dSw, dEn)
                 dSw to dEn
             }
@@ -4560,7 +4580,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /**
-     * Upgrades/refreshes a single targeted system subsystem on demand from the 6-Part Matrix.
+     * Upgrades/refreshes a single targeted system subsystem on demand from the 8-Part Matrix.
      */
     fun upgradeSingleSystemPart(partId: SystemPartId) {
         recordUserInteraction()
@@ -4595,14 +4615,16 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /**
-     * Unified "Upgrade System All Parts" (Boresha Sehemu Zote 6) engine:
-     * Executes live step-by-step upgrades across all 6 core MengiTex subsystems:
+     * Unified "Upgrade System All Parts" (Boresha Sehemu Zote 8) engine:
+     * Executes live step-by-step upgrades with real latency telemetry across all 8 core MengiTex subsystems:
      * 1. SIM, Telephony Roles, Alarms & Background JobScheduler
-     * 2. Phone SMS Delta Sync, ContentObserver Bridge & Thread Index
+     * 2. Phone SMS Delta Sync, ContentObserver Bridge & Full SQLite Vault Count
      * 3. Device Contacts, Pinned Chats & Emoji Reactions Store
      * 4. Ad-Blocker Sweep & Notification Channels
      * 5. Hardware Profile, SQLite WAL Optimize/Quick-Check, AES-256 Vault & Instant Cache
-     * 6. Live GitHub OTA & Android PackageInstaller Auto-Update
+     * 6. App Storage & XML Vault Integrity Maintenance
+     * 7. RCS Network Monitor & HTTP/2 Connection Pool
+     * 8. Live GitHub OTA & Android PackageInstaller Auto-Update
      */
     fun upgradeAllSystemsNow(
         onDone: ((String) -> Unit)? = null,

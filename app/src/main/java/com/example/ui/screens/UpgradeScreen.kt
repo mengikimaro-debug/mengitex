@@ -978,10 +978,9 @@ fun UpgradeScreen(
                         appStorageSummary.xmlArchiveCount,
                         isSw
                     ) {
-                        val cacheMb = kotlin.math.abs(deviceProfile.sqliteCacheSizeKb) / 1024
                         listOf(
                             (if (isSw) "Injini DB" else "SQLite Engine") to dbEngineStats.journalMode.ifBlank { "WAL • TURBO" },
-                            (if (isSw) "Kasi ya Simu" else "Perf Tier") to "${deviceProfile.tier.code} • ${cacheMb}MB",
+                            (if (isSw) "Kasi ya Simu" else "Perf Tier") to deviceProfile.compactTierCacheBadge,
                             (if (isSw) "App Storage" else "App Storage") to "$liveStorageSize • ${appStorageSummary.xmlArchiveCount} XML"
                         )
                     }

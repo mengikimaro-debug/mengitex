@@ -1112,7 +1112,7 @@ private fun ComposeContactQuickPopDialog(
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+                    IconButton(onClick = onDismiss) {
                         Icon(Icons.Filled.Close, contentDescription = s.btnClose, modifier = Modifier.size(18.dp))
                     }
                 }

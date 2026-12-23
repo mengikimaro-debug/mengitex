@@ -76,6 +76,12 @@ data class DevicePerformanceProfile(
                 "$availRamMb MB"
             }
         }
+
+    val compactCacheMb: Int
+        get() = kotlin.math.abs(sqliteCacheSizeKb) / 1024
+
+    val compactTierCacheBadge: String
+        get() = "${tier.code} • ${compactCacheMb}MB"
 }
 
 object DevicePerformanceEngine {

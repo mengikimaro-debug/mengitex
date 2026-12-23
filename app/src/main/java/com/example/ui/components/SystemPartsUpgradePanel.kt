@@ -337,14 +337,19 @@ fun SystemPartsUpgradePanel(
 
             // Primary 1-Tap Upgrade All Parts Pill Action
             val ctaEnabled = !state.isRunning && !isBusyExternal
+            val ctaBg by animateColorAsState(
+                targetValue = if (allUpgraded) primaryContainer else primaryColor,
+                animationSpec = tween(260, easing = MengiEmphasizedDecelerate),
+                label = "system_parts_cta_bg"
+            )
             Surface(
                 shape = RoundedCornerShape(50),
-                color = if (allUpgraded) primaryContainer else primaryColor,
+                color = ctaBg,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(50))
-                    .clickable(enabled = ctaEnabled, onClick = onUpgradeAllParts)
+                    .premiumBounceClickable(enabled = ctaEnabled, pressedScale = 0.975f, onClick = onUpgradeAllParts)
                     .testTag("system_parts_upgrade_all_cta")
             ) {
                 Row(
@@ -547,7 +552,7 @@ fun CompactSystemPartsStrip(
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(14.dp))
-            .clickable(enabled = enabled && !state.isRunning, onClick = onUpgradeAllParts)
+            .premiumBounceClickable(enabled = enabled && !state.isRunning, pressedScale = 0.975f, onClick = onUpgradeAllParts)
             .testTag("settings_github_upgrade_all_systems_button")
     ) {
         Column(
