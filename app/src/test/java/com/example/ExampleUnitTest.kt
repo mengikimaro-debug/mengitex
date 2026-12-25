@@ -27,8 +27,10 @@ class ExampleUnitTest {
 
     @Test
     fun versionComparisonAndRepoNormalizationWork() {
-        assertEquals("23.0.0", BuildConfig.VERSION_NAME)
-        assertTrue(BuildConfig.VERSION_CODE >= 23_000_000)
+        assertEquals("24.0.0", BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE >= 24_000_000)
+        assertTrue(GithubUpdateChecker.isRemoteVersionNewer("23.0.0", "v24.0.0"))
+        assertFalse(GithubUpdateChecker.isRemoteVersionNewer("24.0.0", "v23.0.0"))
         assertTrue(GithubUpdateChecker.isRemoteVersionNewer("22.0.0", "v23.0.0"))
         assertFalse(GithubUpdateChecker.isRemoteVersionNewer("23.0.0", "v22.0.0"))
         assertTrue(GithubUpdateChecker.isRemoteVersionNewer("21.0.0", "v22.0.0"))
@@ -541,5 +543,14 @@ class ExampleUnitTest {
         assertEquals(sample.first().body, decoded.first().body)
         assertEquals(sample.last().contactName, decoded.last().contactName)
         assertEquals(sample.last().canonicalThreadKey, decoded.last().canonicalThreadKey)
+    }
+
+    @Test
+    fun typographyUsesAndroidSystemFonts() {
+        assertEquals(androidx.compose.ui.text.font.FontFamily.Default, com.example.ui.theme.OutfitFontFamily)
+        assertEquals(androidx.compose.ui.text.font.FontFamily.Default, com.example.ui.theme.PlusJakartaSansFontFamily)
+        assertEquals(androidx.compose.ui.text.font.FontFamily.Monospace, com.example.ui.theme.JetBrainsMonoFontFamily)
+        assertEquals(androidx.compose.ui.text.font.FontFamily.Default, com.example.ui.theme.SiriSmsTypography.bodyLarge.fontFamily)
+        assertEquals(androidx.compose.ui.text.font.FontFamily.Default, com.example.ui.theme.SiriSmsTypography.titleLarge.fontFamily)
     }
 }

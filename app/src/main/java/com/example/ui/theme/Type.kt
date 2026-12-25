@@ -2,34 +2,25 @@ package com.example.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import com.example.R
 
 /**
- * Android Vision Matte Typography System:
- * - Outfit: Crisp geometric display face for titles, headers, and menu items.
- * - Plus Jakarta Sans: Clean, legible modern sans-serif for messages, labels, and controls.
- * - JetBrains Mono: Crisp tabular monospace reserved for codes and diagnostics.
+ * Android System Typography:
+ * Follows the device's active Android system font (including user-selected system font styles
+ * and native font weights) across every screen, header, message bubble, and control.
  */
-val OutfitFontFamily = FontFamily(
-    Font(R.font.outfit, FontWeight.Normal)
-)
+val OutfitFontFamily: FontFamily = FontFamily.Default
 
-val PlusJakartaSansFontFamily = FontFamily(
-    Font(R.font.plus_jakarta_sans, FontWeight.Normal)
-)
+val PlusJakartaSansFontFamily: FontFamily = FontFamily.Default
 
-val JetBrainsMonoFontFamily = FontFamily(
-    Font(R.font.jetbrains_mono, FontWeight.Normal)
-)
+val JetBrainsMonoFontFamily: FontFamily = FontFamily.Monospace
 
 // Seamless compatibility aliases
-val SyneFontFamily = OutfitFontFamily
-val BricolageFontFamily = OutfitFontFamily
-val SpaceGroteskFontFamily = PlusJakartaSansFontFamily
+val SyneFontFamily: FontFamily = FontFamily.Default
+val BricolageFontFamily: FontFamily = FontFamily.Default
+val SpaceGroteskFontFamily: FontFamily = FontFamily.Default
 
 val SiriSmsTypography = Typography(
     displayLarge = TextStyle(
