@@ -60,6 +60,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -1209,18 +1210,23 @@ private fun MengiTexAppRoot(
                                         )
 
                                         DrawerDestination.NONE -> {
-                                            Column(
-                                                modifier = Modifier
-                                                    .fillMaxSize()
+                                            Box(
+                                                modifier = Modifier.fillMaxSize(),
+                                                contentAlignment = Alignment.TopCenter
                                             ) {
-                                                // Solaris Silk Airy Luxury Designer Header
-                                                Row(
+                                                Column(
                                                     modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .padding(start = 22.dp, end = 18.dp, top = 14.dp, bottom = 8.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.SpaceBetween
+                                                        .fillMaxSize()
+                                                        .widthIn(max = 680.dp)
                                                 ) {
+                                                    // Clean Balanced Header
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 6.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.SpaceBetween
+                                                    ) {
                                                     AnimatedContent(
                                                         targetState = uiState.selectedTab,
                                                         transitionSpec = {
@@ -1381,13 +1387,14 @@ private fun MengiTexAppRoot(
                                                     }
                                                 }
 
-                                                // Stable Slim 2-tab Floating Capsule Bottom Bar (Messages & Contacts)
-                                                PremiumBottomNavBar(
-                                                    selectedTab = uiState.selectedTab,
-                                                    messagesLabel = s.tabMessages,
-                                                    contactsLabel = s.tabContacts,
-                                                    onSelectTab = viewModel::selectTab
-                                                )
+                                                    // Stable Slim 2-tab Floating Capsule Bottom Bar (Messages & Contacts)
+                                                    PremiumBottomNavBar(
+                                                        selectedTab = uiState.selectedTab,
+                                                        messagesLabel = s.tabMessages,
+                                                        contactsLabel = s.tabContacts,
+                                                        onSelectTab = viewModel::selectTab
+                                                    )
+                                                }
                                             }
                                         }
                                         }

@@ -30,7 +30,7 @@ val LocalSecurityLevel = staticCompositionLocalOf { 4 }
 val LocalAuroraBrighterGlow = staticCompositionLocalOf { false }
 
 /**
- * Explicit static indicator of whether the fixed Black Mamba Dark scheme is active.
+ * Explicit static indicator of whether the fixed Jet Smoke Black Dark scheme is active.
  */
 val LocalIsDarkTheme = staticCompositionLocalOf { true }
 

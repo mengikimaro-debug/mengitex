@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -72,8 +73,10 @@ import com.example.service.ContactsLoader
 import com.example.service.MengiCallBridge
 import com.example.ui.components.NextGenGradientFab
 import com.example.ui.components.NextGenIconOrb
+import com.example.ui.components.OneUiListDivider
 import com.example.ui.components.mengiPopScaleEnter
 import com.example.ui.components.mengiPopScaleExit
+import com.example.ui.components.oneUiGroupedItemShape
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.OutfitFontFamily
@@ -140,8 +143,8 @@ fun ContactsScreen(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 104.dp),
-            verticalArrangement = Arrangement.spacedBy(9.dp)
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 112.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
 
             if (!hasContactsPermission) {
@@ -191,7 +194,7 @@ fun ContactsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 8.dp),
+                        .padding(top = 2.dp, bottom = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -205,11 +208,20 @@ fun ContactsScreen(
                                 if (isSearching) MaterialTheme.colorScheme.surfaceContainerHigh
                                 else MaterialTheme.colorScheme.surfaceContainerLowest
                             )
+                            .border(
+                                width = 1.dp,
+                                color = if (isSearching) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+                                },
+                                shape = searchShape
+                            )
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                .padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
@@ -226,7 +238,9 @@ fun ContactsScreen(
                                         style = MaterialTheme.typography.bodyMedium.copy(
                                             fontFamily = PlusJakartaSansFontFamily
                                         ),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                                 BasicTextField(
@@ -240,6 +254,7 @@ fun ContactsScreen(
                                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .padding(vertical = 8.dp)
                                         .testTag("contacts_search_input")
                                 )
                             }
@@ -248,17 +263,17 @@ fun ContactsScreen(
                                 enter = mengiPopScaleEnter(),
                                 exit = mengiPopScaleExit()
                             ) {
-                                IconButton(
-                                    onClick = { updateSearch("") },
-                                    modifier = Modifier.size(24.dp)
-                                ) {
+                                IconButton(onClick = { updateSearch("") }) {
                                     Icon(
                                         imageVector = Icons.Filled.Close,
-                                        contentDescription = null,
+                                        contentDescription = s.btnClose,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(16.dp)
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
+                            }
+                            if (search.isEmpty()) {
+                                Spacer(modifier = Modifier.width(6.dp))
                             }
                         }
                     }
@@ -350,7 +365,7 @@ fun ContactsScreen(
                     items = filtered,
                     key = { _, it -> it.id },
                     contentType = { _, _ -> "contact_row" }
-                ) { _, contact ->
+                ) { index, contact ->
                     val isSelected = remember(contact.phoneNumber, selectedNorms) {
                         selectedNorms.contains(ContactsLoader.normalizePhone(contact.phoneNumber))
                     }
@@ -359,7 +374,7 @@ fun ContactsScreen(
                     } else {
                         MaterialTheme.colorScheme.surfaceContainerLowest
                     }
-                    val rowShape = RoundedCornerShape(24.dp)
+                    val rowShape = oneUiGroupedItemShape(index, filtered.size, cornerRadius = 24.dp)
                     val avatarShape = CircleShape
                     val (avatarBg, avatarFg) = remember(contact.phoneNumber, isDark) {
                         android17AvatarColors(contact.phoneNumber, isDark)
@@ -383,133 +398,121 @@ fun ContactsScreen(
                             )
                             .testTag("contacts_tab_item_${contact.id}")
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.BottomEnd,
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(
                                 modifier = Modifier
-                                    .clip(avatarShape)
-                                    .clickable { onToggleRecipient(contact) }
-                                    .testTag("contacts_select_avatar_${contact.id}")
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Box(
+                                    contentAlignment = Alignment.BottomEnd,
                                     modifier = Modifier
-                                        .size(50.dp)
                                         .clip(avatarShape)
-                                        .background(if (isSelected) MaterialTheme.colorScheme.primary else avatarBg),
-                                    contentAlignment = Alignment.Center
+                                        .clickable { onToggleRecipient(contact) }
+                                        .testTag("contacts_select_avatar_${contact.id}")
                                 ) {
-                                    Text(
-                                        text = initials,
-                                        style = MaterialTheme.typography.titleSmall.copy(
-                                            fontFamily = OutfitFontFamily,
-                                            fontWeight = FontWeight.Bold
-                                        ),
-                                        color = if (isSelected) MaterialTheme.colorScheme.onPrimary else avatarFg
-                                    )
-                                }
-                                if (isSelected) {
                                     Box(
                                         modifier = Modifier
-                                            .size(19.dp)
+                                            .size(46.dp)
+                                            .clip(avatarShape)
+                                            .background(if (isSelected) MaterialTheme.colorScheme.primary else avatarBg),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = initials,
+                                            style = MaterialTheme.typography.titleSmall.copy(
+                                                fontFamily = OutfitFontFamily,
+                                                fontWeight = FontWeight.Bold
+                                            ),
+                                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else avatarFg
+                                        )
+                                    }
+                                    if (isSelected) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(18.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.primary),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Check,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onPrimary,
+                                                modifier = Modifier.size(11.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = contact.name,
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontFamily = OutfitFontFamily,
+                                            fontWeight = FontWeight.SemiBold
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = contact.phoneNumber,
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            fontFamily = JetBrainsMonoFontFamily
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        MengiCallBridge.launchCall(context, contact.phoneNumber, contact.name)
+                                    },
+                                    modifier = Modifier.testTag("contacts_call_${contact.id}")
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(38.dp)
                                             .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primary),
+                                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Filled.Check,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onPrimary,
-                                            modifier = Modifier.size(11.dp)
+                                            imageVector = Icons.Filled.Call,
+                                            contentDescription = s.convProfileCall,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                                IconButton(
+                                    onClick = { onQuickMessageSingle(contact) },
+                                    modifier = Modifier.testTag("contacts_quick_sms_${contact.id}")
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.primaryContainer),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Sms,
+                                            contentDescription = s.contactsQuickSms,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
                                 }
                             }
-                            Spacer(modifier = Modifier.width(13.dp))
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Text(
-                                    text = contact.name,
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontFamily = OutfitFontFamily,
-                                        fontWeight = FontWeight.Bold
-                                    ),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = contact.phoneNumber,
-                                    style = MaterialTheme.typography.bodySmall.copy(
-                                        fontFamily = JetBrainsMonoFontFamily
-                                    ),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            IconButton(
-                                onClick = {
-                                    MengiCallBridge.launchCall(context, contact.phoneNumber, contact.name)
-                                },
-                                modifier = Modifier.testTag("contacts_call_${contact.id}")
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Call,
-                                        contentDescription = s.convProfileCall,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                            IconButton(
-                                onClick = { inspectedContact = contact },
-                                modifier = Modifier.testTag("contacts_view_details_${contact.id}")
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.AccountCircle,
-                                        contentDescription = s.contactDetailsViewProfileCd,
-                                        tint = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-                            IconButton(
-                                onClick = { onQuickMessageSingle(contact) },
-                                modifier = Modifier.testTag("contacts_quick_sms_${contact.id}")
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primaryContainer),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Sms,
-                                        contentDescription = s.contactsQuickSms,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
+                            if (index < filtered.lastIndex) {
+                                OneUiListDivider(startIndent = 72.dp, endIndent = 16.dp)
                             }
                         }
                     }

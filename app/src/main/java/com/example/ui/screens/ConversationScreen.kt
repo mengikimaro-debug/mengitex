@@ -98,6 +98,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -2051,6 +2052,7 @@ fun ConversationScreen(
                         )
                         Box(
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .size(44.dp)
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(attachBg)
@@ -2090,7 +2092,8 @@ fun ConversationScreen(
                                 onScheduleSms = {
                                     onScheduleDraft(draftText)
                                 },
-                                onDismiss = { showAttachmentSheet = false }
+                                onDismiss = { showAttachmentSheet = false },
+                                isSecretBurnArmed = isSecretBurnArmed
                             )
                         }
                     }

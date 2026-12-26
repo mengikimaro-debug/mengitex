@@ -25,8 +25,10 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +42,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -721,123 +724,117 @@ fun InboxAndReportsScreen(
     ) {
         LazyColumn(
             state = listState,
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 112.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 112.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
             modifier = Modifier.fillMaxSize()
         ) {
-            // 0. Curated Circular "Recent Orbit" Contact Strip (Bespoke Designer Story-Style Quick Access)
-            if (trimmedQuery.isEmpty() && activeFilter == InboxFilter.ALL && conversations.isNotEmpty()) {
-                item(key = "inbox_active_deck_rail", contentType = "active_deck") {
-                    val quickThreads = remember(conversations) { conversations.take(8) }
-                    val unreadRingColor = MaterialTheme.colorScheme.primary
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+            // 1. Clean Search Bar Capsule (Search-first messaging hierarchy)
+            item(key = "inbox_search_pill", contentType = "search_pill") {
+                val searchShape = RoundedCornerShape(50)
+                val isSearching = searchQuery.isNotEmpty()
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp)
+                        .heightIn(min = 50.dp)
+                        .clip(searchShape)
+                        .background(
+                            if (isSearching) MaterialTheme.colorScheme.surfaceContainerHigh
+                            else MaterialTheme.colorScheme.surfaceContainerLowest
+                        )
+                        .border(
+                            width = 1.dp,
+                            color = if (isSearching) {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+                            },
+                            shape = searchShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        items(quickThreads, key = { "deck_${it.normalizedPhone}" }) { quick ->
-                            val (qBg, qFg) = remember(quick.normalizedPhone, isDarkTheme) {
-                                android17AvatarColors(quick.normalizedPhone, isDarkTheme)
-                            }
-                            val shortLabel = remember(quick.displayName) {
-                                quick.displayName.trim().substringBefore(" ").take(10)
-                            }
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier
-                                    .width(62.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .clickable { onOpenConversation(quick.displayName, quick.phoneNumber) }
-                                    .padding(vertical = 2.dp)
-                            ) {
-                                Box(modifier = Modifier.size(58.dp)) {
-                                    // Solid matte ring for quick contacts (no wireframe border)
-                                    Box(
-                                        modifier = Modifier
-                                            .size(56.dp)
-                                            .align(Alignment.Center)
-                                            .clip(CircleShape)
-                                            .background(
-                                                if (quick.unreadCount > 0) unreadRingColor
-                                                else MaterialTheme.colorScheme.surfaceContainerHigh
-                                            )
-                                            .padding(3.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .clip(CircleShape)
-                                                .background(qBg),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                text = extractInitials(quick.displayName),
-                                                style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = qFg
-                                            )
-                                        }
-                                    }
-                                    if (quick.unreadCount > 0) {
-                                        Box(
-                                            modifier = Modifier
-                                                .align(Alignment.BottomEnd)
-                                                .background(MaterialTheme.colorScheme.background, CircleShape)
-                                                .padding(1.8.dp)
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .clip(CircleShape)
-                                                    .background(MaterialTheme.colorScheme.primary)
-                                                    .padding(horizontal = 5.dp, vertical = 1.dp)
-                                            ) {
-                                                Text(
-                                                    text = if (quick.unreadCount > 9) "9+" else "${quick.unreadCount}",
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = MaterialTheme.colorScheme.onPrimary
-                                                )
-                                            }
-                                        }
-                                    } else if (quick.isPinned) {
-                                        Box(
-                                            modifier = Modifier
-                                                .align(Alignment.BottomEnd)
-                                                .background(MaterialTheme.colorScheme.background, CircleShape)
-                                                .padding(1.5.dp)
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(16.dp)
-                                                    .clip(CircleShape)
-                                                    .background(MaterialTheme.colorScheme.tertiaryContainer),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Filled.PushPin,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.tertiary,
-                                                    modifier = Modifier.size(10.dp).rotate(45f)
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = null,
+                            tint = if (isSearching) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (searchQuery.isEmpty()) {
                                 Text(
-                                    text = shortLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (quick.unreadCount > 0) FontWeight.SemiBold else FontWeight.Medium,
-                                    color = if (quick.unreadCount > 0) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    text = s.convSearchHint,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
+                            BasicTextField(
+                                value = searchQuery,
+                                onValueChange = {
+                                    updateSearchQuery(it)
+                                    if (it.isBlank()) searchScope = SearchScope.ALL
+                                },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                    color = MaterialTheme.colorScheme.onSurface
+                                ),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 8.dp)
+                                    .testTag("conversations_search_input")
+                            )
+                        }
+                        if (trimmedQuery.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(MaterialTheme.colorScheme.primary)
+                                    .padding(horizontal = 9.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = s.searchMatchesCount(totalMatches),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onPrimary
+                                )
+                            }
+                        }
+                        AnimatedVisibility(
+                            visible = searchQuery.isNotEmpty(),
+                            enter = mengiPopScaleEnter(),
+                            exit = mengiPopScaleExit()
+                        ) {
+                            IconButton(
+                                onClick = {
+                                    updateSearchQuery("")
+                                    searchScope = SearchScope.ALL
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = s.btnClose,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                        if (searchQuery.isEmpty()) {
+                            Spacer(modifier = Modifier.width(6.dp))
                         }
                     }
                 }
             }
 
-            // 1. Matte Android Vision Segmented Filter Control
+            // 2. Matte Android Segmented Filter Control
             if (trimmedQuery.isEmpty()) {
                 item(key = "inbox_filter_or_scope_pills", contentType = "filter_pills") {
                     val activeFilterIdx = visibleFilters.indexOf(activeFilter).coerceAtLeast(0)
@@ -846,14 +843,20 @@ fun InboxAndReportsScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(46.dp)
+                            .padding(bottom = 12.dp)
+                            .height(44.dp)
                             .clip(ribbonShape)
                             .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                            .border(
+                                width = 1.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                                shape = ribbonShape
+                            )
                     ) {
                         BoxWithConstraints(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(4.dp)
+                                .padding(3.dp)
                         ) {
                             val segW = maxWidth / visibleFilters.size.toFloat()
                             val glideOffset by animateDpAsState(
@@ -913,95 +916,6 @@ fun InboxAndReportsScreen(
                                         )
                                     }
                                 }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 2. Matte Android M3 Search Bar Capsule
-            item(key = "inbox_search_pill", contentType = "search_pill") {
-                val searchShape = RoundedCornerShape(50)
-                val isSearching = searchQuery.isNotEmpty()
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(searchShape)
-                        .background(
-                            if (isSearching) MaterialTheme.colorScheme.surfaceContainerHigh
-                            else MaterialTheme.colorScheme.surfaceContainerLowest
-                        )
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Search,
-                            contentDescription = null,
-                            tint = if (isSearching) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(19.dp)
-                        )
-                        Box(modifier = Modifier.weight(1f)) {
-                            if (searchQuery.isEmpty()) {
-                                Text(
-                                    text = s.convSearchHint,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            BasicTextField(
-                                value = searchQuery,
-                                onValueChange = {
-                                    updateSearchQuery(it)
-                                    if (it.isBlank()) searchScope = SearchScope.ALL
-                                },
-                                singleLine = true,
-                                textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                    color = MaterialTheme.colorScheme.onSurface
-                                ),
-                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("conversations_search_input")
-                            )
-                        }
-                        if (trimmedQuery.isNotEmpty()) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(MaterialTheme.colorScheme.primary)
-                                    .padding(horizontal = 9.dp, vertical = 3.dp)
-                            ) {
-                                Text(
-                                    text = s.searchMatchesCount(totalMatches),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onPrimary
-                                )
-                            }
-                        }
-                        AnimatedVisibility(
-                            visible = searchQuery.isNotEmpty(),
-                            enter = mengiPopScaleEnter(),
-                            exit = mengiPopScaleExit()
-                        ) {
-                            IconButton(
-                                onClick = {
-                                    updateSearchQuery("")
-                                    searchScope = SearchScope.ALL
-                                },
-                                modifier = Modifier.size(24.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Close,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
-                                )
                             }
                         }
                     }
@@ -1362,10 +1276,11 @@ fun InboxAndReportsScreen(
                     contentType = { _, _ -> "conversation_row" }
                 ) { index, thread ->
                     val isThreadSelected = thread.normalizedPhone in selectedThreadKeys
+                    val groupedShape = oneUiGroupedItemShape(index, visibleConversations.size, cornerRadius = 24.dp)
                     PremiumConversationRow(
                         thread = thread,
-                        rowShape = RoundedCornerShape(20.dp),
-                        showBottomDivider = false,
+                        rowShape = groupedShape,
+                        showBottomDivider = index < visibleConversations.lastIndex,
                         highlightQuery = trimmedQuery,
                         isSelected = isThreadSelected,
                         isSelectionMode = isSelectionMode,
@@ -1780,7 +1695,6 @@ private fun PremiumConversationRow(
     val highlightColor = MaterialTheme.colorScheme.primary
     val highlightBg = MaterialTheme.colorScheme.primaryContainer
 
-    val cardShape = RoundedCornerShape(24.dp)
     val avatarShape = CircleShape
     val targetRowBg = when {
         isSelected -> MaterialTheme.colorScheme.primaryContainer
@@ -1798,7 +1712,7 @@ private fun PremiumConversationRow(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(cardShape)
+            .clip(rowShape)
             .background(rowBg)
             .combinedClickable(
                 onClick = onClick,
@@ -1806,12 +1720,13 @@ private fun PremiumConversationRow(
             )
             .testTag("conversation_row_${thread.normalizedPhone}")
     ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 13.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(13.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Smooth Circular Matte Avatar with Animated Selection Checkmark
             Box(
@@ -1834,7 +1749,7 @@ private fun PremiumConversationRow(
                 ) { selected ->
                     Box(
                         modifier = Modifier
-                            .size(52.dp)
+                            .size(48.dp)
                             .clip(avatarShape)
                             .background(if (selected) MaterialTheme.colorScheme.primary else avatarBg),
                         contentAlignment = Alignment.Center
@@ -2112,6 +2027,10 @@ private fun PremiumConversationRow(
                     }
                 }
             }
+        }
+        if (showBottomDivider) {
+            OneUiListDivider(startIndent = 74.dp, endIndent = 16.dp)
+        }
         }
     }
 }

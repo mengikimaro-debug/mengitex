@@ -346,7 +346,42 @@ class BackgroundSyncJobService : JobService() {
                 val report = SiriSmsDatabase.runMaintenanceOptimize(appCtx)
                 runCatching { backupManager.verifyAndMaintainAppStorageXmlVault() }
                 runCatching { GithubUpdateChecker.pruneStaleDownloadArtifacts(appCtx) }
-                runCatching { RcsChatEngine.refreshNetworkSnapshot(appCtx) }
+                val netSnapshot = runCatching { RcsChatEngine.refreshNetworkSnapshot(appCtx) }.getOrNull()
+                if (prefs.githubAutoCheckUpdates && netSnapshot?.isDataOnline == true && !GithubUpdateChecker.isAutoUpdateActive()) {
+                    runCatching {
+                        val checkRes = GithubUpdateChecker.checkLatestRelease(
+                            context = appCtx,
+                            rawRepoInput = prefs.githubUpdateRepo,
+                            channel = prefs.githubUpdateChannel
+                        )
+                        if (checkRes is GithubUpdateCheckResult.Success) {
+                            val rel = checkRes.latestRelease
+                            runCatching {
+                                SecurityPreferences(appCtx).saveGithubReleaseCheckSnapshot(
+                                    checkedMillis = System.currentTimeMillis(),
+                                    latestTag = rel.tagName,
+                                    releaseName = rel.releaseName,
+                                    releaseNotes = rel.bodyNotes,
+                                    releaseUrl = rel.htmlUrl,
+                                    apkUrl = rel.apkAssetUrl.orEmpty(),
+                                    apkName = rel.apkAssetName.orEmpty(),
+                                    apkSizeBytes = rel.apkSizeBytes,
+                                    publishedAt = rel.publishedAt
+                                )
+                            }
+                            val apkUrl = rel.apkAssetUrl.orEmpty()
+                            val hasValidApk = apkUrl.startsWith("https://", ignoreCase = true) ||
+                                apkUrl.startsWith("http://", ignoreCase = true)
+                            if (checkRes.isNewerAvailable &&
+                                hasValidApk &&
+                                GithubUpdateChecker.canRequestPackageInstalls(appCtx) &&
+                                !GithubUpdateChecker.hasAutoTriggeredForTag(rel.tagName)
+                            ) {
+                                GithubUpdateChecker.performAutoSystemUpdate(appCtx, rel)
+                            }
+                        }
+                    }
+                }
                 repo.recordSystemSyncState(
                     context = appCtx,
                     smsSynced = syncedSms,

@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -118,8 +119,9 @@ fun SecurityDrawerContent(
         shape = popShape,
         color = drawerSolidBg,
         contentColor = drawerTitleColor,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp
+        border = BorderStroke(1.dp, drawerCardBorder.copy(alpha = 0.7f)),
+        tonalElevation = 1.dp,
+        shadowElevation = 4.dp
     ) {
         Column(
             modifier = Modifier
@@ -421,18 +423,6 @@ fun SecurityDrawerContent(
                 )
                 DrawerSubtleDivider(borderColor = drawerCardBorder)
                 DrawerActionTile(
-                    icon = Icons.Filled.SystemUpdate,
-                    title = s.drawerUpgrade,
-                    subtitle = if (hasUpgradeAvailable && latestUpgradeTag.isNotBlank()) latestUpgradeTag else null,
-                    badgeText = if (hasUpgradeAvailable) s.drawerUpgradeAvailableBadge else null,
-                    accentColor = if (hasUpgradeAvailable) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
-                    titleColor = drawerTitleColor,
-                    subColor = drawerSubColor,
-                    testTag = "drawer_upgrade_button",
-                    onClick = { onNavigateDestination(DrawerDestination.UPGRADE) }
-                )
-                DrawerSubtleDivider(borderColor = drawerCardBorder)
-                DrawerActionTile(
                     icon = Icons.Filled.Settings,
                     title = s.drawerSettings,
                     subtitle = null,
@@ -443,6 +433,110 @@ fun SecurityDrawerContent(
                     testTag = "drawer_settings_button",
                     onClick = { onNavigateDestination(DrawerDestination.SETTINGS) }
                 )
+            }
+
+            // Featured Standalone Update Spotlight Card
+            val updateAccent = if (hasUpgradeAvailable) {
+                MaterialTheme.colorScheme.tertiary
+            } else {
+                MaterialTheme.colorScheme.primary
+            }
+            val updateOnAccent = if (hasUpgradeAvailable) {
+                MaterialTheme.colorScheme.onTertiary
+            } else {
+                MaterialTheme.colorScheme.onPrimary
+            }
+            val cleanTag = latestUpgradeTag.trim().removePrefix("v").removePrefix("V")
+            val autoUpdateLabel = when {
+                hasUpgradeAvailable && cleanTag.isNotBlank() -> "v$cleanTag • ${s.drawerUpgradeAvailableBadge}"
+                settings.githubAutoCheckUpdates && cleanTag.isNotBlank() -> "v$cleanTag • Auto"
+                settings.githubAutoCheckUpdates -> "Auto-update"
+                cleanTag.isNotBlank() -> "v$cleanTag"
+                else -> s.drawerUpgrade
+            }
+
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = drawerCardBg,
+                border = BorderStroke(
+                    1.dp,
+                    if (hasUpgradeAvailable) updateAccent.copy(alpha = 0.45f) else drawerCardBorder
+                ),
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .premiumBounceClickable {
+                        onNavigateDestination(DrawerDestination.UPGRADE)
+                    }
+                    .testTag("drawer_upgrade_button")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    UpgradeOrbitalCore(
+                        accentColor = updateAccent,
+                        isUpdateAvailable = hasUpgradeAvailable,
+                        isBusy = false,
+                        isCompleted = false,
+                        progressFraction = 0f,
+                        diameter = 42.dp,
+                        showTicks = false,
+                        showPercentText = false
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = s.drawerUpgrade,
+                            fontFamily = OutfitFontFamily,
+                            fontSize = 15.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = drawerTitleColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = autoUpdateLabel,
+                            fontFamily = PlusJakartaSansFontFamily,
+                            fontSize = 12.5.sp,
+                            lineHeight = 16.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = drawerSubColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (hasUpgradeAvailable) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = updateAccent
+                        ) {
+                            Text(
+                                text = s.drawerUpgradeAvailableBadge,
+                                fontFamily = OutfitFontFamily,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = updateOnAccent,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            )
+                        }
+                    } else {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = drawerSubColor,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(6.dp))

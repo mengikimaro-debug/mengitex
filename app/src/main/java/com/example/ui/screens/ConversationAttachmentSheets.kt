@@ -6,6 +6,8 @@ import android.provider.OpenableColumns
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +29,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContactPhone
 import androidx.compose.material.icons.filled.Description
@@ -37,6 +41,7 @@ import androidx.compose.material.icons.filled.ScheduleSend
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -71,10 +76,14 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.example.data.ContactItem
+import com.example.ui.components.MengiEmphasizedDecelerate
+import com.example.ui.components.premiumBounceClickable
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.android17AvatarColors
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 data class PendingAttachment(
     val uri: Uri,
@@ -229,8 +238,9 @@ fun buildSearchHighlightedText(
 
 /**
  * Left-Side `+` Floating Bento Deck Pop View inside ConversationScreen:
- * - Clean solid matte floating card matching the conversation theme seamlessly
- * - Compact header with close button + 2 rows of crisp squircle action tiles with clear labels
+ * - Spacious matte M3 Expressive card with crisp hairline outline and header bar
+ * - 3x2 balanced Bento grid with large icon medallions, staggered spring pop-in,
+ *   tactile rebound on press, and live armed badge for Secret SMS
  */
 @Composable
 fun ConversationAttachmentPopView(
@@ -240,11 +250,13 @@ fun ConversationAttachmentPopView(
     onOpenTemplates: () -> Unit,
     onToggleSecret: () -> Unit,
     onScheduleSms: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    isSecretBurnArmed: Boolean = false
 ) {
     val s = LocalAppStrings.current
     val density = LocalDensity.current
-    val verticalOffsetPx = remember(density) { with(density) { 54.dp.roundToPx() } }
+    val verticalOffsetPx = remember(density) { with(density) { 58.dp.roundToPx() } }
+    val risePx = remember(density) { with(density) { 14.dp.toPx() } }
 
     val popAnim = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
@@ -252,14 +264,15 @@ fun ConversationAttachmentPopView(
         popAnim.animateTo(
             targetValue = 1f,
             animationSpec = spring(
-                dampingRatio = 0.74f,
+                dampingRatio = 0.72f,
                 stiffness = Spring.StiffnessMedium
             )
         )
     }
 
-    val deckBg = MaterialTheme.colorScheme.surface
-    val tileBg = MaterialTheme.colorScheme.surfaceContainerHigh
+    val deckBg = MaterialTheme.colorScheme.surfaceContainerLowest
+    val deckBorder = MaterialTheme.colorScheme.outlineVariant
+    val tileBg = MaterialTheme.colorScheme.surfaceContainerLow
 
     Popup(
         alignment = Alignment.BottomStart,
@@ -268,121 +281,199 @@ fun ConversationAttachmentPopView(
         properties = PopupProperties(focusable = true)
     ) {
         Surface(
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(28.dp),
             color = deckBg,
+            border = BorderStroke(1.dp, deckBorder),
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
             modifier = Modifier
-                .width(218.dp)
+                .width(308.dp)
                 .graphicsLayer {
                     val p = popAnim.value
-                    scaleX = 0.88f + 0.12f * p
-                    scaleY = 0.88f + 0.12f * p
+                    scaleX = 0.86f + 0.14f * p
+                    scaleY = 0.86f + 0.14f * p
+                    translationY = risePx * (1f - p)
                     alpha = p.coerceIn(0f, 1f)
-                    transformOrigin = TransformOrigin(0.10f, 1f)
+                    transformOrigin = TransformOrigin(0.08f, 1f)
                 }
                 .testTag("attach_left_pop_view")
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(7.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
+                    .padding(bottom = 12.dp)
             ) {
+                // Crisp minimal header bar
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    AttachBentoTile(
-                        icon = Icons.Filled.PhotoLibrary,
-                        label = s.attachPhoto,
-                        tileBg = tileBg,
-                        iconBg = MaterialTheme.colorScheme.primaryContainer,
-                        iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        onClick = {
-                            onDismiss()
-                            onPickPhoto()
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("attach_option_photo")
-                    )
-                    AttachBentoTile(
-                        icon = Icons.Filled.Description,
-                        label = s.attachDocument,
-                        tileBg = tileBg,
-                        iconBg = MaterialTheme.colorScheme.secondaryContainer,
-                        iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
-                        onClick = {
-                            onDismiss()
-                            onPickDocument()
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("attach_option_document")
-                    )
-                    AttachBentoTile(
-                        icon = Icons.Filled.ContactPhone,
-                        label = s.attachContactNumber,
-                        tileBg = tileBg,
-                        iconBg = MaterialTheme.colorScheme.tertiaryContainer,
-                        iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
-                        onClick = {
-                            onDismiss()
-                            onPickContactNumber()
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("attach_option_number")
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(9.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.AttachFile,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        Text(
+                            text = s.attachSheetTitle,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontFamily = OutfitFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = s.btnClose,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    thickness = 0.75.dp,
+                    color = deckBorder
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    AttachBentoTile(
-                        icon = Icons.Filled.ViewAgenda,
-                        label = s.attachTemplate,
-                        tileBg = tileBg,
-                        iconBg = MaterialTheme.colorScheme.secondaryContainer,
-                        iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
-                        onClick = {
-                            onDismiss()
-                            onOpenTemplates()
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("attach_option_template")
-                    )
-                    AttachBentoTile(
-                        icon = Icons.Filled.LocalFireDepartment,
-                        label = s.attachSecretSms,
-                        tileBg = tileBg,
-                        iconBg = MaterialTheme.colorScheme.errorContainer,
-                        iconTint = MaterialTheme.colorScheme.onErrorContainer,
-                        onClick = {
-                            onDismiss()
-                            onToggleSecret()
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("attach_option_secret")
-                    )
-                    AttachBentoTile(
-                        icon = Icons.Filled.ScheduleSend,
-                        label = s.attachScheduleSms,
-                        tileBg = tileBg,
-                        iconBg = MaterialTheme.colorScheme.primaryContainer,
-                        iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        onClick = {
-                            onDismiss()
-                            onScheduleSms()
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("attach_option_schedule")
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        AttachBentoTile(
+                            index = 0,
+                            icon = Icons.Filled.PhotoLibrary,
+                            label = s.attachPhoto,
+                            tileBg = tileBg,
+                            iconBg = MaterialTheme.colorScheme.primaryContainer,
+                            iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            onClick = {
+                                onDismiss()
+                                onPickPhoto()
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("attach_option_photo")
+                        )
+                        AttachBentoTile(
+                            index = 1,
+                            icon = Icons.Filled.Description,
+                            label = s.attachDocument,
+                            tileBg = tileBg,
+                            iconBg = MaterialTheme.colorScheme.secondaryContainer,
+                            iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            onClick = {
+                                onDismiss()
+                                onPickDocument()
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("attach_option_document")
+                        )
+                        AttachBentoTile(
+                            index = 2,
+                            icon = Icons.Filled.ContactPhone,
+                            label = s.attachContactNumber,
+                            tileBg = tileBg,
+                            iconBg = MaterialTheme.colorScheme.primaryContainer,
+                            iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            onClick = {
+                                onDismiss()
+                                onPickContactNumber()
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("attach_option_number")
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        AttachBentoTile(
+                            index = 3,
+                            icon = Icons.Filled.ViewAgenda,
+                            label = s.attachTemplate,
+                            tileBg = tileBg,
+                            iconBg = MaterialTheme.colorScheme.secondaryContainer,
+                            iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            onClick = {
+                                onDismiss()
+                                onOpenTemplates()
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("attach_option_template")
+                        )
+                        AttachBentoTile(
+                            index = 4,
+                            icon = Icons.Filled.LocalFireDepartment,
+                            label = s.attachSecretSms,
+                            tileBg = if (isSecretBurnArmed) MaterialTheme.colorScheme.tertiaryContainer else tileBg,
+                            iconBg = if (isSecretBurnArmed) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.errorContainer,
+                            iconTint = if (isSecretBurnArmed) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onErrorContainer,
+                            isActive = isSecretBurnArmed,
+                            borderColor = if (isSecretBurnArmed) MaterialTheme.colorScheme.tertiary else Color.Transparent,
+                            onClick = {
+                                onDismiss()
+                                onToggleSecret()
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("attach_option_secret")
+                        )
+                        AttachBentoTile(
+                            index = 5,
+                            icon = Icons.Filled.ScheduleSend,
+                            label = s.attachScheduleSms,
+                            tileBg = tileBg,
+                            iconBg = MaterialTheme.colorScheme.primaryContainer,
+                            iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            onClick = {
+                                onDismiss()
+                                onScheduleSms()
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("attach_option_schedule")
+                        )
+                    }
                 }
             }
         }
@@ -391,53 +482,91 @@ fun ConversationAttachmentPopView(
 
 @Composable
 private fun AttachBentoTile(
+    index: Int,
     icon: ImageVector,
     label: String,
     tileBg: Color,
     iconBg: Color,
     iconTint: Color,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isActive: Boolean = false,
+    borderColor: Color = Color.Transparent
 ) {
+    val revealAlpha = remember { Animatable(0f) }
+    val revealShift = remember { Animatable(12f) }
+    LaunchedEffect(Unit) {
+        if (index > 0) delay(index * 20L)
+        launch {
+            revealAlpha.animateTo(1f, tween(160, easing = MengiEmphasizedDecelerate))
+        }
+        launch {
+            revealShift.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium))
+        }
+    }
+
+    val tileShape = RoundedCornerShape(20.dp)
     Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
+        shape = tileShape,
         color = tileBg,
-        modifier = modifier.heightIn(min = 52.dp)
+        border = if (borderColor != Color.Transparent) BorderStroke(1.2.dp, borderColor) else null,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        modifier = modifier
+            .heightIn(min = 84.dp)
+            .graphicsLayer {
+                alpha = revealAlpha.value
+                translationY = revealShift.value
+            }
+            .clip(tileShape)
+            .premiumBounceClickable(pressedScale = 0.94f, onClick = onClick)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 3.dp, vertical = 5.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(26.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(iconBg),
-                contentAlignment = Alignment.Center
-            ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            if (isActive) {
                 Icon(
-                    imageVector = icon,
-                    contentDescription = label,
-                    tint = iconTint,
-                    modifier = Modifier.size(15.dp)
+                    imageVector = Icons.Filled.CheckCircle,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.tertiary,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(7.dp)
+                        .size(14.dp)
                 )
             }
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontFamily = OutfitFontFamily,
-                    fontSize = 11.5.sp,
-                    lineHeight = 13.sp,
-                    fontWeight = FontWeight.Bold
-                ),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp, vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(iconBg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = label,
+                        tint = iconTint,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontFamily = OutfitFontFamily,
+                        fontSize = 12.sp,
+                        lineHeight = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = if (isActive) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }

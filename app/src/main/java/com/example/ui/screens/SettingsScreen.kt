@@ -6,6 +6,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -180,7 +182,7 @@ fun SettingsScreen(
             when (settings.themeMode) {
                 AppThemeMode.SYSTEM -> if (isSwLang) "Mfumo" else "System"
                 AppThemeMode.LIGHT -> if (isSwLang) "Mwanga" else "Light"
-                AppThemeMode.DARK -> "Black Mamba"
+                AppThemeMode.DARK -> "Jet Smoke Black"
             }
         )
         if (settings.dimLightEnabled) {
@@ -208,76 +210,17 @@ fun SettingsScreen(
             onBack = onBack
         )
 
-        val overviewCardBg = MaterialTheme.colorScheme.surfaceContainerLowest
-
-        LazyColumn(
+        Box(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            contentAlignment = Alignment.TopCenter
         ) {
-            // Top Compact Matte Summary Strip (Version, Theme & Shield Status)
-            item(key = "settings_overview_banner") {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = overviewCardBg,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.VerifiedUser,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                text = "MengiTex",
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    fontFamily = OutfitFontFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 15.sp
-                                ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.primary
-                        ) {
-                            Text(
-                                text = "v${BuildConfig.VERSION_NAME}",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 11.5.sp
-                                ),
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 680.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
             // ── CATEGORY 1: DISPLAY & LANGUAGE ──────────────────────────────────────────────
             item(key = "settings_cat_display") {
                 SettingsCategoryHeader(
@@ -341,7 +284,7 @@ fun SettingsScreen(
                                 ),
                                 Triple(
                                     AppThemeMode.DARK,
-                                    "Black Mamba",
+                                    "Jet Smoke Black",
                                     "settings_theme_dark"
                                 )
                             )
@@ -378,13 +321,14 @@ fun SettingsScreen(
                                         Text(
                                             text = label,
                                             fontFamily = OutfitFontFamily,
-                                            fontSize = 14.sp,
-                                            lineHeight = 18.sp,
+                                            fontSize = 12.5.sp,
+                                            lineHeight = 15.sp,
                                             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                                             color = pillFg,
-                                            maxLines = 1,
+                                            maxLines = 2,
                                             overflow = TextOverflow.Ellipsis,
-                                            textAlign = TextAlign.Center
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
                                         )
                                     }
                                 }
@@ -430,7 +374,7 @@ fun SettingsScreen(
                             )
                         }
 
-                        AnimatedVisibility(
+                        androidx.compose.animation.AnimatedVisibility(
                             visible = settings.dimLightEnabled,
                             enter = mengiExpandEnter(),
                             exit = mengiExpandExit()
@@ -1280,27 +1224,16 @@ fun SettingsScreen(
                 }
             }
 
-            // 7. Adaptive Hardware Performance & Internal Database Engine
+            // 7. Background & Sync Controls (essentials only)
             item(key = "settings_engine_db_card") {
                 StaggeredEntrance(index = 6) {
-                    val tierBadge = if (isSwLang) deviceProfile.tier.labelSw else deviceProfile.tier.labelEn
-                    val dbSizeLabel = remember(dbEngineStats.dbSizeBytes) {
-                        val bytes = dbEngineStats.dbSizeBytes
-                        when {
-                            bytes >= 1024L * 1024L -> String.format("%.2f MB", bytes / (1024.0 * 1024.0))
-                            bytes >= 1024L -> "${bytes / 1024L} KB"
-                            else -> "$bytes B"
-                        }
-                    }
-                    val systemSyncActive = dbEngineStats.isSmsBridgeActive || dbEngineStats.isContactsBridgeActive
-
                     SettingsSectionCard(
                         icon = Icons.Filled.Storage,
-                        title = if (isSwLang) "Mfumo wa Simu & Database" else "Device Engine & Database",
+                        title = if (isSwLang) "Mfumo & Ufanisi" else "Background & Sync",
                         accent = MaterialTheme.colorScheme.primary,
                         expanded = engineDbExpanded,
                         onToggleExpand = { engineDbExpanded = !engineDbExpanded },
-                        statusBadge = tierBadge,
+                        statusBadge = null,
                         statusBadgeColor = MaterialTheme.colorScheme.primary,
                         headerTestTag = "settings_engine_db_header"
                     ) {
@@ -1308,115 +1241,6 @@ fun SettingsScreen(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            val engineWellBg = MaterialTheme.colorScheme.surfaceContainer
-
-                            // Hardware Capability Banner
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = engineWellBg,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.Speed,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                            Text(
-                                                text = deviceProfile.deviceModel,
-                                                fontFamily = OutfitFontFamily,
-                                                fontSize = 15.5.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        Surface(
-                                            shape = RoundedCornerShape(50),
-                                            color = MaterialTheme.colorScheme.primaryContainer
-                                        ) {
-                                            Text(
-                                                text = tierBadge,
-                                                fontFamily = OutfitFontFamily,
-                                                fontSize = 11.5.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Internal Database & Android System Bridge Metrics Grid
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                SettingsMetricTile(
-                                    value = "${dbEngineStats.totalMessages}",
-                                    label = if (isSwLang) "Jumbe DB" else "DB Messages",
-                                    modifier = Modifier.weight(1f)
-                                )
-                                SettingsMetricTile(
-                                    value = "${dbEngineStats.systemContactsCount + dbEngineStats.localContacts}",
-                                    label = if (isSwLang) "Mawasiliano" else "Contacts",
-                                    modifier = Modifier.weight(1f)
-                                )
-                                SettingsMetricTile(
-                                    value = dbSizeLabel,
-                                    label = if (dbEngineStats.integrityOk) {
-                                        if (isSwLang) "Afya: Imara" else "Health: OK"
-                                    } else {
-                                        if (isSwLang) "Kagua DB" else "Check DB"
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-
-                            // Android System Live Sync Indicator
-                            SettingsStatusRow(
-                                icon = Icons.Filled.Memory,
-                                title = if (isSwLang) "Usawazishaji (SMS & Contacts)" else "Live Sync (SMS & Contacts)",
-                                statusText = if (systemSyncActive) {
-                                    if (isSwLang) "IMEUNGANISHWA" else "LIVE"
-                                } else {
-                                    if (isSwLang) "TAYARI" else "READY"
-                                }
-                            )
-
-                            // Background & Always-Awake 24/7 Engine Status
-                            val bgReady = backgroundStatus.isAlwaysAwakeServiceRunning ||
-                                backgroundStatus.isPeriodicJobScheduled ||
-                                backgroundStatus.isContentTriggerArmed
-                            SettingsStatusRow(
-                                icon = Icons.Filled.VerifiedUser,
-                                title = if (isSwLang) "Background & Ulinzi" else "Background Engine",
-                                statusText = when {
-                                    backgroundStatus.isAlwaysAwakeServiceRunning ->
-                                        if (isSwLang) "MACHO 24/7" else "AWAKE 24/7"
-                                    bgReady -> if (isSwLang) "IMEWASHWA" else "ACTIVE"
-                                    else -> if (isSwLang) "TAYARI" else "READY"
-                                }
-                            )
-
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1510,6 +1334,7 @@ fun SettingsScreen(
                 }
             }
         }
+        }
     }
 }
 
@@ -1518,121 +1343,16 @@ private fun SettingsCategoryHeader(
     text: String,
     modifier: Modifier = Modifier
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = modifier.padding(horizontal = 6.dp, vertical = 4.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .width(14.dp)
-                .height(3.5.dp)
-                .clip(RoundedCornerShape(50))
-                .background(MaterialTheme.colorScheme.primary)
-        )
-        Text(
-            text = text.uppercase(),
-            fontFamily = OutfitFontFamily,
-            fontSize = 12.5.sp,
-            lineHeight = 16.sp,
-            letterSpacing = 0.9.sp,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary
-        )
-    }
-}
-
-@Composable
-private fun SettingsMetricTile(
-    value: String,
-    label: String,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        shape = RoundedCornerShape(15.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = modifier
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            Text(
-                text = value,
-                fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 16.sp,
-                lineHeight = 20.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = label,
-                fontFamily = PlusJakartaSansFontFamily,
-                fontSize = 12.sp,
-                lineHeight = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-@Composable
-private fun SettingsStatusRow(
-    icon: ImageVector,
-    title: String,
-    statusText: String
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.weight(1f)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp)
-            )
-            Text(
-                text = title,
-                fontFamily = PlusJakartaSansFontFamily,
-                fontSize = 14.sp,
-                lineHeight = 18.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Spacer(modifier = Modifier.width(8.dp))
-        Surface(
-            shape = RoundedCornerShape(50),
-            color = MaterialTheme.colorScheme.primary
-        ) {
-            Text(
-                text = statusText,
-                fontFamily = OutfitFontFamily,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.5.dp)
-            )
-        }
-    }
+    Text(
+        text = text.uppercase(),
+        fontFamily = OutfitFontFamily,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        letterSpacing = 0.8.sp,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 2.dp)
+    )
 }
 
 @Composable
@@ -1654,11 +1374,13 @@ private fun SettingsSectionCard(
         animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
         label = "settings_card_chevron"
     )
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(cardShape)
-            .background(cardBg)
+    Surface(
+        shape = cardShape,
+        color = cardBg,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(

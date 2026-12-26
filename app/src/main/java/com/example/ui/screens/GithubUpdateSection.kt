@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -12,6 +13,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -69,6 +71,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -81,6 +84,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -103,8 +107,9 @@ import com.example.service.GithubUpdateChannel
 import com.example.service.GithubUpdateCheckResult
 import com.example.service.GithubUpdateChecker
 import com.example.service.PackageInstallSessionEvent
-import com.example.ui.components.CompactSystemPartsStrip
 import com.example.ui.components.SystemUpgradeAllState
+import com.example.ui.components.UpgradeOrbitalCore
+import com.example.ui.components.premiumBounceClickable
 import com.example.ui.i18n.AppLanguage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -164,16 +169,7 @@ fun GithubUpdateSectionContent(
 
     var isChecking by remember { mutableStateOf(false) }
     var checkResult by remember { mutableStateOf<GithubUpdateCheckResult?>(null) }
-    var showEditRepoDialog by remember { mutableStateOf(false) }
-    var showHistoryDialog by remember { mutableStateOf(false) }
-    var showActionsMenu by remember { mutableStateOf(false) }
     var notesExpanded by remember { mutableStateOf(false) }
-    var repoDraft by remember(settings.githubUpdateRepo) {
-        mutableStateOf(settings.githubUpdateRepo)
-    }
-    var tokenDraft by remember {
-        mutableStateOf(GithubUpdateChecker.getSavedGithubToken(context))
-    }
 
     var isDownloadingApk by remember { mutableStateOf(false) }
     var isSelfInstalling by remember { mutableStateOf(false) }
@@ -708,11 +704,16 @@ fun GithubUpdateSectionContent(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         // =====================================================================
-        // ANDROID 17 NEW VISION UPGRADE SYSTEM CARD (100% SOLID OPAQUE M3)
+        // CLEAN MINIMALIST UPDATE CARD
         // =====================================================================
+        val cardAccent = if (isNewerAvailable) tertiaryColor else primaryColor
         Surface(
-            shape = cardShape,
+            shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(
+                1.dp,
+                if (isNewerAvailable) cardAccent.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant
+            ),
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
             modifier = Modifier.fillMaxWidth()
@@ -720,10 +721,10 @@ fun GithubUpdateSectionContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // 1. Top Vision Eyebrow & Quick Utility Actions Row
+                // 1. Clean Header & Quick Utility Actions Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -732,7 +733,7 @@ fun GithubUpdateSectionContent(
                     Text(
                         text = if (isSw) "Maboresho" else "Updates",
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
 
@@ -743,15 +744,17 @@ fun GithubUpdateSectionContent(
                         if (onOpenUpgradeCenter != null) {
                             Surface(
                                 shape = RoundedCornerShape(50),
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                 modifier = Modifier
+                                    .minimumInteractiveComponentSize()
                                     .heightIn(min = 32.dp)
                                     .clip(RoundedCornerShape(50))
-                                    .clickable(onClick = onOpenUpgradeCenter)
+                                    .premiumBounceClickable(onClick = onOpenUpgradeCenter)
                                     .testTag("settings_github_open_hub_button")
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
@@ -759,7 +762,7 @@ fun GithubUpdateSectionContent(
                                         text = if (isSw) "Fungua" else "Open Hub",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = primaryColor,
+                                        color = cardAccent,
                                         maxLines = 1
                                     )
                                 }
@@ -777,146 +780,6 @@ fun GithubUpdateSectionContent(
                                 runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel)
                             }
                         )
-                        CompactActionIcon(
-                            icon = Icons.Filled.Tune,
-                            contentDescription = if (isSw) "Mipangilio ya chanzo" else "Configure source",
-                            enabled = true,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.testTag("settings_github_edit_repo_button"),
-                            onClick = {
-                                repoDraft = settings.githubUpdateRepo
-                                tokenDraft = GithubUpdateChecker.getSavedGithubToken(context)
-                                showEditRepoDialog = true
-                            }
-                        )
-                        Box {
-                            CompactActionIcon(
-                                icon = Icons.Filled.MoreVert,
-                                contentDescription = if (isSw) "Chaguo zaidi" else "More options",
-                                enabled = true,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                onClick = { showActionsMenu = true }
-                            )
-                            DropdownMenu(
-                                expanded = showActionsMenu,
-                                onDismissRequest = { showActionsMenu = false },
-                                containerColor = MaterialTheme.colorScheme.surface,
-                                tonalElevation = 0.dp,
-                                shadowElevation = 0.dp
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text(if (isSw) "Hifadhi faili la programu" else "Save APK") },
-                                    leadingIcon = { Icon(Icons.Filled.SaveAlt, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                                    enabled = !ctaBusy && (downloadedApkFile?.exists() == true || hasApkAsset),
-                                    onClick = {
-                                        showActionsMenu = false
-                                        val existing = downloadedApkFile
-                                        if (existing != null && existing.exists()) {
-                                            saveApkLauncher.launch(existing.name)
-                                        } else if (!isDownloadingApk && hasApkAsset) {
-                                            isDownloadingApk = true
-                                            scope.launch {
-                                                val res = GithubUpdateChecker.downloadReleaseApkInApp(
-                                                    context = context,
-                                                    release = activeRelease
-                                                ) { prog -> downloadProgress = prog }
-                                                isDownloadingApk = false
-                                                if (res.isSuccess) {
-                                                    val file = res.getOrThrow()
-                                                    downloadedApkFile = file
-                                                    saveApkLauncher.launch(file.name)
-                                                } else {
-                                                    val err = res.exceptionOrNull()?.localizedMessage ?: "Error"
-                                                    actionFeedback = if (isSw) "Imeshindwa kupakua: $err" else "Download failed: $err"
-                                                }
-                                            }
-                                        }
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(if (isSw) "Shiriki faili la programu" else "Share APK") },
-                                    leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                                    enabled = !ctaBusy && (downloadedApkFile?.exists() == true || hasApkAsset),
-                                    onClick = {
-                                        showActionsMenu = false
-                                        val existing = downloadedApkFile
-                                        if (existing != null && existing.exists()) {
-                                            GithubUpdateChecker.shareDownloadedApk(
-                                                context = context,
-                                                apkFile = existing,
-                                                title = if (isSw) "Shiriki faili la programu" else "Share APK"
-                                            )
-                                        } else if (!isDownloadingApk && hasApkAsset) {
-                                            isDownloadingApk = true
-                                            scope.launch {
-                                                val res = GithubUpdateChecker.downloadReleaseApkInApp(
-                                                    context = context,
-                                                    release = activeRelease
-                                                ) { prog -> downloadProgress = prog }
-                                                isDownloadingApk = false
-                                                if (res.isSuccess) {
-                                                    val file = res.getOrThrow()
-                                                    downloadedApkFile = file
-                                                    GithubUpdateChecker.shareDownloadedApk(
-                                                        context = context,
-                                                        apkFile = file,
-                                                        title = if (isSw) "Shiriki faili la programu" else "Share APK"
-                                                    )
-                                                } else {
-                                                    val err = res.exceptionOrNull()?.localizedMessage ?: "Error"
-                                                    actionFeedback = if (isSw) "Imeshindwa kupakua: $err" else "Download failed: $err"
-                                                }
-                                            }
-                                        }
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(if (isSw) "Fungua GitHub" else "Open GitHub") },
-                                    leadingIcon = { Icon(Icons.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                                    modifier = Modifier.testTag("settings_github_open_releases_button"),
-                                    onClick = {
-                                        showActionsMenu = false
-                                        val url = activeRelease.htmlUrl.takeIf { it.isNotBlank() && !it.startsWith("local://") }
-                                            ?: GithubUpdateChecker.buildRepoReleasesWebUrl(settings.githubUpdateRepo)
-                                        openExternalUrl(url)
-                                    }
-                                )
-                                if (activeRelease.bodyNotes.isNotBlank()) {
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                if (notesExpanded) {
-                                                    if (isSw) "Ficha maelezo" else "Hide release notes"
-                                                } else {
-                                                    if (isSw) "Maelezo ya toleo" else "Release notes"
-                                                }
-                                            )
-                                        },
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = if (notesExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        },
-                                        onClick = {
-                                            showActionsMenu = false
-                                            notesExpanded = !notesExpanded
-                                        }
-                                    )
-                                }
-                                if (hasMultipleHistory) {
-                                    DropdownMenuItem(
-                                        text = { Text(if (isSw) "Historia ya matoleo" else "Release history") },
-                                        leadingIcon = { Icon(Icons.Filled.History, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                                        onClick = {
-                                            showActionsMenu = false
-                                            showHistoryDialog = true
-                                        }
-                                    )
-                                }
-                            }
-                        }
                     }
                 }
 
@@ -928,28 +791,16 @@ fun GithubUpdateSectionContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(if (isNewerAvailable) tertiaryContainer else primaryContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (isChecking || ctaBusy) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(22.dp),
-                                strokeWidth = 2.6.dp,
-                                color = if (isNewerAvailable) onTertiaryContainer else onPrimaryContainer
-                            )
-                        } else {
-                            Icon(
-                                imageVector = if (isNewerAvailable) Icons.Filled.SystemUpdate else Icons.Filled.Verified,
-                                contentDescription = null,
-                                tint = if (isNewerAvailable) onTertiaryContainer else onPrimaryContainer,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-                    }
+                    UpgradeOrbitalCore(
+                        accentColor = if (isNewerAvailable) tertiaryColor else primaryColor,
+                        isUpdateAvailable = isNewerAvailable,
+                        isBusy = isChecking || ctaBusy,
+                        isCompleted = selfInstallCompletedTag != null,
+                        progressFraction = animatedProgress,
+                        diameter = 56.dp,
+                        showTicks = false,
+                        showPercentText = true
+                    )
 
                     Column(
                         modifier = Modifier.weight(1f),
@@ -1099,213 +950,22 @@ fun GithubUpdateSectionContent(
                     }
                 }
 
-                // 2B. Live 8-Part "Upgrade All System Parts" 1-Tap Action Strip
-                CompactSystemPartsStrip(
-                    state = systemUpgradeState,
-                    isSw = isSw,
-                    enabled = !ctaBusy && !isAllSystemsBusy,
-                    onUpgradeAllParts = {
-                        isUpgradingAllSystems = true
-                        actionFeedback = if (isSw) {
-                            "Inaboresha sehemu zote 8 za mfumo (SIM, SMS, Anwani/Emoji, Kinga, Vault, App Storage/XML, RCS/HTTP2 & OTA)..."
-                        } else {
-                            "Upgrading all 8 system parts (SIM, SMS, Contacts/Emoji, Ad-Shield, Vault, App Storage/XML, RCS/HTTP2 & OTA)..."
-                        }
-                        if (onUpgradeAllSystems != null) {
-                            onUpgradeAllSystems.invoke { summaryMsg ->
-                                isUpgradingAllSystems = false
-                                allSystemsUpgradedDone = true
-                                actionFeedback = summaryMsg
-                                runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel) { res ->
-                                    val apk = res.latestRelease.apkAssetUrl.orEmpty()
-                                    if (res.isNewerAvailable &&
-                                        (apk.startsWith("https://", ignoreCase = true) || apk.startsWith("http://", ignoreCase = true))
-                                    ) {
-                                        startDownloadAndInstall(res.latestRelease)
-                                    }
-                                }
-                            }
-                        } else {
-                            isUpgradingAllSystems = false
-                            allSystemsUpgradedDone = true
-                            runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel) { res ->
-                                val apk = res.latestRelease.apkAssetUrl.orEmpty()
-                                if (res.isNewerAvailable &&
-                                    (apk.startsWith("https://", ignoreCase = true) || apk.startsWith("http://", ignoreCase = true))
-                                ) {
-                                    startDownloadAndInstall(res.latestRelease)
-                                }
-                            }
-                        }
-                    }
-                )
-
-                // 3. Compact 3-Metric Telemetry Strip (Solid M3 Tonal Strip)
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        UpgradeMetricPill(
-                            label = if (isSw) "Kwenye Simu" else "Installed",
-                            value = "v$cleanInstalled",
-                            modifier = Modifier.weight(1f)
-                        )
-                        UpgradeMetricPill(
-                            label = if (isSw) "Kifurushi" else "Package",
-                            value = sizeStr.ifBlank { "APK" },
-                            modifier = Modifier.weight(1f)
-                        )
-                        UpgradeMetricPill(
-                            label = if (isSw) "Ulinzi" else "Integrity",
-                            value = if (verifiedShaHex.isNotBlank()) verifiedShaHex else "SHA-256",
-                            icon = Icons.Filled.Security,
-                            tint = primaryColor,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-
-                // 4. Live 4-Stage Upgrade Pipeline & 10-Stream Meter (Expands smoothly when active)
+                // Simple inline progress bar only when actively downloading or installing
                 AnimatedVisibility(
-                    visible = isDownloadingApk || isSelfInstalling || selfInstallCompletedTag != null || (stagedInstallTag != null && pendingInstallApkFile?.exists() == true),
+                    visible = isDownloadingApk || isSelfInstalling,
                     enter = com.example.ui.components.mengiExpandEnter(),
                     exit = com.example.ui.components.mengiExpandExit()
                 ) {
-                    val activeStage = when {
-                        selfInstallCompletedTag != null -> 4
-                        stagedInstallTag != null && pendingInstallApkFile?.exists() == true -> 3
-                        isSelfInstalling -> (selfInstallProgress?.stageIndex ?: 1).coerceIn(1, 4)
-                        isDownloadingApk -> 1
-                        else -> 0
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = when {
-                                        selfInstallCompletedTag != null -> if (isSw) "Maboresho Yamekamilika" else "Upgrade Complete"
-                                        stagedInstallTag != null && pendingInstallApkFile?.exists() == true -> if (isSw) "APK Imeandaliwa" else "APK Ready to Install"
-                                        isSelfInstalling -> if (isSw) "Uthibitisho na Usakinishaji" else "Verification & Staging"
-                                        else -> if (isSw) "Injini ya Mikondo 10" else "10-Stream Parallel Transfer"
-                                    },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "${(animatedProgress * 100).toInt()}%",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = primaryColor
-                                )
-                            }
-
-                            // 4-Stage Pipeline Indicator Row
-                            val stages = if (isSw) {
-                                listOf("Pakua", "SHA-256", "Andaa", "Tayari")
-                            } else {
-                                listOf("Fetch", "SHA-256", "Stage", "Done")
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                stages.forEachIndexed { idx, stageTitle ->
-                                    val stepNum = idx + 1
-                                    val reached = activeStage >= stepNum
-                                    val current = activeStage == stepNum && selfInstallCompletedTag == null
-                                    val barColor = when {
-                                        selfInstallCompletedTag != null -> primaryColor
-                                        current -> tertiaryColor
-                                        reached -> primaryColor
-                                        else -> MaterialTheme.colorScheme.surfaceContainerHighest
-                                    }
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(5.dp)
-                                                .clip(CircleShape)
-                                                .background(barColor)
-                                        )
-                                        Text(
-                                            text = stageTitle,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontSize = 10.sp,
-                                            fontWeight = if (reached) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (reached) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                            }
-
-                            LinearProgressIndicator(
-                                progress = { animatedProgress },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(6.dp)
-                                    .clip(CircleShape),
-                                color = if (selfInstallCompletedTag != null) tertiaryColor else primaryColor,
-                                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                strokeCap = StrokeCap.Round
-                            )
-
-                            // Live 10-Stream Mini Equalizer Bars during active download
-                            val streams = downloadProgress?.streamProgresses.orEmpty()
-                            if (isDownloadingApk && streams.isNotEmpty()) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    streams.take(10).forEach { frac ->
-                                        val clamped = frac.coerceIn(0.08f, 1f)
-                                        Box(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height(4.dp)
-                                                .clip(CircleShape)
-                                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth(clamped)
-                                                    .height(4.dp)
-                                                    .clip(CircleShape)
-                                                    .background(primaryColor)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    LinearProgressIndicator(
+                        progress = { animatedProgress },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(CircleShape),
+                        color = cardAccent,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        strokeCap = StrokeCap.Round
+                    )
                 }
 
                 // 5. Inline Check Error / No Releases Banner (if network/repo error)
@@ -1383,7 +1043,8 @@ fun GithubUpdateSectionContent(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.surfaceContainer
+                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         ) {
                             Row(
                                 modifier = Modifier.padding(3.dp),
@@ -1395,11 +1056,18 @@ fun GithubUpdateSectionContent(
                                 )
                                 channels.forEach { (ch, label) ->
                                     val selected = settings.githubUpdateChannel == ch
-                                    val bg = if (selected) primaryContainer else MaterialTheme.colorScheme.surfaceContainer
-                                    val fg = if (selected) onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                                    val bg by animateColorAsState(
+                                        targetValue = if (selected) primaryContainer else Color.Transparent,
+                                        label = "gh_sec_ch_bg_${ch.name}"
+                                    )
+                                    val fg by animateColorAsState(
+                                        targetValue = if (selected) onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        label = "gh_sec_ch_fg_${ch.name}"
+                                    )
                                     Box(
                                         modifier = Modifier
-                                            .heightIn(min = 30.dp)
+                                            .minimumInteractiveComponentSize()
+                                            .heightIn(min = 32.dp)
                                             .clip(RoundedCornerShape(50))
                                             .background(bg)
                                             .clickable {
@@ -1423,13 +1091,26 @@ fun GithubUpdateSectionContent(
                         }
 
                         val autoOn = settings.githubAutoCheckUpdates
+                        val autoBg by animateColorAsState(
+                            targetValue = if (autoOn) primaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
+                            label = "gh_sec_auto_bg"
+                        )
+                        val autoFg by animateColorAsState(
+                            targetValue = if (autoOn) onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                            label = "gh_sec_auto_fg"
+                        )
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = if (autoOn) secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                            color = autoBg,
+                            border = BorderStroke(
+                                1.dp,
+                                if (autoOn) primaryColor.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outlineVariant
+                            ),
                             modifier = Modifier
-                                .heightIn(min = 30.dp)
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 32.dp)
                                 .clip(RoundedCornerShape(50))
-                                .clickable { onAutoCheckChange(!autoOn) }
+                                .premiumBounceClickable { onAutoCheckChange(!autoOn) }
                                 .testTag("settings_github_auto_check_switch")
                         ) {
                             Row(
@@ -1441,15 +1122,15 @@ fun GithubUpdateSectionContent(
                                     Icon(
                                         imageVector = Icons.Filled.Check,
                                         contentDescription = null,
-                                        tint = onSecondaryContainer,
+                                        tint = autoFg,
                                         modifier = Modifier.size(13.dp)
                                     )
                                 }
                                 Text(
-                                    text = if (isSw) "Sasisha Kiotomatiki" else "Auto-Update",
+                                    text = if (isSw) "Kiotomatiki" else "Auto",
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (autoOn) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (autoOn) onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = if (autoOn) FontWeight.Bold else FontWeight.Medium,
+                                    color = autoFg,
                                     maxLines = 1
                                 )
                             }
@@ -1678,195 +1359,6 @@ fun GithubUpdateSectionContent(
         }
     }
 
-    // Dialog 1: Configure GitHub Repository / Direct APK Link / Private Token
-    if (showEditRepoDialog) {
-        AlertDialog(
-            onDismissRequest = { showEditRepoDialog = false },
-            containerColor = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
-            icon = {
-                Icon(
-                    imageVector = Icons.Filled.SystemUpdate,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            },
-            title = {
-                Text(
-                    text = if (isSw) "Chanzo cha Maboresho" else "Upgrade Source",
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        text = if (isSw) {
-                            "Weka hazina ya GitHub (mmiliki/hazina), kiungo cha GitHub, au kiungo cha moja kwa moja cha APK:"
-                        } else {
-                            "Enter a GitHub repository (owner/repo), GitHub URL, or direct APK download URL:"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    OutlinedTextField(
-                        value = repoDraft,
-                        onValueChange = { repoDraft = it },
-                        singleLine = true,
-                        label = {
-                            Text(if (isSw) "Mmiliki/Hazina au Kiungo" else "Owner/Repo or APK URL")
-                        },
-                        placeholder = {
-                            Text(GithubUpdateChecker.DEFAULT_GITHUB_REPO)
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("settings_github_repo_input")
-                    )
-
-                    OutlinedTextField(
-                        value = tokenDraft,
-                        onValueChange = { tokenDraft = it },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        leadingIcon = {
-                            Icon(Icons.Filled.Key, contentDescription = null, modifier = Modifier.size(18.dp))
-                        },
-                        label = {
-                            Text(if (isSw) "Ufunguo wa Siri (Hiari)" else "Access Token (Optional)")
-                        },
-                        placeholder = { Text("ghp_...") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        TextButton(
-                            onClick = { repoDraft = GithubUpdateChecker.DEFAULT_GITHUB_REPO }
-                        ) {
-                            Text(
-                                text = if (isSw) "Rudisha Asili" else "Reset Default",
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                        }
-                        if (tokenDraft.isNotBlank()) {
-                            TextButton(onClick = { tokenDraft = "" }) {
-                                Text(
-                                    text = if (isSw) "Futa Ufunguo" else "Clear Token",
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val normalized = GithubUpdateChecker.normalizeRepoSlug(repoDraft)
-                            .ifBlank { GithubUpdateChecker.DEFAULT_GITHUB_REPO }
-                        GithubUpdateChecker.saveGithubToken(context, tokenDraft)
-                        onUpdateRepoChange(normalized)
-                        showEditRepoDialog = false
-                        runLiveCheck(normalized, settings.githubUpdateChannel)
-                    },
-                    modifier = Modifier.testTag("settings_github_repo_save_button")
-                ) {
-                    Text(if (isSw) "Hifadhi na Kagua" else "Save & Check")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showEditRepoDialog = false }) {
-                    Text(if (isSw) "Ghairi" else "Cancel")
-                }
-            }
-        )
-    }
-
-    // Dialog 2: Release History
-    if (showHistoryDialog) {
-        val recentList = (checkResult as? GithubUpdateCheckResult.Success)?.recentReleases.orEmpty()
-        AlertDialog(
-            onDismissRequest = { showHistoryDialog = false },
-            containerColor = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
-            icon = {
-                Icon(
-                    imageVector = Icons.Filled.History,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            },
-            title = {
-                Text(
-                    text = if (isSw) "Historia ya Matoleo" else "Release History",
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 320.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    recentList.forEach { item ->
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 52.dp)
-                                    .clickable {
-                                        showHistoryDialog = false
-                                        startDownloadAndInstall(item)
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "${item.releaseName} (${item.tagName})",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    if (item.publishedAt.isNotBlank()) {
-                                        Text(
-                                            text = item.publishedAt,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                                Icon(
-                                    imageVector = Icons.Filled.Bolt,
-                                    contentDescription = null,
-                                    tint = primaryColor,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showHistoryDialog = false }) {
-                    Text(if (isSw) "Funga" else "Close")
-                }
-            }
-        )
-    }
 }
 
 @Composable

@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -13,6 +14,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -72,6 +74,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -84,6 +87,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -112,8 +116,9 @@ import com.example.system.DevicePerformanceEngine
 import com.example.system.DevicePerformanceProfile
 import com.example.ui.components.OneUi85SubScreenHeader
 import com.example.ui.components.SystemPartId
-import com.example.ui.components.SystemPartsUpgradePanel
 import com.example.ui.components.SystemUpgradeAllState
+import com.example.ui.components.UpgradeOrbitalCore
+import com.example.ui.components.premiumBounceClickable
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.matteSwitchColors
@@ -128,8 +133,8 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Full-Screen Android 17 Material 3 Expressive — New Vision Upgrade Hub.
- * 100% solid opaque tonal containers (zero transparency, zero glow, zero gradients, zero borders).
+ * Full-Screen Software Update Hub — Jet Smoke Black minimalist style.
+ * Crisp hairline borders, live auto-update readiness, automatic in-place OTA triggers & numbered 4-stage pipeline.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -201,6 +206,9 @@ fun UpgradeScreen(
     var signatureConflictDetail by remember { mutableStateOf<String?>(null) }
     var isUpgradingAllSystems by remember { mutableStateOf(false) }
     var allSystemsUpgradedDone by remember { mutableStateOf(false) }
+    var canAutoInstall by remember(context) {
+        mutableStateOf(GithubUpdateChecker.canRequestPackageInstalls(context))
+    }
     var checkJob by remember { mutableStateOf<Job?>(null) }
 
     val isAllSystemsBusy = isUpgradingAllSystems || systemUpgradeState.isRunning
@@ -347,16 +355,24 @@ fun UpgradeScreen(
     val unknownSourcesLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) {
+        val granted = GithubUpdateChecker.canRequestPackageInstalls(context)
+        canAutoInstall = granted
         val staged = pendingInstallApkFile
-        if (GithubUpdateChecker.canRequestPackageInstalls(context) && staged != null && staged.exists()) {
+        if (granted && staged != null && staged.exists()) {
             awaitingInstallPermission = false
             launchStagedInstallNow(staged, stagedInstallTag)
-        } else if (!GithubUpdateChecker.canRequestPackageInstalls(context)) {
+        } else if (!granted) {
             awaitingInstallPermission = false
             actionFeedback = if (isSw) {
                 "Ruhusa ya 'Sakinisha programu zisizojulikana' inahitajika ili kuendelea."
             } else {
                 "Allow 'Install unknown apps' permission in Settings to install the update."
+            }
+        } else {
+            actionFeedback = if (isSw) {
+                "Ruhusa imewashwa — sasa MengiTex itasakinisha maboresho kiotomatiki!"
+            } else {
+                "Auto-install permission enabled — MengiTex will now update automatically!"
             }
         }
     }
@@ -366,11 +382,13 @@ fun UpgradeScreen(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 installedVersion = GithubUpdateChecker.getInstalledAppVersionName(context)
+                val granted = GithubUpdateChecker.canRequestPackageInstalls(context)
+                canAutoInstall = granted
                 val staged = pendingInstallApkFile
                 if (awaitingInstallPermission &&
                     staged != null &&
                     staged.exists() &&
-                    GithubUpdateChecker.canRequestPackageInstalls(context)
+                    granted
                 ) {
                     awaitingInstallPermission = false
                     launchStagedInstallNow(staged, stagedInstallTag)
@@ -687,6 +705,31 @@ fun UpgradeScreen(
         }
     }
 
+    LaunchedEffect(checkResult, canAutoInstall, settings.githubAutoCheckUpdates) {
+        val res = checkResult as? GithubUpdateCheckResult.Success ?: return@LaunchedEffect
+        val rel = res.latestRelease
+        val apkUrl = rel.apkAssetUrl.orEmpty()
+        val hasValidApk = apkUrl.startsWith("https://", ignoreCase = true) ||
+            apkUrl.startsWith("http://", ignoreCase = true)
+        if (settings.githubAutoCheckUpdates &&
+            res.isNewerAvailable &&
+            hasValidApk &&
+            canAutoInstall &&
+            !isDownloadingApk &&
+            !isSelfInstalling &&
+            !GithubUpdateChecker.isAutoUpdateActive() &&
+            !GithubUpdateChecker.hasAutoTriggeredForTag(rel.tagName)
+        ) {
+            GithubUpdateChecker.markAutoTriggeredForTag(rel.tagName)
+            actionFeedback = if (isSw) {
+                "Toleo jipya ${rel.tagName} limepatikana — linapakuliwa na kusakinishwa kiotomatiki..."
+            } else {
+                "New version ${rel.tagName} found — downloading and installing automatically..."
+            }
+            startDownloadAndInstall(rel)
+        }
+    }
+
     val lastCheckedLabel = remember(settings.githubLastCheckedMillis, isSw) {
         if (settings.githubLastCheckedMillis <= 0L) {
             if (isSw) "Tayari" else "Ready"
@@ -743,45 +786,23 @@ fun UpgradeScreen(
             backTestTag = "upgrade_back_button",
             onBack = onBack,
             trailingContent = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                IconButton(
+                    onClick = {
+                        runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel, null)
+                    },
+                    enabled = !isChecking && !ctaBusy,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("upgrade_screen_refresh_button")
                 ) {
-                    IconButton(
-                        onClick = {
-                            runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel, null)
-                        },
-                        enabled = !isChecking && !ctaBusy,
+                    Icon(
+                        imageVector = Icons.Filled.Refresh,
+                        contentDescription = if (isSw) "Kagua sasa" else "Check now",
+                        tint = primaryColor,
                         modifier = Modifier
-                            .size(48.dp)
-                            .testTag("upgrade_screen_refresh_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Refresh,
-                            contentDescription = if (isSw) "Kagua sasa" else "Check now",
-                            tint = primaryColor,
-                            modifier = Modifier
-                                .size(22.dp)
-                                .then(if (isChecking) Modifier.rotate(refreshRotation) else Modifier)
-                        )
-                    }
-                    IconButton(
-                        onClick = {
-                            repoDraft = settings.githubUpdateRepo
-                            tokenDraft = GithubUpdateChecker.getSavedGithubToken(context)
-                            showEditRepoDialog = true
-                        },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("upgrade_screen_source_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Tune,
-                            contentDescription = if (isSw) "Chanzo cha maboresho" else "Upgrade source",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
+                            .size(22.dp)
+                            .then(if (isChecking) Modifier.rotate(refreshRotation) else Modifier)
+                    )
                 }
             }
         )
@@ -797,16 +818,17 @@ fun UpgradeScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // 1. Android 17 Solid Hero System Upgrade Card
+                // 1. Clean Flagship Software Update Hero (Pixel / iOS minimalist style)
                 item {
-                    val heroBg = if (isNewerAvailable) tertiaryContainer else primaryContainer
-                    val heroFg = if (isNewerAvailable) onTertiaryContainer else onPrimaryContainer
-                    val heroBadgeBg = if (isNewerAvailable) tertiaryColor else primaryColor
-                    val heroBadgeFg = if (isNewerAvailable) onTertiaryColor else onPrimaryColor
+                    val accent = if (isNewerAvailable) tertiaryColor else primaryColor
+                    val onAccent = if (isNewerAvailable) onTertiaryColor else onPrimaryColor
+                    val accentSoft = if (isNewerAvailable) tertiaryContainer else primaryContainer
+                    val autoArmed = settings.githubAutoCheckUpdates && canAutoInstall
 
                     Surface(
-                        shape = RoundedCornerShape(28.dp),
-                        color = heroBg,
+                        shape = RoundedCornerShape(30.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         tonalElevation = 0.dp,
                         shadowElevation = 0.dp,
                         modifier = Modifier
@@ -816,97 +838,81 @@ fun UpgradeScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(20.dp),
+                                .padding(horizontal = 24.dp, vertical = 28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = MaterialTheme.colorScheme.surfaceContainerLowest
-                                ) {
-                                    Text(
-                                        text = when {
-                                            selfInstallCompletedTag != null -> if (isSw) "Imeboreshwa" else "Upgraded"
-                                            stagedInstallTag != null && pendingInstallApkFile?.exists() == true -> if (isSw) "Tayari Kusakinisha" else "Ready to Install"
-                                            isNewerAvailable -> if (isSw) "Toleo Jipya" else "Upgrade Ready"
-                                            else -> if (isSw) "Kisasa" else "Up to Date"
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
+                            // Centered sculpted squircle emblem
+                            UpgradeOrbitalCore(
+                                accentColor = accent,
+                                isUpdateAvailable = isNewerAvailable,
+                                isBusy = isChecking || ctaBusy,
+                                isCompleted = selfInstallCompletedTag != null,
+                                progressFraction = animatedProgress,
+                                diameter = 78.dp,
+                                showTicks = false,
+                                showPercentText = true
+                            )
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            // Clean centered title & calm single-line status
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(60.dp)
-                                        .clip(RoundedCornerShape(20.dp))
-                                        .background(heroBadgeBg),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (isChecking || ctaBusy) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(28.dp),
-                                            strokeWidth = 3.dp,
-                                            color = heroBadgeFg
-                                        )
-                                    } else {
-                                        Icon(
-                                            imageVector = if (isNewerAvailable) Icons.Filled.SystemUpdate else Icons.Filled.Verified,
-                                            contentDescription = null,
-                                            tint = heroBadgeFg,
-                                            modifier = Modifier.size(30.dp)
-                                        )
-                                    }
-                                }
-
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                                ) {
-                                    Text(
-                                        text = "MengiTex v$cleanRemote",
-                                        style = MaterialTheme.typography.headlineSmall,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = heroFg,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    val statusSubtitle = when {
-                                        isSelfInstalling -> if (isSw) selfInstallProgress?.stageSw.orEmpty() else selfInstallProgress?.stageEn.orEmpty()
-                                        isDownloadingApk -> {
-                                            val sp = GithubUpdateChecker.formatByteSize(downloadProgress?.speedBytesPerSec ?: 0L)
-                                            val pct = downloadProgress?.percent ?: 0
-                                            if (isSw) {
-                                                if (sp.isNotBlank()) "Inapakua $pct% • $sp/s" else "Inapakua $pct%"
-                                            } else {
-                                                if (sp.isNotBlank()) "Downloading $pct% • $sp/s" else "Downloading $pct%"
-                                            }
+                                Text(
+                                    text = "MengiTex $cleanRemote",
+                                    fontSize = 28.sp,
+                                    lineHeight = 32.sp,
+                                    letterSpacing = (-0.5).sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                val statusSubtitle = when {
+                                    isSelfInstalling -> if (isSw) selfInstallProgress?.stageSw.orEmpty() else selfInstallProgress?.stageEn.orEmpty()
+                                    isDownloadingApk -> {
+                                        val sp = GithubUpdateChecker.formatByteSize(downloadProgress?.speedBytesPerSec ?: 0L)
+                                        val pct = downloadProgress?.percent ?: 0
+                                        if (isSw) {
+                                            if (sp.isNotBlank()) "Inapakua $pct% • $sp/s" else "Inapakua $pct%"
+                                        } else {
+                                            if (sp.isNotBlank()) "Downloading $pct% • $sp/s" else "Downloading $pct%"
                                         }
-                                        isChecking -> if (isSw) "Inakagua..." else "Checking..."
-                                        isNewerAvailable -> "v$cleanInstalled → v$cleanRemote"
-                                        else -> if (isSw) "Toleo la kisasa" else "Up to date"
                                     }
-                                    Text(
-                                        text = statusSubtitle,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = heroFg,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    isChecking -> if (isSw) "Inakagua toleo jipya..." else "Checking for updates..."
+                                    selfInstallCompletedTag != null -> if (isSw) "Programu imeboreshwa kikamilifu" else "MengiTex is now up to date"
+                                    isNewerAvailable -> if (isSw) "Toleo jipya linapatikana ($cleanInstalled → $cleanRemote)" else "A new version is available ($cleanInstalled → $cleanRemote)"
+                                    else -> if (isSw) "Uko kwenye toleo jipya zaidi" else "Your app is up to date"
                                 }
+                                Text(
+                                    text = statusSubtitle,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
+
+                            AnimatedVisibility(
+                                visible = isDownloadingApk || isSelfInstalling,
+                                enter = com.example.ui.components.mengiExpandEnter(),
+                                exit = com.example.ui.components.mengiExpandExit()
+                            ) {
+                                LinearProgressIndicator(
+                                    progress = { animatedProgress },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(6.dp)
+                                        .clip(CircleShape),
+                                    color = accent,
+                                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    strokeCap = StrokeCap.Round
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(2.dp))
 
                             val ctaText = when {
                                 isSelfInstalling -> if (isSw) {
@@ -920,14 +926,14 @@ fun UpgradeScreen(
                                     "Downloading ${downloadProgress?.percent ?: 0}%..."
                                 }
                                 isAllSystemsBusy -> if (isSw) {
-                                    "Inaboresha Mfumo Wote..."
+                                    "Inaboresha mfumo..."
                                 } else {
-                                    "Upgrading All Systems..."
+                                    "Updating system..."
                                 }
-                                pendingInstallApkFile?.exists() == true -> if (isSw) "Sakinisha APK Sasa" else "Install Staged APK"
-                                !hasApkAsset -> if (isSw) "Boresha Mfumo Wote Sasa" else "Upgrade All Systems Now"
-                                isNewerAvailable -> if (isSw) "Pakua & Sakinisha" else "Download & Install"
-                                else -> if (isSw) "Sakinisha Tena" else "Reinstall Build"
+                                pendingInstallApkFile?.exists() == true -> if (isSw) "Sakinisha sasa" else "Install now"
+                                !hasApkAsset -> if (isSw) "Kagua & boresha mfumo" else "Check & optimize"
+                                isNewerAvailable -> if (isSw) "Pakua na usakinishe" else "Download and install"
+                                else -> if (isSw) "Sakinisha tena" else "Reinstall"
                             }
 
                             Button(
@@ -935,246 +941,33 @@ fun UpgradeScreen(
                                 enabled = !ctaBusy && !isAllSystemsBusy,
                                 shape = RoundedCornerShape(50),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = heroBadgeBg,
-                                    contentColor = heroBadgeFg
+                                    containerColor = accent,
+                                    contentColor = onAccent
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(min = 50.dp)
+                                    .heightIn(min = 52.dp)
                                     .testTag("upgrade_screen_primary_cta_button")
                             ) {
-                                if (!ctaBusy && !isAllSystemsBusy) {
-                                    Icon(
-                                        imageVector = if (selfInstallCompletedTag != null) Icons.Filled.Check else Icons.Filled.Bolt,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(19.dp)
+                                if (ctaBusy || isAllSystemsBusy) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.4.dp,
+                                        color = onAccent
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                 }
                                 Text(
                                     text = ctaText,
                                     style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.SemiBold
                                 )
                             }
                         }
                     }
                 }
 
-                // 1B. Live 8-Part All-Systems Upgrade Matrix (SIM, SMS, Contacts/Emoji, Ad-Shield/Alerts, Vault/Cache, App Storage/XML, RCS/HTTP2, OTA)
-                item {
-                    val liveStorageSize = remember(appStorageSummary.totalStorageBytes) {
-                        if (appStorageSummary.totalStorageBytes > 0L) {
-                            GithubUpdateChecker.formatByteSize(appStorageSummary.totalStorageBytes)
-                        } else {
-                            "0 KB"
-                        }
-                    }
-                    val telemetryBadges = remember(
-                        dbEngineStats.journalMode,
-                        deviceProfile.tier,
-                        deviceProfile.sqliteCacheSizeKb,
-                        liveStorageSize,
-                        appStorageSummary.xmlArchiveCount,
-                        isSw
-                    ) {
-                        listOf(
-                            (if (isSw) "Injini DB" else "SQLite Engine") to dbEngineStats.journalMode.ifBlank { "WAL • TURBO" },
-                            (if (isSw) "Kasi ya Simu" else "Perf Tier") to deviceProfile.compactTierCacheBadge,
-                            (if (isSw) "App Storage" else "App Storage") to "$liveStorageSize • ${appStorageSummary.xmlArchiveCount} XML"
-                        )
-                    }
-                    SystemPartsUpgradePanel(
-                        state = systemUpgradeState,
-                        isSw = isSw,
-                        isBusyExternal = ctaBusy || isAllSystemsBusy,
-                        systemTelemetryBadges = telemetryBadges,
-                        onUpgradeAllParts = {
-                            isUpgradingAllSystems = true
-                            actionFeedback = if (isSw) {
-                                "Inaboresha sehemu zote 8 za mfumo (SIM, SMS, Anwani/Emoji, Kinga, Vault, App Storage/XML, RCS/HTTP2 & OTA)..."
-                            } else {
-                                "Upgrading all 8 system parts (SIM, SMS, Contacts/Emoji, Ad-Shield, Vault, App Storage/XML, RCS/HTTP2 & OTA)..."
-                            }
-                            if (onUpgradeAllSystems != null) {
-                                onUpgradeAllSystems.invoke { summaryMsg ->
-                                    isUpgradingAllSystems = false
-                                    allSystemsUpgradedDone = true
-                                    actionFeedback = summaryMsg
-                                    runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel) { res ->
-                                        val apk = res.latestRelease.apkAssetUrl.orEmpty()
-                                        if (res.isNewerAvailable &&
-                                            (apk.startsWith("https://", ignoreCase = true) || apk.startsWith("http://", ignoreCase = true))
-                                        ) {
-                                            startDownloadAndInstall(res.latestRelease)
-                                        }
-                                    }
-                                }
-                            } else {
-                                isUpgradingAllSystems = false
-                                allSystemsUpgradedDone = true
-                                runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel) { res ->
-                                    val apk = res.latestRelease.apkAssetUrl.orEmpty()
-                                    if (res.isNewerAvailable &&
-                                        (apk.startsWith("https://", ignoreCase = true) || apk.startsWith("http://", ignoreCase = true))
-                                    ) {
-                                        startDownloadAndInstall(res.latestRelease)
-                                    }
-                                }
-                            }
-                        },
-                        onUpgradeSinglePart = { partId ->
-                            onUpgradeSinglePart(partId)
-                            if (partId == SystemPartId.OTA_INSTALLER) {
-                                runLiveCheck(settings.githubUpdateRepo, settings.githubUpdateChannel, null)
-                            }
-                        }
-                    )
-                }
-
-                // 2. Live 4-Stage Pipeline & 10-Stream Engine Card
-                item {
-                    val activeStage = when {
-                        selfInstallCompletedTag != null -> 4
-                        stagedInstallTag != null && pendingInstallApkFile?.exists() == true -> 3
-                        isSelfInstalling -> (selfInstallProgress?.stageIndex ?: 1).coerceIn(1, 4)
-                        isDownloadingApk -> 1
-                        else -> 0
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(24.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        tonalElevation = 0.dp,
-                        shadowElevation = 0.dp,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = when {
-                                        selfInstallCompletedTag != null -> if (isSw) "Maboresho Yamekamilika" else "Upgrade Pipeline Complete"
-                                        stagedInstallTag != null && pendingInstallApkFile?.exists() == true -> if (isSw) "APK Imeandaliwa — Thibitisha Kusakinisha" else "APK Staged — Confirm Install"
-                                        isSelfInstalling -> if (isSw) "Uthibitisho na Usakinishaji" else "SHA-256 Verification & Staging"
-                                        isDownloadingApk -> if (isSw) "Injini ya Mikondo 10" else "10-Stream Parallel Engine"
-                                        else -> if (isSw) "Njia ya Maboresho ya Hatua 4" else "4-Stage Upgrade Pipeline"
-                                    },
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = if (ctaBusy || selfInstallCompletedTag != null || (stagedInstallTag != null && pendingInstallApkFile?.exists() == true)) {
-                                        "${(animatedProgress * 100).toInt()}%"
-                                    } else {
-                                        if (isSw) "Tayari" else "Ready"
-                                    },
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = primaryColor
-                                )
-                            }
-
-                            val stages = if (isSw) {
-                                listOf("Pakua", "SHA-256", "Andaa", "Tayari")
-                            } else {
-                                listOf("Fetch", "SHA-256", "Stage", "Done")
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                stages.forEachIndexed { idx, stageTitle ->
-                                    val stepNum = idx + 1
-                                    val reached = activeStage >= stepNum
-                                    val current = activeStage == stepNum && selfInstallCompletedTag == null
-                                    val barColor = when {
-                                        selfInstallCompletedTag != null -> primaryColor
-                                        current -> tertiaryColor
-                                        reached -> primaryColor
-                                        else -> MaterialTheme.colorScheme.surfaceContainerHighest
-                                    }
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(6.dp)
-                                                .clip(CircleShape)
-                                                .background(barColor)
-                                        )
-                                        Text(
-                                            text = stageTitle,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = if (reached) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (reached) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                            }
-
-                            AnimatedVisibility(
-                                visible = ctaBusy || selfInstallCompletedTag != null,
-                                enter = com.example.ui.components.mengiExpandEnter(),
-                                exit = com.example.ui.components.mengiExpandExit()
-                            ) {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    LinearProgressIndicator(
-                                        progress = { animatedProgress },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(7.dp)
-                                            .clip(CircleShape),
-                                        color = if (selfInstallCompletedTag != null) tertiaryColor else primaryColor,
-                                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                        strokeCap = StrokeCap.Round
-                                    )
-                                    val streams = downloadProgress?.streamProgresses.orEmpty()
-                                    if (isDownloadingApk && streams.isNotEmpty()) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            streams.take(10).forEach { frac ->
-                                                val clamped = frac.coerceIn(0.08f, 1f)
-                                                Box(
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .height(5.dp)
-                                                        .clip(CircleShape)
-                                                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                                                ) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth(clamped)
-                                                            .height(5.dp)
-                                                            .clip(CircleShape)
-                                                            .background(primaryColor)
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // 3. Feedback, Signature Conflict & Error Banners
+                // Only show error/conflict banners when actually needed
                 if (!signatureConflictDetail.isNullOrBlank()) {
                     item {
                         Surface(
@@ -1330,55 +1123,12 @@ fun UpgradeScreen(
                     }
                 }
 
-                // 4. System Telemetry 2x2 Grid
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            UpgradeTelemetryTile(
-                                icon = Icons.Filled.Verified,
-                                label = if (isSw) "Toleo Kwenye Simu" else "Installed Build",
-                                value = "v$cleanInstalled",
-                                accent = primaryColor,
-                                modifier = Modifier.weight(1f)
-                            )
-                            UpgradeTelemetryTile(
-                                icon = Icons.Filled.Storage,
-                                label = if (isSw) "Ukubwa wa Kifurushi" else "Package Size",
-                                value = sizeStr.ifBlank { "APK" },
-                                accent = tertiaryColor,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            UpgradeTelemetryTile(
-                                icon = Icons.Filled.Security,
-                                label = if (isSw) "Ulinzi wa Faili" else "File Integrity",
-                                value = if (verifiedShaHex.isNotBlank()) verifiedShaHex else "SHA-256",
-                                accent = primaryColor,
-                                modifier = Modifier.weight(1f)
-                            )
-                            UpgradeTelemetryTile(
-                                icon = Icons.Filled.Schedule,
-                                label = if (isSw) "Ukaguzi wa Mwisho" else "Last Checked",
-                                value = lastCheckedLabel,
-                                accent = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                }
-
-                // 5. Channel, Auto-Check & Source Controls
+                // 2. Essentials-only settings card (Auto-update, Channel, Source)
                 item {
                     Surface(
                         shape = RoundedCornerShape(24.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         tonalElevation = 0.dp,
                         shadowElevation = 0.dp,
                         modifier = Modifier.fillMaxWidth()
@@ -1386,74 +1136,57 @@ fun UpgradeScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp),
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Text(
-                                text = if (isSw) "Mkondo na Chanzo cha Maboresho" else "Upgrade Channel & Source",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(4.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    val channels = listOf(
-                                        GithubUpdateChannel.STABLE to (if (isSw) "Rasmi (Imara)" else "Stable"),
-                                        GithubUpdateChannel.PRE_RELEASE to (if (isSw) "Majaribio (Beta)" else "Beta")
-                                    )
-                                    channels.forEach { (ch, label) ->
-                                        val selected = settings.githubUpdateChannel == ch
-                                        val bg = if (selected) primaryContainer else MaterialTheme.colorScheme.surfaceContainer
-                                        val fg = if (selected) onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-                                        Box(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .heightIn(min = 40.dp)
-                                                .clip(RoundedCornerShape(50))
-                                                .background(bg)
-                                                .clickable {
-                                                    onUpdateChannelChange(ch)
-                                                    runLiveCheck(settings.githubUpdateRepo, ch, null)
-                                                }
-                                                .padding(horizontal = 12.dp, vertical = 8.dp)
-                                                .testTag("upgrade_hub_channel_${ch.name.lowercase()}"),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                text = label,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                                color = fg,
-                                                maxLines = 1
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text(
-                                    text = if (isSw) "Sasisha Kiotomatiki" else "Auto-Update",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.weight(1f)
-                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = if (isSw) "Sasisha kiotomatiki" else "Auto-update",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = when {
+                                            settings.githubAutoCheckUpdates && !canAutoInstall ->
+                                                if (isSw) "Ruhusa inahitajika kusakinisha" else "Install permission needed"
+                                            settings.githubAutoCheckUpdates ->
+                                                if (isSw) "Inakagua na kusakinisha yenyewe" else "Downloads & installs automatically"
+                                            else ->
+                                                if (isSw) "Zimwa" else "Off"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                                 Spacer(modifier = Modifier.width(8.dp))
+                                if (settings.githubAutoCheckUpdates && !canAutoInstall) {
+                                    TextButton(
+                                        onClick = {
+                                            runCatching {
+                                                unknownSourcesLauncher.launch(
+                                                    GithubUpdateChecker.createUnknownSourcesSettingsIntent(context)
+                                                )
+                                            }
+                                        },
+                                        modifier = Modifier.testTag("upgrade_enable_auto_install_button")
+                                    ) {
+                                        Text(
+                                            text = if (isSw) "Ruhusu" else "Allow",
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
                                 Switch(
                                     checked = settings.githubAutoCheckUpdates,
                                     onCheckedChange = onAutoCheckChange,
@@ -1462,70 +1195,99 @@ fun UpgradeScreen(
                                 )
                             }
 
-                            HorizontalDivider(color = MaterialTheme.colorScheme.surfaceContainerHigh)
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = if (isSw) "Mkondo" else "Channel",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(3.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        val channels = listOf(
+                                            GithubUpdateChannel.STABLE to (if (isSw) "Rasmi" else "Stable"),
+                                            GithubUpdateChannel.PRE_RELEASE to "Beta"
+                                        )
+                                        channels.forEach { (ch, label) ->
+                                            val selected = settings.githubUpdateChannel == ch
+                                            val bg by animateColorAsState(
+                                                targetValue = if (selected) primaryContainer else Color.Transparent,
+                                                label = "upgrade_channel_bg_${ch.name}"
+                                            )
+                                            val fg by animateColorAsState(
+                                                targetValue = if (selected) onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                label = "upgrade_channel_fg_${ch.name}"
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .minimumInteractiveComponentSize()
+                                                    .heightIn(min = 34.dp)
+                                                    .clip(RoundedCornerShape(50))
+                                                    .background(bg)
+                                                    .clickable {
+                                                        onUpdateChannelChange(ch)
+                                                        runLiveCheck(settings.githubUpdateRepo, ch, null)
+                                                    }
+                                                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                                                    .testTag("upgrade_hub_channel_${ch.name.lowercase()}"),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = label,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                    color = fg,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(12.dp))
                                     .clickable {
                                         repoDraft = settings.githubUpdateRepo
                                         tokenDraft = GithubUpdateChecker.getSavedGithubToken(context)
                                         showEditRepoDialog = true
                                     }
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    .padding(vertical = 6.dp)
+                                    .testTag("upgrade_screen_source_button"),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = if (isSw) "Chanzo cha Maboresho" else "Update Source",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Text(
-                                        text = settings.githubUpdateRepo,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Icon(
-                                    imageVector = Icons.Filled.Tune,
-                                    contentDescription = if (isSw) "Badili chanzo" else "Edit source",
-                                    tint = primaryColor,
-                                    modifier = Modifier.size(18.dp)
+                                Text(
+                                    text = if (isSw) "Chanzo" else "Source",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
-                            }
-
-                            if (activeRelease.discoveredUserRepos.isNotEmpty()) {
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    activeRelease.discoveredUserRepos.take(4).forEach { repoName ->
-                                        AssistChip(
-                                            onClick = {
-                                                onUpdateRepoChange(repoName)
-                                                runLiveCheck(repoName, settings.githubUpdateChannel, null)
-                                            },
-                                            border = null,
-                                            colors = AssistChipDefaults.assistChipColors(
-                                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                                labelColor = MaterialTheme.colorScheme.onSurface
-                                            ),
-                                            label = {
-                                                Text(
-                                                    text = repoName,
-                                                    style = MaterialTheme.typography.labelSmall
-                                                )
-                                            }
-                                        )
-                                    }
-                                }
+                                Text(
+                                    text = settings.githubUpdateRepo.substringAfter('/').ifBlank { settings.githubUpdateRepo },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
@@ -1537,6 +1299,7 @@ fun UpgradeScreen(
                         Surface(
                             shape = RoundedCornerShape(24.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             tonalElevation = 0.dp,
                             shadowElevation = 0.dp,
                             modifier = Modifier.fillMaxWidth()
@@ -1545,14 +1308,33 @@ fun UpgradeScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Text(
-                                    text = if (isSw) "Yaliyomo Kwenye Toleo • ${activeRelease.releaseName}" else "What's New • ${activeRelease.releaseName}",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = primaryColor
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(primaryContainer),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.AutoAwesome,
+                                            contentDescription = null,
+                                            tint = onPrimaryContainer,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = if (isSw) "Yaliyomo Kwenye Toleo • ${activeRelease.releaseName}" else "What's New • ${activeRelease.releaseName}",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
                                 val lines = activeRelease.bodyNotes
                                     .lines()
                                     .map { it.trim().removePrefix("•").removePrefix("-").trim() }
@@ -1581,170 +1363,6 @@ fun UpgradeScreen(
                     }
                 }
 
-                // 7. Quick Package Actions (Save APK, Share APK, Open GitHub)
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        UpgradeQuickToolTile(
-                            icon = Icons.Filled.SaveAlt,
-                            label = if (isSw) "Hifadhi APK" else "Save APK",
-                            enabled = !ctaBusy && (downloadedApkFile?.exists() == true || hasApkAsset),
-                            modifier = Modifier.weight(1f),
-                            onClick = {
-                                val existing = downloadedApkFile
-                                if (existing != null && existing.exists()) {
-                                    saveApkLauncher.launch(existing.name)
-                                } else if (!isDownloadingApk && hasApkAsset) {
-                                    isDownloadingApk = true
-                                    scope.launch {
-                                        val res = GithubUpdateChecker.downloadReleaseApkInApp(
-                                            context = context,
-                                            release = activeRelease
-                                        ) { prog -> downloadProgress = prog }
-                                        isDownloadingApk = false
-                                        if (res.isSuccess) {
-                                            val file = res.getOrThrow()
-                                            downloadedApkFile = file
-                                            saveApkLauncher.launch(file.name)
-                                        } else {
-                                            val err = res.exceptionOrNull()?.localizedMessage ?: "Error"
-                                            actionFeedback = if (isSw) "Imeshindwa kupakua: $err" else "Download failed: $err"
-                                        }
-                                    }
-                                }
-                            }
-                        )
-                        UpgradeQuickToolTile(
-                            icon = Icons.Filled.Share,
-                            label = if (isSw) "Shiriki APK" else "Share APK",
-                            enabled = !ctaBusy && (downloadedApkFile?.exists() == true || hasApkAsset),
-                            modifier = Modifier.weight(1f),
-                            onClick = {
-                                val existing = downloadedApkFile
-                                if (existing != null && existing.exists()) {
-                                    GithubUpdateChecker.shareDownloadedApk(
-                                        context = context,
-                                        apkFile = existing,
-                                        title = if (isSw) "Shiriki faili la programu" else "Share APK"
-                                    )
-                                } else if (!isDownloadingApk && hasApkAsset) {
-                                    isDownloadingApk = true
-                                    scope.launch {
-                                        val res = GithubUpdateChecker.downloadReleaseApkInApp(
-                                            context = context,
-                                            release = activeRelease
-                                        ) { prog -> downloadProgress = prog }
-                                        isDownloadingApk = false
-                                        if (res.isSuccess) {
-                                            val file = res.getOrThrow()
-                                            downloadedApkFile = file
-                                            GithubUpdateChecker.shareDownloadedApk(
-                                                context = context,
-                                                apkFile = file,
-                                                title = if (isSw) "Shiriki faili la programu" else "Share APK"
-                                            )
-                                        } else {
-                                            val err = res.exceptionOrNull()?.localizedMessage ?: "Error"
-                                            actionFeedback = if (isSw) "Imeshindwa kupakua: $err" else "Download failed: $err"
-                                        }
-                                    }
-                                }
-                            }
-                        )
-                        UpgradeQuickToolTile(
-                            icon = Icons.Filled.OpenInNew,
-                            label = "GitHub",
-                            enabled = true,
-                            modifier = Modifier.weight(1f),
-                            onClick = {
-                                val url = activeRelease.htmlUrl.takeIf { it.isNotBlank() && !it.startsWith("local://") }
-                                    ?: GithubUpdateChecker.buildRepoReleasesWebUrl(settings.githubUpdateRepo)
-                                openExternalUrl(url)
-                            }
-                        )
-                    }
-                }
-
-                // 8. Release History Card (if multiple GitHub releases are present)
-                if (recentHistory.size > 1) {
-                    item {
-                        Surface(
-                            shape = RoundedCornerShape(24.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            tonalElevation = 0.dp,
-                            shadowElevation = 0.dp,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.History,
-                                        contentDescription = null,
-                                        tint = primaryColor,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Text(
-                                        text = if (isSw) "Historia ya Matoleo" else "Release History",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                                recentHistory.forEach { item ->
-                                    Surface(
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .heightIn(min = 52.dp)
-                                                .clickable(enabled = !ctaBusy) {
-                                                    startDownloadAndInstall(item)
-                                                }
-                                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = "${item.releaseName} (${item.tagName})",
-                                                    style = MaterialTheme.typography.labelLarge,
-                                                    fontWeight = FontWeight.Bold,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                if (item.publishedAt.isNotBlank()) {
-                                                    Text(
-                                                        text = item.publishedAt,
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                }
-                                            }
-                                            Icon(
-                                                imageVector = Icons.Filled.Bolt,
-                                                contentDescription = null,
-                                                tint = primaryColor,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
             }
         }
     }
@@ -1842,100 +1460,5 @@ fun UpgradeScreen(
                 }
             }
         )
-    }
-}
-
-@Composable
-private fun UpgradeTelemetryTile(
-    icon: ImageVector,
-    label: String,
-    value: String,
-    accent: Color,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-        modifier = modifier
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-@Composable
-private fun UpgradeQuickToolTile(
-    icon: ImageVector,
-    label: String,
-    enabled: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-        modifier = modifier
-            .heightIn(min = 56.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(enabled = enabled, onClick = onClick)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                modifier = Modifier.size(20.dp)
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
     }
 }
