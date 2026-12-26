@@ -16,8 +16,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import com.example.ui.components.MengiMotion
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -692,7 +695,7 @@ fun ConversationScreen(
                                     selectedMessageIds = emptySet()
                                 },
                                 modifier = Modifier
-                                    .size(44.dp)
+                                    .size(48.dp)
                                     .testTag("selection_exit_button")
                             ) {
                                 Icon(
@@ -771,13 +774,19 @@ fun ConversationScreen(
                     val headerCapsuleShape = RoundedCornerShape(24.dp)
                     val headerAvatarShape = CircleShape
                     val headerSurfaceBg = MaterialTheme.colorScheme.surfaceContainerLowest
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
                     Surface(
                         shape = headerCapsuleShape,
                         color = headerSurfaceBg,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
                         tonalElevation = 0.dp,
                         shadowElevation = 0.dp,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .widthIn(max = 680.dp)
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
                         Row(
@@ -965,6 +974,7 @@ fun ConversationScreen(
                                 )
                             }
                         }
+                    }
                     }
                 }
             }
@@ -1228,12 +1238,14 @@ fun ConversationScreen(
         Box(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth()
+                .fillMaxWidth(),
+            contentAlignment = Alignment.TopCenter
         ) {
             if (timelineItems.isEmpty()) {
                 Surface(
-                    shape = RoundedCornerShape(26.dp),
+                    shape = RoundedCornerShape(22.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
                     tonalElevation = 0.dp,
                     shadowElevation = 0.dp,
                     modifier = Modifier
@@ -1315,7 +1327,9 @@ fun ConversationScreen(
                     reverseLayout = true,
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.Bottom),
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 680.dp)
                 ) {
                     items(
                         items = reversedTimelineItems,
@@ -1722,16 +1736,28 @@ fun ConversationScreen(
                 }
             }
         } else {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding(),
+            contentAlignment = Alignment.Center
+        ) {
         Surface(
-            shape = RoundedCornerShape(26.dp),
+            shape = RoundedCornerShape(24.dp),
             color = when {
                 isSecretBurnArmed -> MaterialTheme.colorScheme.tertiaryContainer
                 else -> MaterialTheme.colorScheme.surfaceContainerLowest
             },
+            border = BorderStroke(
+                1.dp,
+                if (isSecretBurnArmed) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.55f)
+                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+            ),
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
             modifier = Modifier
                 .fillMaxWidth()
+                .widthIn(max = 680.dp)
                 .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
             val dockChipInactiveBg = if (isDarkTheme) {
@@ -2016,7 +2042,9 @@ fun ConversationScreen(
                                 }
                                 IconButton(
                                     onClick = { pendingAttachment = null },
-                                    modifier = Modifier.size(24.dp)
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .size(28.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.Close,
@@ -2105,6 +2133,11 @@ fun ConversationScreen(
                             .heightIn(min = 44.dp)
                             .clip(composerShape)
                             .background(composerPillBg)
+                            .border(
+                                width = 1.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                                shape = composerShape
+                            )
                             .padding(horizontal = 15.dp, vertical = 10.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
@@ -2223,6 +2256,7 @@ fun ConversationScreen(
                     }
                 }
             }
+        }
         }
         }
     }

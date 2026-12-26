@@ -15,7 +15,7 @@ android {
   defaultConfig {
     val propVersionName = (project.findProperty("APP_VERSION_NAME") as String?)?.takeIf { it.isNotBlank() }
       ?: System.getenv("APP_VERSION_NAME")?.takeIf { it.isNotBlank() }
-      ?: "25.0.0"
+      ?: "26.0.0"
     val derivedVersionCode = propVersionName
       .trim()
       .removePrefix("v")

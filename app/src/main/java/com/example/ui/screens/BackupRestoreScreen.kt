@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,9 +21,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -209,89 +213,108 @@ fun BackupRestoreScreen(
             onBack = onBack
         )
 
-        AnimatedVisibility(
-            visible = isBusy || isAuthLoading || !importProgressText.isNullOrBlank(),
-            enter = com.example.ui.components.mengiExpandEnter(),
-            exit = com.example.ui.components.mengiExpandExit()
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentAlignment = Alignment.TopCenter
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                    .fillMaxSize()
+                    .widthIn(max = 680.dp)
             ) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                if (!importProgressText.isNullOrBlank()) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        modifier = Modifier.fillMaxWidth()
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = isBusy || isAuthLoading || !importProgressText.isNullOrBlank(),
+                    enter = com.example.ui.components.mengiExpandEnter(),
+                    exit = com.example.ui.components.mengiExpandExit()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                            Text(
-                                text = importProgressText,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        if (!importProgressText.isNullOrBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        text = importProgressText,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
                         }
                     }
                 }
-            }
-        }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            BackupSegmentPill(
-                label = s.backupTabDevice,
-                icon = Icons.Filled.PhoneAndroid,
-                selected = selectedTab == 1,
-                testTag = "backup_tab_device",
-                onClick = { selectedTab = 1 },
-                modifier = Modifier.weight(1f)
-            )
-            BackupSegmentPill(
-                label = s.backupTabCloud,
-                icon = Icons.Filled.CloudDone,
-                selected = selectedTab == 0,
-                testTag = "backup_tab_cloud",
-                onClick = { selectedTab = 0 },
-                modifier = Modifier.weight(1f)
-            )
-        }
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+                    tonalElevation = 0.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        BackupSegmentPill(
+                            label = s.backupTabDevice,
+                            icon = Icons.Filled.PhoneAndroid,
+                            selected = selectedTab == 1,
+                            testTag = "backup_tab_device",
+                            onClick = { selectedTab = 1 },
+                            modifier = Modifier.weight(1f)
+                        )
+                        BackupSegmentPill(
+                            label = s.backupTabCloud,
+                            icon = Icons.Filled.CloudDone,
+                            selected = selectedTab == 0,
+                            testTag = "backup_tab_cloud",
+                            onClick = { selectedTab = 0 },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
 
-        AnimatedContent(
-            targetState = selectedTab,
-            transitionSpec = {
-                val movingToCloud = targetState == 0
-                (slideInHorizontally(
-                    animationSpec = tween(250, easing = com.example.ui.components.MengiEmphasizedDecelerate),
-                    initialOffsetX = { w -> if (movingToCloud) (w * 0.14f).toInt() else -(w * 0.14f).toInt() }
-                ) + fadeIn(tween(190))) togetherWith
-                    (slideOutHorizontally(
-                        animationSpec = tween(220, easing = com.example.ui.components.MengiEmphasizedDecelerate),
-                        targetOffsetX = { w -> if (movingToCloud) -(w * 0.14f).toInt() else (w * 0.14f).toInt() }
-                    ) + fadeOut(tween(140))) using SizeTransform(clip = false)
-            },
-            label = "backup_tab_content",
-            modifier = Modifier.weight(1f)
-        ) { tab ->
+                AnimatedContent(
+                    targetState = selectedTab,
+                    transitionSpec = {
+                        val movingToCloud = targetState == 0
+                        (slideInHorizontally(
+                            animationSpec = tween(250, easing = com.example.ui.components.MengiEmphasizedDecelerate),
+                            initialOffsetX = { w -> if (movingToCloud) (w * 0.14f).toInt() else -(w * 0.14f).toInt() }
+                        ) + fadeIn(tween(190))) togetherWith
+                            (slideOutHorizontally(
+                                animationSpec = tween(220, easing = com.example.ui.components.MengiEmphasizedDecelerate),
+                                targetOffsetX = { w -> if (movingToCloud) -(w * 0.14f).toInt() else (w * 0.14f).toInt() }
+                            ) + fadeOut(tween(140))) using SizeTransform(clip = false)
+                    },
+                    label = "backup_tab_content",
+                    modifier = Modifier.weight(1f)
+                ) { tab ->
             if (tab == 0) {
                 CloudBackupTabContent(
                     currentUser = currentUser,
@@ -367,6 +390,8 @@ fun BackupRestoreScreen(
                 )
             }
         }
+            }
+        }
     }
 
     // Dialog 1: Create Backup (Label + Optional Passphrase)
@@ -438,14 +463,17 @@ private fun CloudBackupTabContent(
 
     if (currentUser == null) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            modifier = Modifier
+                .fillMaxSize()
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
                 Surface(
                     shape = RoundedCornerShape(22.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
                     tonalElevation = 0.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -516,15 +544,18 @@ private fun CloudBackupTabContent(
         }
 
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Connected Google Account + Backup Now Card
             item {
                 Surface(
                     shape = RoundedCornerShape(22.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
                     tonalElevation = 0.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -654,8 +685,10 @@ private fun CloudBackupTabContent(
                     if (st.items.isEmpty()) {
                         item {
                             Surface(
-                                shape = RoundedCornerShape(20.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                shape = RoundedCornerShape(22.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+                                tonalElevation = 0.dp,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
@@ -713,8 +746,10 @@ private fun DeviceAllWaysBackupContent(
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .navigationBarsPadding(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // 0A. Dedicated MengiTex App Storage & Uninstall Data Protection
@@ -1046,10 +1081,11 @@ private fun BackupSegmentPill(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(50),
+        color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .heightIn(min = 44.dp)
+            .clip(RoundedCornerShape(50))
             .premiumBounceClickable(onClick = onClick)
             .testTag(testTag)
     ) {
@@ -1087,7 +1123,8 @@ private fun BackupMethodCard(
 ) {
     Surface(
         shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
         tonalElevation = 0.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -1137,8 +1174,9 @@ private fun CloudBackupItemCard(
     val dateStr = record.createdAt?.toDate()?.let { dateFmt.format(it) } ?: "..."
 
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
         tonalElevation = 0.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -1242,7 +1280,8 @@ private fun LocalSnapshotRow(
 
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(

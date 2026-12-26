@@ -6,6 +6,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -19,9 +20,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -264,25 +268,34 @@ fun NotificationManagerScreen(
             }
         )
 
-        LazyColumn(
+        Box(
             modifier = Modifier
-                .fillMaxSize()
-                .testTag("notif_manager_list"),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .weight(1f)
+                .fillMaxWidth(),
+            contentAlignment = Alignment.TopCenter
         ) {
-            // 1. Hero Master Control & System Status Card
-            item {
-                StaggeredEntrance(index = 0) {
-                    NextGenGlassSurface(
-                        modifier = Modifier.fillMaxWidth(),
-                        highlighted = true,
-                        accentColor = if (settings.notificationsMasterEnabled) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.error
-                        }
-                    ) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 680.dp)
+                    .navigationBarsPadding()
+                    .testTag("notif_manager_list"),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // 1. Hero Master Control & System Status Card
+                item {
+                    StaggeredEntrance(index = 0) {
+                        Surface(
+                            shape = RoundedCornerShape(22.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            border = BorderStroke(
+                                1.dp,
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+                            ),
+                            tonalElevation = 0.dp,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -1397,6 +1410,7 @@ fun NotificationManagerScreen(
 
             item { Spacer(modifier = Modifier.height(24.dp)) }
         }
+        }
     }
 }
 
@@ -1413,10 +1427,15 @@ internal fun NotifCollapsibleCard(
     headerTestTag: String,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    NextGenGlassSurface(
-        modifier = Modifier.fillMaxWidth(),
-        highlighted = expanded,
-        accentColor = accent
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (expanded) 0.85f else 0.65f)
+        ),
+        tonalElevation = 0.dp,
+        modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -1562,7 +1581,7 @@ private fun HourStepperBox(
                 IconButton(
                     onClick = onDecrease,
                     enabled = enabled,
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(Icons.Filled.Remove, contentDescription = "Decrease hour", modifier = Modifier.size(18.dp))
                 }
@@ -1575,7 +1594,7 @@ private fun HourStepperBox(
                 IconButton(
                     onClick = onIncrease,
                     enabled = enabled,
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(Icons.Filled.Add, contentDescription = "Increase hour", modifier = Modifier.size(18.dp))
                 }
