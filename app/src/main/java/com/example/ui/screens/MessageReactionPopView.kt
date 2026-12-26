@@ -6,6 +6,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -45,6 +46,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -175,30 +177,32 @@ fun InlineMessageHorizontalBar(
         if (isSecret) null else MengiTexNotificationManager.extractOtpCode(message.body)
     }
 
-    val barBg = MaterialTheme.colorScheme.surface
-    val chipBg = MaterialTheme.colorScheme.surfaceContainerHigh
+    val barBg = MaterialTheme.colorScheme.surfaceContainerLowest
+    val chipBg = MaterialTheme.colorScheme.surfaceContainerLow
+    val borderColor = MaterialTheme.colorScheme.outlineVariant
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 4.dp, bottom = 2.dp),
+            .padding(top = 6.dp, bottom = 2.dp),
         horizontalAlignment = if (isOutgoing) Alignment.End else Alignment.Start,
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         // 1. Small Slim Horizontal Action Pill Bar
         Surface(
             shape = RoundedCornerShape(50),
             color = barBg,
+            border = BorderStroke(1.dp, borderColor.copy(alpha = 0.72f)),
             tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
+            shadowElevation = 3.dp,
             modifier = Modifier.testTag("message_hold_pop_view")
         ) {
             Row(
                 modifier = Modifier
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 // Dedicated Emoji Icon Button -> Tap to open ALL emojis
                 Surface(
@@ -211,10 +215,20 @@ fun InlineMessageHorizontalBar(
                     } else {
                         chipBg
                     },
-                    modifier = Modifier.testTag("reaction_more_emojis_button")
+                    border = BorderStroke(
+                        1.dp,
+                        if (showAllEmojis || currentReaction != null) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+                        } else {
+                            borderColor.copy(alpha = 0.55f)
+                        }
+                    ),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("reaction_more_emojis_button")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
@@ -257,7 +271,8 @@ fun InlineMessageHorizontalBar(
                 if (currentReaction != null) {
                     Box(
                         modifier = Modifier
-                            .size(24.dp)
+                            .minimumInteractiveComponentSize()
+                            .size(26.dp)
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.errorContainer)
                             .clickable {
@@ -408,24 +423,25 @@ fun InlineMessageHorizontalBar(
         ) {
             val activeCategory = ALL_EMOJI_CATEGORIES.getOrElse(selectedCategoryIdx) { ALL_EMOJI_CATEGORIES.first() }
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(22.dp),
                 color = barBg,
+                border = BorderStroke(1.dp, borderColor.copy(alpha = 0.72f)),
                 tonalElevation = 0.dp,
-                shadowElevation = 0.dp,
+                shadowElevation = 4.dp,
                 modifier = Modifier
-                    .widthIn(max = 292.dp)
+                    .widthIn(max = 328.dp)
                     .testTag("message_reaction_emoji_bar")
             ) {
                 Column(
-                    modifier = Modifier.padding(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    modifier = Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     // Horizontal Category Tabs
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         ALL_EMOJI_CATEGORIES.forEachIndexed { idx, cat ->
@@ -433,19 +449,28 @@ fun InlineMessageHorizontalBar(
                             Surface(
                                 onClick = { selectedCategoryIdx = idx },
                                 shape = RoundedCornerShape(50),
-                                color = if (isSelectedTab) MaterialTheme.colorScheme.primaryContainer else chipBg
+                                color = if (isSelectedTab) MaterialTheme.colorScheme.primaryContainer else chipBg,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isSelectedTab) {
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                                    } else {
+                                        borderColor.copy(alpha = 0.5f)
+                                    }
+                                ),
+                                modifier = Modifier.minimumInteractiveComponentSize()
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Text(text = cat.iconEmoji, fontSize = 13.sp)
                                     Text(
                                         text = if (isSw) cat.labelSw else cat.labelEn,
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             fontFamily = OutfitFontFamily,
-                                            fontSize = 11.sp,
+                                            fontSize = 11.5.sp,
                                             fontWeight = FontWeight.Bold
                                         ),
                                         color = if (isSelectedTab) {
@@ -464,16 +489,17 @@ fun InlineMessageHorizontalBar(
                     FlowRow(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 148.dp)
+                            .heightIn(max = 160.dp)
                             .verticalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         activeCategory.emojis.forEach { emoji ->
                             val isChosen = currentReaction?.emoji == emoji
                             Box(
                                 modifier = Modifier
-                                    .size(34.dp)
+                                    .minimumInteractiveComponentSize()
+                                    .size(36.dp)
                                     .clip(CircleShape)
                                     .background(
                                         if (isChosen) MaterialTheme.colorScheme.primaryContainer
@@ -511,10 +537,13 @@ private fun InlineHorizontalChip(
         onClick = onClick,
         shape = RoundedCornerShape(50),
         color = bg,
-        modifier = Modifier.testTag(testTag)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .testTag(testTag)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -523,7 +552,7 @@ private fun InlineHorizontalChip(
                 contentDescription = label,
                 tint = fg,
                 modifier = Modifier
-                    .size(13.5.dp)
+                    .size(14.dp)
                     .then(if (iconRotation != 0f) Modifier.rotate(iconRotation) else Modifier)
             )
             Text(

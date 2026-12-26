@@ -10,6 +10,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -130,11 +131,13 @@ fun InAppPopMessageOverlay(
         }
         val shape = RoundedCornerShape(24.dp)
 
+        val borderColor = MaterialTheme.colorScheme.outlineVariant
         Surface(
             shape = shape,
             color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            border = BorderStroke(1.dp, borderColor.copy(alpha = 0.72f)),
             tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
+            shadowElevation = 6.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(shape)
@@ -236,16 +239,23 @@ fun InAppPopMessageOverlay(
 
                     IconButton(
                         onClick = onDismiss,
-                        modifier = Modifier
-                            .size(32.dp)
-                            .testTag("pop_dismiss_button")
+                        modifier = Modifier.testTag("pop_dismiss_button")
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = s.btnClose,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(1.dp, borderColor.copy(alpha = 0.6f)),
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = s.btnClose,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -258,9 +268,10 @@ fun InAppPopMessageOverlay(
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = MaterialTheme.colorScheme.primaryContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 44.dp)
+                                .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(14.dp))
                                 .clickable { showReplyInput = true }
                                 .testTag("pop_reply_expand_button")
@@ -287,10 +298,11 @@ fun InAppPopMessageOverlay(
                         }
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(1.dp, borderColor.copy(alpha = 0.65f)),
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 44.dp)
+                                .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(14.dp))
                                 .clickable {
                                     onDismiss()
@@ -338,6 +350,7 @@ fun InAppPopMessageOverlay(
                         Surface(
                             shape = RoundedCornerShape(50),
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(1.dp, borderColor.copy(alpha = 0.65f)),
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 48.dp)

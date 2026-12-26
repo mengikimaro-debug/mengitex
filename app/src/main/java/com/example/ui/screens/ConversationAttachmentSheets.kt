@@ -77,6 +77,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.example.data.ContactItem
 import com.example.ui.components.MengiEmphasizedDecelerate
+import com.example.ui.components.MengiSearchBar
 import com.example.ui.components.premiumBounceClickable
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.LocalIsDarkTheme
@@ -283,9 +284,9 @@ fun ConversationAttachmentPopView(
         Surface(
             shape = RoundedCornerShape(28.dp),
             color = deckBg,
-            border = BorderStroke(1.dp, deckBorder),
+            border = BorderStroke(1.dp, deckBorder.copy(alpha = 0.72f)),
             tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
+            shadowElevation = 6.dp,
             modifier = Modifier
                 .width(308.dp)
                 .graphicsLayer {
@@ -340,19 +341,20 @@ fun ConversationAttachmentPopView(
                         )
                     }
                     IconButton(onClick = onDismiss) {
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                            contentAlignment = Alignment.Center
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = BorderStroke(1.dp, deckBorder.copy(alpha = 0.55f)),
+                            modifier = Modifier.size(30.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = s.btnClose,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp)
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = s.btnClose,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -509,7 +511,11 @@ private fun AttachBentoTile(
     Surface(
         shape = tileShape,
         color = tileBg,
-        border = if (borderColor != Color.Transparent) BorderStroke(1.2.dp, borderColor) else null,
+        border = if (borderColor != Color.Transparent) {
+            BorderStroke(1.2.dp, borderColor)
+        } else {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        },
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         modifier = modifier
@@ -603,7 +609,7 @@ fun ContactNumberPickerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.background,
         tonalElevation = 0.dp,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
@@ -621,69 +627,56 @@ fun ContactNumberPickerSheet(
             ) {
                 Text(
                     text = s.attachPickContactTitle,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontFamily = OutfitFontFamily,
+                        fontWeight = FontWeight.Bold
+                    )
                 )
                 IconButton(onClick = onDismiss) {
-                    Icon(Icons.Filled.Close, contentDescription = s.btnClose)
-                }
-            }
-
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Search,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(19.dp)
-                    )
-                    Box(modifier = Modifier.weight(1f)) {
-                        if (search.isEmpty()) {
-                            Text(
-                                text = s.convForwardSearchHint,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = s.btnClose,
+                                modifier = Modifier.size(16.dp)
                             )
                         }
-                        BasicTextField(
-                            value = search,
-                            onValueChange = { search = it },
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                color = MaterialTheme.colorScheme.onSurface
-                            ),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            modifier = Modifier.fillMaxWidth()
-                        )
                     }
                 }
             }
 
+            MengiSearchBar(
+                query = search,
+                onQueryChange = { search = it },
+                placeholder = s.convForwardSearchHint,
+                clearContentDescription = s.btnClose
+            )
+
             if (manualDigits.length >= 4) {
                 val raw = search.trim()
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.primaryContainer,
+                    border = BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(16.dp))
                         .clickable {
                             onInsertContactCard("📞 $raw")
                             onDismiss()
                         }
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -697,7 +690,9 @@ fun ContactNumberPickerSheet(
                             text = "${s.convForwardManualAdd}: $raw",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -722,7 +717,8 @@ fun ContactNumberPickerSheet(
                     val rowShape = RoundedCornerShape(18.dp)
                     Surface(
                         shape = rowShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(rowShape)

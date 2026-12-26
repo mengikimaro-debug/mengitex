@@ -132,12 +132,15 @@ fun SecurityDrawerContent(
         ) {
             // 1. Matte Android Vision Brand Hero Card (Clean Non-Crowded Typography)
             val heroShape = RoundedCornerShape(22.dp)
-            Box(
+            Surface(
+                shape = heroShape,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp)
-                    .clip(heroShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer)
             ) {
                 Row(
                     modifier = Modifier
@@ -191,19 +194,20 @@ fun SecurityDrawerContent(
                             onClick = onClose,
                             modifier = Modifier.testTag("right_pop_menu_close_button")
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.surfaceContainerLowest),
-                                contentAlignment = Alignment.Center
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                border = BorderStroke(1.dp, drawerCardBorder.copy(alpha = 0.65f)),
+                                modifier = Modifier.size(34.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Close,
-                                    contentDescription = s.btnClose,
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = s.btnClose,
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -217,6 +221,7 @@ fun SecurityDrawerContent(
                     .padding(horizontal = 12.dp),
                 shape = RoundedCornerShape(22.dp),
                 color = drawerCardBg,
+                border = BorderStroke(1.dp, drawerCardBorder.copy(alpha = 0.65f)),
                 tonalElevation = 0.dp,
                 shadowElevation = 0.dp
             ) {
@@ -460,12 +465,13 @@ fun SecurityDrawerContent(
                 color = drawerCardBg,
                 border = BorderStroke(
                     1.dp,
-                    if (hasUpgradeAvailable) updateAccent.copy(alpha = 0.45f) else drawerCardBorder
+                    if (hasUpgradeAvailable) updateAccent.copy(alpha = 0.55f) else drawerCardBorder.copy(alpha = 0.65f)
                 ),
                 tonalElevation = 0.dp,
                 shadowElevation = 0.dp,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
                     .clip(RoundedCornerShape(20.dp))
                     .premiumBounceClickable {
                         onNavigateDestination(DrawerDestination.UPGRADE)
@@ -573,11 +579,15 @@ private fun DrawerGroupCard(
     ) {
         DrawerSectionHeader(title)
         val groupShape = RoundedCornerShape(22.dp)
-        Box(
+        Surface(
+            shape = groupShape,
+            color = cardBg,
+            border = BorderStroke(1.dp, borderColor.copy(alpha = 0.65f)),
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(groupShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
         ) {
             Column(content = content)
         }

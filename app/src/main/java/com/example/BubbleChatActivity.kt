@@ -12,6 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -69,6 +70,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -604,9 +606,7 @@ private fun BubbleChatContent(
                     if (!showAllConversationsDirectory) {
                         IconButton(
                             onClick = { showAllConversationsDirectory = true },
-                            modifier = Modifier
-                                .size(36.dp)
-                                .testTag("bubble_all_chats_back_button")
+                            modifier = Modifier.testTag("bubble_all_chats_back_button")
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -706,7 +706,10 @@ private fun BubbleChatContent(
                         } else {
                             MaterialTheme.colorScheme.primaryContainer
                         },
-                        modifier = Modifier.testTag("bubble_toggle_all_conversations_button")
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("bubble_toggle_all_conversations_button")
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
@@ -736,10 +739,7 @@ private fun BubbleChatContent(
                         }
                     }
 
-                    IconButton(
-                        onClick = { onOpenFullApp(activeSenderName, activePhoneNumber) },
-                        modifier = Modifier.size(34.dp)
-                    ) {
+                    IconButton(onClick = { onOpenFullApp(activeSenderName, activePhoneNumber) }) {
                         Icon(
                             imageVector = Icons.Filled.OpenInFull,
                             contentDescription = if (isSw) "Fungua App" else "Expand App",
@@ -748,15 +748,21 @@ private fun BubbleChatContent(
                         )
                     }
 
-                    IconButton(
-                        onClick = onClose,
-                        modifier = Modifier.size(34.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = if (isSw) "Funga" else "Close",
-                            modifier = Modifier.size(18.dp)
-                        )
+                    IconButton(onClick = onClose) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = if (isSw) "Funga" else "Close",
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -788,8 +794,16 @@ private fun BubbleChatContent(
                             color = if (isSelected) {
                                 MaterialTheme.colorScheme.primaryContainer
                             } else {
-                                MaterialTheme.colorScheme.surfaceContainerLow
-                            }
+                                MaterialTheme.colorScheme.surfaceContainerLowest
+                            },
+                            border = BorderStroke(
+                                1.dp,
+                                if (isSelected) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                                }
+                            )
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
@@ -876,7 +890,8 @@ private fun BubbleChatContent(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
                         modifier = Modifier.weight(1f)
                     ) {
                         Row(
@@ -915,7 +930,9 @@ private fun BubbleChatContent(
                     Surface(
                         onClick = { showAdsInDirectory = false },
                         shape = RoundedCornerShape(12.dp),
-                        color = if (!showAdsInDirectory) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface
+                        color = if (!showAdsInDirectory) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLowest,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                        modifier = Modifier.minimumInteractiveComponentSize()
                     ) {
                         Text(
                             text = if (isSw) "Zote (${inboxThreads.size})" else "All (${inboxThreads.size})",
@@ -929,7 +946,9 @@ private fun BubbleChatContent(
                     Surface(
                         onClick = { showAdsInDirectory = true },
                         shape = RoundedCornerShape(12.dp),
-                        color = if (showAdsInDirectory) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.surface
+                        color = if (showAdsInDirectory) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.surfaceContainerLowest,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+                        modifier = Modifier.minimumInteractiveComponentSize()
                     ) {
                         Text(
                             text = "Ads (${adThreads.size})",
@@ -1376,22 +1395,25 @@ private fun BubbleChatContent(
         val detectedPhones = remember(heldMsg.body) {
             ContactsLoader.extractPhoneNumbersFromText(heldMsg.body)
         }
+        val borderColor = MaterialTheme.colorScheme.outlineVariant
         Dialog(
             onDismissRequest = { heldBubbleMessage = null },
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
             Surface(
-                shape = RoundedCornerShape(28.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = RoundedCornerShape(26.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                border = BorderStroke(1.dp, borderColor.copy(alpha = 0.72f)),
                 tonalElevation = 0.dp,
-                shadowElevation = 0.dp,
+                shadowElevation = 6.dp,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .widthIn(max = 420.dp)
                     .padding(horizontal = 18.dp)
             ) {
                 Column(
                     modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1400,18 +1422,28 @@ private fun BubbleChatContent(
                     ) {
                         Text(
                             text = if (isSw) "Chaguo za Ujumbe" else "Message Options",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.primary
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
-                        IconButton(onClick = { heldBubbleMessage = null }, modifier = Modifier.size(28.dp)) {
-                            Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(17.dp))
+                        IconButton(onClick = { heldBubbleMessage = null }) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(1.dp, borderColor.copy(alpha = 0.65f)),
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                                }
+                            }
                         }
                     }
 
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, borderColor.copy(alpha = 0.6f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
@@ -1443,14 +1475,15 @@ private fun BubbleChatContent(
                                             callBubblePhone(phone)
                                         },
                                         shape = RoundedCornerShape(10.dp),
-                                        color = MaterialTheme.colorScheme.secondary
+                                        color = MaterialTheme.colorScheme.secondary,
+                                        modifier = Modifier.minimumInteractiveComponentSize()
                                     ) {
                                         Text(
                                             text = if (isSw) "Piga" else "Call",
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onSecondary,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
                                         )
                                     }
                                     Surface(
@@ -1459,14 +1492,15 @@ private fun BubbleChatContent(
                                             heldBubbleMessage = null
                                         },
                                         shape = RoundedCornerShape(10.dp),
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.minimumInteractiveComponentSize()
                                     ) {
                                         Text(
                                             text = "Copy",
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onPrimary,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
                                         )
                                     }
                                 }
@@ -1483,15 +1517,18 @@ private fun BubbleChatContent(
                                 copyBubbleText(heldMsg.body)
                                 heldBubbleMessage = null
                             },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                contentColor = MaterialTheme.colorScheme.onSurface
                             ),
-                            modifier = Modifier.weight(1f)
+                            border = BorderStroke(1.dp, borderColor.copy(alpha = 0.6f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
                         ) {
                             Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
                             Text("Copy")
                         }
                         FilledTonalButton(
@@ -1500,15 +1537,18 @@ private fun BubbleChatContent(
                                 replyText = "❝ $snippet ❞\n$replyText"
                                 heldBubbleMessage = null
                             },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                             ),
-                            modifier = Modifier.weight(1f)
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
                         ) {
                             Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = null, modifier = Modifier.size(15.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
                             Text(if (isSw) "Jibu" else "Reply")
                         }
                     }
@@ -1529,15 +1569,18 @@ private fun BubbleChatContent(
                                     context.startActivity(Intent.createChooser(shareIntent, "Share SMS"))
                                 }
                             },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                contentColor = MaterialTheme.colorScheme.onSurface
                             ),
-                            modifier = Modifier.weight(1f)
+                            border = BorderStroke(1.dp, borderColor.copy(alpha = 0.6f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
                         ) {
                             Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(15.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
                             Text("Share")
                         }
                         Button(
@@ -1548,11 +1591,13 @@ private fun BubbleChatContent(
                                     repository.moveMessageToTrash(msgToDelete)
                                 }
                             },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f)
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
                         ) {
                             Icon(Icons.Filled.DeleteOutline, contentDescription = null, modifier = Modifier.size(15.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
                             Text(if (isSw) "Futa" else "Delete")
                         }
                     }

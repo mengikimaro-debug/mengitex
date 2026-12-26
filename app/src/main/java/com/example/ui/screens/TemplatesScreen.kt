@@ -55,6 +55,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.DecryptedTemplate
+import com.example.ui.components.MengiSearchBar
 import com.example.ui.components.NextGenGradientFab
 import com.example.ui.components.OneUi85SubScreenHeader
 import com.example.ui.i18n.LocalAppStrings
@@ -103,76 +104,14 @@ fun TemplatesScreen(
                         .fillMaxSize()
                         .widthIn(max = 680.dp)
                 ) {
-                    val searchShape = RoundedCornerShape(50)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp)
-                            .heightIn(min = 50.dp)
-                            .clip(searchShape)
-                            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                            .border(
-                                width = 1.dp,
-                                color = if (search.isNotEmpty()) {
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-                                } else {
-                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
-                                },
-                                shape = searchShape
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Search,
-                                contentDescription = null,
-                                tint = if (search.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Box(modifier = Modifier.weight(1f)) {
-                                if (search.isEmpty()) {
-                                    Text(
-                                        text = s.templatesSearchHint,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                BasicTextField(
-                                    value = search,
-                                    onValueChange = { search = it },
-                                    singleLine = true,
-                                    textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    ),
-                                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 8.dp)
-                                        .testTag("templates_search_input")
-                                )
-                            }
-                            if (search.isNotEmpty()) {
-                                IconButton(onClick = { search = "" }) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Close,
-                                        contentDescription = s.btnClose,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            } else {
-                                Spacer(modifier = Modifier.width(6.dp))
-                            }
-                        }
-                    }
+                    MengiSearchBar(
+                        query = search,
+                        onQueryChange = { search = it },
+                        placeholder = s.templatesSearchHint,
+                        clearContentDescription = s.btnClose,
+                        inputTestTag = "templates_search_input",
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp)
+                    )
 
                     LazyColumn(
                         modifier = Modifier

@@ -77,6 +77,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -106,12 +107,14 @@ import com.example.security.VaultCryptoManager
 import com.example.service.ContactsLoader
 import com.example.service.DetectedSimCard
 import com.example.service.VoiceDictationHelper
+import com.example.ui.components.MengiSearchBar
 import com.example.ui.components.OneUi85SubScreenHeader
 import com.example.ui.components.PulsingStatusDot
 import com.example.ui.components.VoiceWaveformVisualizer
 import com.example.ui.components.premiumBounceClickable
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.LocalIsDarkTheme
+import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.android17AvatarColors
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -493,27 +496,12 @@ fun ComposeScreen(
                             exit = com.example.ui.components.mengiExpandExit()
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedTextField(
-                                    value = contactSearch,
-                                    onValueChange = { contactSearch = it },
-                                    placeholder = {
-                                        Text(
-                                            text = if (isSw) "Tafuta jina au namba kwenye Contacts..." else s.contactsSearchHint
-                                        )
-                                    },
-                                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                                    trailingIcon = {
-                                        if (contactSearch.isNotEmpty()) {
-                                            IconButton(onClick = { contactSearch = "" }) {
-                                                Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            }
-                                        }
-                                    },
-                                    singleLine = true,
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("compose_contact_search_input")
+                                MengiSearchBar(
+                                    query = contactSearch,
+                                    onQueryChange = { contactSearch = it },
+                                    placeholder = if (isSw) "Tafuta jina au namba kwenye Contacts..." else s.contactsSearchHint,
+                                    clearContentDescription = s.btnClose,
+                                    inputTestTag = "compose_contact_search_input"
                                 )
 
                                 // If user typed digits in the search bar, offer 1-tap Add Number
@@ -523,21 +511,23 @@ fun ComposeScreen(
                                             onAddManualRecipient(searchDigitsCandidate, searchDigitsCandidate, false)
                                             contactSearch = ""
                                         },
-                                        shape = RoundedCornerShape(14.dp),
+                                        shape = RoundedCornerShape(16.dp),
                                         color = MaterialTheme.colorScheme.primaryContainer,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)),
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
                                             .testTag("compose_search_add_number_pill")
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Filled.PersonAdd,
                                                 contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
+                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                                 modifier = Modifier.size(18.dp)
                                             )
                                             Text(
@@ -548,40 +538,82 @@ fun ComposeScreen(
                                                 },
                                                 style = MaterialTheme.typography.labelLarge,
                                                 fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.primary
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer
                                             )
                                         }
                                     }
                                 }
 
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.58f)),
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Text(
-                                        text = if (isSw) {
-                                            "Majina & Namba za Contacts (${filteredContacts.size})"
-                                        } else {
-                                            "Contacts & Phone Numbers (${filteredContacts.size})"
-                                        },
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                    Row {
-                                        TextButton(
-                                            onClick = onSelectAll,
-                                            enabled = contacts.isNotEmpty(),
-                                            modifier = Modifier.testTag("compose_select_all_contacts")
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = if (isSw) {
+                                                "Anwani (${filteredContacts.size})"
+                                            } else {
+                                                "Contacts (${filteredContacts.size})"
+                                            },
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
-                                            Text(s.btnAll)
-                                        }
-                                        TextButton(
-                                            onClick = onClearAll,
-                                            enabled = selectedRecipients.isNotEmpty()
-                                        ) {
-                                            Text(s.btnClear)
+                                            Surface(
+                                                onClick = onSelectAll,
+                                                enabled = contacts.isNotEmpty(),
+                                                shape = RoundedCornerShape(11.dp),
+                                                color = MaterialTheme.colorScheme.primaryContainer,
+                                                modifier = Modifier
+                                                    .minimumInteractiveComponentSize()
+                                                    .testTag("compose_select_all_contacts")
+                                            ) {
+                                                Text(
+                                                    text = s.btnAll,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                                )
+                                            }
+                                            Surface(
+                                                onClick = onClearAll,
+                                                enabled = selectedRecipients.isNotEmpty(),
+                                                shape = RoundedCornerShape(11.dp),
+                                                color = if (selectedRecipients.isNotEmpty()) {
+                                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                                } else {
+                                                    MaterialTheme.colorScheme.surfaceContainer
+                                                },
+                                                modifier = Modifier.minimumInteractiveComponentSize()
+                                            ) {
+                                                Text(
+                                                    text = s.btnClear,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = if (selectedRecipients.isNotEmpty()) {
+                                                        MaterialTheme.colorScheme.onSurface
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                                    },
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -1093,31 +1125,30 @@ private fun ComposeContactQuickPopDialog(
         android17AvatarColors(contact.phoneNumber, isDark)
     }
 
-    val isLightSurface = !isDark
-    val popBg = if (isLightSurface) {
-        MaterialTheme.colorScheme.surface
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerHigh
-    }
+    val borderColor = MaterialTheme.colorScheme.outlineVariant
+    val popBg = MaterialTheme.colorScheme.surfaceContainerLowest
+    val wellBg = MaterialTheme.colorScheme.surfaceContainerLow
 
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(26.dp),
             color = popBg,
+            border = BorderStroke(1.dp, borderColor.copy(alpha = 0.72f)),
             tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
+            shadowElevation = 6.dp,
             modifier = Modifier
                 .fillMaxWidth()
+                .widthIn(max = 400.dp)
                 .padding(horizontal = 20.dp)
                 .testTag("compose_contact_pop_dialog")
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(20.dp),
+                    .padding(18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -1128,42 +1159,70 @@ private fun ComposeContactQuickPopDialog(
                 ) {
                     Text(
                         text = if (isSw) "Taarifa za Mtu" else "Contact Info",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontFamily = OutfitFontFamily,
+                            fontWeight = FontWeight.Bold
+                        ),
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Filled.Close, contentDescription = s.btnClose, modifier = Modifier.size(18.dp))
+                        Surface(
+                            shape = CircleShape,
+                            color = wellBg,
+                            border = BorderStroke(1.dp, borderColor.copy(alpha = 0.6f)),
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = s.btnClose,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
                     }
                 }
 
                 Box(
                     modifier = Modifier
-                        .size(68.dp)
+                        .size(72.dp)
                         .clip(CircleShape)
                         .background(avatarBg),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = contact.name.take(1).uppercase(),
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.headlineMedium.copy(
+                            fontFamily = OutfitFontFamily,
+                            fontWeight = FontWeight.Bold
+                        ),
                         color = avatarFg
                     )
                 }
 
                 Text(
                     text = contact.name,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontFamily = OutfitFontFamily,
+                        fontWeight = FontWeight.Bold
+                    ),
                     textAlign = TextAlign.Center
                 )
-                Text(
-                    text = contact.phoneNumber,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = wellBg,
+                    border = BorderStroke(1.dp, borderColor.copy(alpha = 0.6f))
+                ) {
+                    Text(
+                        text = contact.phoneNumber,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontFamily = com.example.ui.theme.JetBrainsMonoFontFamily,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                    )
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1178,10 +1237,12 @@ private fun ComposeContactQuickPopDialog(
                             containerColor = MaterialTheme.colorScheme.secondaryContainer,
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                         ),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
                     ) {
                         Icon(Icons.Filled.Call, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
                         Text(if (isSw) "Piga" else "Call")
                     }
                     FilledTonalButton(
@@ -1192,13 +1253,16 @@ private fun ComposeContactQuickPopDialog(
                         },
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            containerColor = wellBg,
+                            contentColor = MaterialTheme.colorScheme.onSurface
                         ),
-                        modifier = Modifier.weight(1f)
+                        border = BorderStroke(1.dp, borderColor.copy(alpha = 0.65f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
                     ) {
                         Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
                         Text("Copy")
                     }
                 }
@@ -1206,7 +1270,9 @@ private fun ComposeContactQuickPopDialog(
                 Button(
                     onClick = onToggleSelect,
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
                 ) {
                     Text(
                         text = if (isSelected) {
@@ -1233,7 +1299,7 @@ private fun AddRecipientDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         tonalElevation = 0.dp,
         title = { Text(s.addFriendDialogTitle) },
         text = {
@@ -1299,7 +1365,7 @@ private fun ScheduleTimePickerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         tonalElevation = 0.dp,
         icon = { Icon(Icons.Filled.ScheduleSend, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
         title = { Text(s.scheduleDialogTitle) },
@@ -1317,18 +1383,28 @@ private fun ScheduleTimePickerDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             pair.forEach { (mins, label) ->
+                                val isSel = selectedOffsetMinutes == mins
                                 FilterChip(
-                                    selected = selectedOffsetMinutes == mins,
+                                    selected = isSel,
                                     onClick = { selectedOffsetMinutes = mins },
-                                    border = null,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (isSel) {
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                                        } else {
+                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+                                        }
+                                    ),
                                     colors = FilterChipDefaults.filterChipColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                                         labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                         selectedContainerColor = MaterialTheme.colorScheme.primary,
                                         selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                                     ),
                                     label = { Text(label) },
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
                                 )
                             }
                         }

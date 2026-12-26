@@ -47,6 +47,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Forward
@@ -143,7 +145,9 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -1103,25 +1107,64 @@ fun ConversationScreen(
             enter = mengiExpandEnter(),
             exit = mengiExpandExit()
         ) {
+            var inChatSearchFocused by remember { mutableStateOf(false) }
+            val isInChatSearchActive = inChatSearchFocused || inChatSearchQuery.isNotEmpty()
+            val inChatBg by animateColorAsState(
+                targetValue = when {
+                    inChatSearchFocused -> MaterialTheme.colorScheme.surfaceContainerHigh
+                    inChatSearchQuery.isNotEmpty() -> MaterialTheme.colorScheme.surfaceContainer
+                    else -> MaterialTheme.colorScheme.surfaceContainerLow
+                },
+                animationSpec = tween(160),
+                label = "in_chat_search_bg"
+            )
+            val inChatBorder by animateColorAsState(
+                targetValue = if (isInChatSearchActive) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = if (inChatSearchFocused) 0.78f else 0.50f)
+                } else {
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.68f)
+                },
+                animationSpec = tween(160),
+                label = "in_chat_search_border"
+            )
             Surface(
-                shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                shape = RoundedCornerShape(20.dp),
+                color = inChatBg,
+                border = BorderStroke(if (inChatSearchFocused) 1.35.dp else 1.dp, inChatBorder),
+                tonalElevation = if (isInChatSearchActive) 2.dp else 0.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 6.dp)
+                    .heightIn(min = 52.dp)
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                        .padding(start = 15.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Search,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
+                        tint = if (isInChatSearchActive) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.size(19.dp)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .height(18.dp)
+                            .background(
+                                if (isInChatSearchActive) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.50f)
+                                }
+                            )
                     )
                     Box(modifier = Modifier.weight(1f)) {
                         if (inChatSearchQuery.isEmpty()) {
@@ -1131,13 +1174,16 @@ fun ConversationScreen(
                                     fontFamily = PlusJakartaSansFontFamily,
                                     fontWeight = FontWeight.Medium
                                 ),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         BasicTextField(
                             value = inChatSearchQuery,
                             onValueChange = { inChatSearchQuery = it },
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             textStyle = MaterialTheme.typography.bodyMedium.copy(
                                 fontFamily = PlusJakartaSansFontFamily,
                                 fontWeight = FontWeight.Medium,
@@ -1146,6 +1192,8 @@ fun ConversationScreen(
                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .padding(vertical = 10.dp)
+                                .onFocusChanged { inChatSearchFocused = it.isFocused }
                                 .testTag("conversation_search_input")
                         )
                     }
@@ -1159,9 +1207,9 @@ fun ConversationScreen(
                             Text(
                                 text = if (matchCount == 0) "0" else "$displayIdx/$matchCount",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
                         if (matchCount > 1) {
@@ -1179,15 +1227,13 @@ fun ConversationScreen(
                                         scrollScope.launch { listState.animateScrollToItem(tlIdx) }
                                     }
                                 },
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .testTag("conversation_search_prev_match")
+                                modifier = Modifier.testTag("conversation_search_prev_match")
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.KeyboardArrowUp,
                                     contentDescription = if (settings.language == AppLanguage.SW) "Ujumbe uliopita" else "Previous match",
                                     tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(19.dp)
                                 )
                             }
                             IconButton(
@@ -1204,15 +1250,13 @@ fun ConversationScreen(
                                         scrollScope.launch { listState.animateScrollToItem(tlIdx) }
                                     }
                                 },
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .testTag("conversation_search_next_match")
+                                modifier = Modifier.testTag("conversation_search_next_match")
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.KeyboardArrowDown,
                                     contentDescription = if (settings.language == AppLanguage.SW) "Ujumbe unaofuata" else "Next match",
                                     tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(19.dp)
                                 )
                             }
                         }
@@ -1221,14 +1265,22 @@ fun ConversationScreen(
                         onClick = {
                             inChatSearchQuery = ""
                             showInChatSearch = false
-                        },
-                        modifier = Modifier.size(28.dp)
+                        }
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = s.btnClose,
-                            modifier = Modifier.size(16.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = s.btnClose,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
                     }
                 }
             }
