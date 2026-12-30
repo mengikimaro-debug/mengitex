@@ -8,6 +8,7 @@ on:
 jobs:
   build-android-apk:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -25,9 +26,13 @@ jobs:
 
       - name: Accept Android SDK licenses & verify platform
         run: |
-          yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager --install "platforms;android-36.1" "platform-tools" "build-tools;36.0.0" || true
-          sdkmanager --install "build-tools;36.1.0" || true
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -z "$SDK_DIR" ] || [ ! -d "$SDK_DIR/platforms/android-36.1" ]; then
+            yes | sdkmanager --licenses > /dev/null 2>&1 || true
+            sdkmanager --install "platforms;android-36.1" "platform-tools" "build-tools;36.0.0" || true
+          else
+            echo "Android SDK platform android-36.1 already installed; skipping redundant download."
+          fi
 
       - name: Prepare valid signing keystore & environment
         run: |
@@ -48,14 +53,14 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
+          cache-read-only: false
 
       - name: Build MengiTex Debug APK
         run: |
           gradle assembleDebug \
             --no-daemon \
-            --no-configuration-cache \
             --max-workers=2 \
-            -Dorg.gradle.jvmargs="-Xmx4500m -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
+            -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8" \
             --console=plain
 
       - name: Upload APK build artifact

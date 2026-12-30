@@ -24,12 +24,13 @@ on:
 
 concurrency:
   group: mengitex-apk-release-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
   build:
     if: github.event_name != 'release' || github.event.release.tag_name != ''
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: write
     steps:
@@ -165,9 +166,13 @@ jobs:
       - name: Accept Android SDK licenses & verify platform
         if: steps.meta.outputs.release_mode != 'skip'
         run: |
-          yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager --install "platforms;android-36.1" "platform-tools" "build-tools;36.0.0" || true
-          sdkmanager --install "build-tools;36.1.0" || true
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -z "$SDK_DIR" ] || [ ! -d "$SDK_DIR/platforms/android-36.1" ]; then
+            yes | sdkmanager --licenses > /dev/null 2>&1 || true
+            sdkmanager --install "platforms;android-36.1" "platform-tools" "build-tools;36.0.0" || true
+          else
+            echo "Android SDK platform android-36.1 already installed; skipping redundant download."
+          fi
 
       - name: Prepare valid signing keystore & environment
         if: steps.meta.outputs.release_mode != 'skip'
@@ -190,6 +195,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
+          cache-read-only: false
 
       - name: Build MengiTex APK
         if: steps.meta.outputs.release_mode != 'skip'
@@ -198,9 +204,8 @@ jobs:
             -PAPP_VERSION_NAME="${{ steps.meta.outputs.version_name }}" \
             -PAPP_VERSION_CODE="${{ steps.meta.outputs.version_code }}" \
             --no-daemon \
-            --no-configuration-cache \
             --max-workers=2 \
-            -Dorg.gradle.jvmargs="-Xmx4500m -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
+            -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8" \
             --console=plain
 
       - name: Prepare versioned APK artifact
