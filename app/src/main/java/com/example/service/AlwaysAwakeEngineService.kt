@@ -391,6 +391,7 @@ class AlwaysAwakeEngineService : Service() {
                 }
                 val repo = ChatEngineRuntime.repository(appCtx)
                 val crypto = ChatEngineRuntime.crypto(appCtx)
+                runCatching { com.example.data.DeletedSmsTombstoneStore.bindContext(appCtx) }
                 val latestTs = repo.getLatestActiveTimestampOnce() ?: 0L
                 val sinceTs = if (latestTs > 3L * 60L * 60L * 1000L) latestTs - 3L * 60L * 60L * 1000L else 0L
                 val contacts = if (ContactsLoader.hasContactsPermission(appCtx) && !LiveSmsEventBus.isContactsCacheWarmed) {

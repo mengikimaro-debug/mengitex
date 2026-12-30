@@ -260,6 +260,7 @@ class BackgroundSyncJobService : JobService() {
         val backupManager = LocalBackupManager(appCtx)
         runCatching { com.example.data.PinnedItemsStore.ensureLoaded(appCtx) }
         runCatching { com.example.data.MessageReactionStore.ensureLoaded(appCtx) }
+        runCatching { com.example.data.DeletedSmsTombstoneStore.bindContext(appCtx) }
 
         // 1. Dispatch any overdue Scheduled SMS whose alarm may have been deferred by Doze
         val dueScheduled = runCatching { repo.getDueScheduledMessages() }.getOrDefault(emptyList())

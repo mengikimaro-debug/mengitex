@@ -148,6 +148,70 @@ object DefaultAppRoleHelper {
     }
 
     /**
+     * When MengiTex holds Default SMS App authority, permanently deletes the exact matching
+     * SMS rows from Android's Telephony.Sms provider so neither stock Messages nor future
+     * syncs resurrect deleted conversations.
+     */
+    fun deleteSmsFromSystemProvider(
+        context: Context,
+        messages: Collection<com.example.data.DecryptedSmsMessage>
+    ): Int {
+        if (messages.isEmpty() || !isDefaultSmsApp(context)) return 0
+        var totalDeleted = 0
+        val resolver = context.contentResolver
+        AndroidSystemDbBridge.markSelfSmsProviderWrite()
+        for (m in messages) {
+            val rawPhone = m.phoneNumber.trim()
+            if (rawPhone.isEmpty()) continue
+            val isAlpha = ContactsLoader.isAlphanumericSender(rawPhone)
+            val digits = rawPhone.filter { it.isDigit() }
+            val variants = LinkedHashSet<String>(8).apply {
+                add(rawPhone)
+                if (!isAlpha && digits.isNotEmpty()) {
+                    add(digits)
+                    add("+$digits")
+                    if (digits.length >= 9) {
+                        val tail9 = digits.takeLast(9)
+                        add(tail9)
+                        add("0$tail9")
+                        add("+255$tail9")
+                        add("255$tail9")
+                    }
+                }
+            }.toList()
+            val placeholders = variants.joinToString(",") { "?" }
+            val selection = "${Telephony.Sms.ADDRESS} IN ($placeholders) AND ABS(${Telephony.Sms.DATE} - ?) <= 60000"
+            val selectionArgs = (variants + m.timestamp.toString()).toTypedArray()
+            val targetBody = m.body.trim()
+            val idsToDelete = ArrayList<Long>(2)
+            runCatching {
+                resolver.query(
+                    Telephony.Sms.CONTENT_URI,
+                    arrayOf(Telephony.Sms._ID, Telephony.Sms.BODY),
+                    selection,
+                    selectionArgs,
+                    null
+                )?.use { cursor ->
+                    val idCol = cursor.getColumnIndex(Telephony.Sms._ID)
+                    val bodyCol = cursor.getColumnIndex(Telephony.Sms.BODY)
+                    while (cursor.moveToNext()) {
+                        val rowId = if (idCol >= 0) cursor.getLong(idCol) else -1L
+                        val rowBody = if (bodyCol >= 0) cursor.getString(bodyCol)?.trim().orEmpty() else ""
+                        if (rowId > 0L && (targetBody.isEmpty() || rowBody == targetBody)) {
+                            idsToDelete.add(rowId)
+                        }
+                    }
+                }
+                for (rowId in idsToDelete) {
+                    val uri = Uri.withAppendedPath(Telephony.Sms.CONTENT_URI, rowId.toString())
+                    totalDeleted += resolver.delete(uri, null, null)
+                }
+            }
+        }
+        return totalDeleted
+    }
+
+    /**
      * Parses external sms:/smsto:/mms:/mmsto: intents (e.g., tapping "Message" from Contacts,
      * Dialer, or Browser) so MengiTex opens the exact recipient directly.
      */

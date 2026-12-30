@@ -95,6 +95,7 @@ class SmsPopReplyReceiver : BroadcastReceiver() {
                     try {
                         val crypto = ChatEngineRuntime.crypto(appContext)
                         val repo = ChatEngineRuntime.repository(appContext)
+                        runCatching { com.example.data.DeletedSmsTombstoneStore.bindContext(appContext) }
                         val trashedId = repo.moveLatestIncomingForSenderToTrash(phoneNumber)
                         if (trashedId != null) {
                             SmsInstantCache.removeMessagesByIds(appContext, crypto, setOf(trashedId))

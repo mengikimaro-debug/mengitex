@@ -563,4 +563,38 @@ class ExampleUnitTest {
         assertEquals(androidx.compose.ui.text.font.FontFamily.Default, com.example.ui.theme.SiriSmsTypography.bodyLarge.fontFamily)
         assertEquals(androidx.compose.ui.text.font.FontFamily.Default, com.example.ui.theme.SiriSmsTypography.titleLarge.fontFamily)
     }
+
+    @Test
+    fun deletedSmsTombstoneStoreSuppressesExactAndJitteredResurrection() {
+        val store = com.example.data.DeletedSmsTombstoneStore
+        store.clearForTestingOrWipe(null)
+        try {
+            val baseTs = 1_765_000_000_000L
+            val sig = store.computeSignature64("712345678", baseTs, "INCOMING", "Habari leo")
+            val contentKey = store.computeContentKey64("712345678", "INCOMING", "  Habari leo  ")
+            assertFalse(store.hasAnyTombstones(null))
+            assertFalse(store.isDeleted(sig, contentKey, baseTs, context = null))
+
+            store.recordDeletedHashes(sig, contentKey, baseTs, context = null)
+            assertTrue(store.hasAnyTombstones(null))
+            assertTrue(store.isDeleted(sig, contentKey, baseTs, context = null))
+
+            // Jittered timestamp from Android Telephony.Sms (within 60s) must still be suppressed
+            val jitteredTs = baseTs + 15_000L
+            val jitteredSig = store.computeSignature64("712345678", jitteredTs, "INCOMING", "Habari leo")
+            assertTrue(store.isDeleted(jitteredSig, contentKey, jitteredTs, fuzzyWindowMillis = 60_000L, context = null))
+
+            // Same text sent much later (outside 60s window) must NOT be suppressed
+            val laterTs = baseTs + 5 * 60_000L
+            val laterSig = store.computeSignature64("712345678", laterTs, "INCOMING", "Habari leo")
+            assertFalse(store.isDeleted(laterSig, contentKey, laterTs, fuzzyWindowMillis = 60_000L, context = null))
+
+            // Clearing wipes all tombstones cleanly
+            store.clearForTestingOrWipe(null)
+            assertFalse(store.hasAnyTombstones(null))
+            assertFalse(store.isDeleted(sig, contentKey, baseTs, context = null))
+        } finally {
+            store.clearForTestingOrWipe(null)
+        }
+    }
 }

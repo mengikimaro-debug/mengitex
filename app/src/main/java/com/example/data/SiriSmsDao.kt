@@ -271,6 +271,12 @@ interface SiriSmsDao {
     @Query("DELETE FROM sms_messages WHERE id IN (:ids)")
     suspend fun permanentlyDeleteMessagesBatch(ids: List<Long>)
 
+    @Query("SELECT * FROM sms_messages WHERE isDeleted = 1")
+    suspend fun getTrashedMessagesOnce(): List<SmsMessageEntity>
+
+    @Query("SELECT * FROM sms_messages WHERE isDeleted = 0 AND status = 'BLOCKED_AD'")
+    suspend fun getBlockedAdMessagesOnce(): List<SmsMessageEntity>
+
     @Query("DELETE FROM sms_messages WHERE isDeleted = 0 AND status = 'BLOCKED_AD'")
     suspend fun deleteAllBlockedAdsBulk(): Int
 

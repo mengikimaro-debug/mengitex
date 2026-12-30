@@ -1056,21 +1056,7 @@ class SiriSmsRepository(
         timestamp: Long,
         direction: String,
         body: String
-    ): Long {
-        var h = -3750763034362895579L // FNV-1a 64-bit offset basis
-        val prime = 1099511628211L
-        for (i in 0 until normAddr.length) {
-            h = (h xor normAddr[i].code.toLong()) * prime
-        }
-        h = (h xor (timestamp xor (timestamp ushr 32))) * prime
-        for (i in 0 until direction.length) {
-            h = (h xor direction[i].code.toLong()) * prime
-        }
-        for (i in 0 until body.length) {
-            h = (h xor body[i].code.toLong()) * prime
-        }
-        return h
-    }
+    ): Long = DeletedSmsTombstoneStore.computeSignature64(normAddr, timestamp, direction, body)
 
     /**
      * Compact 64-bit FNV-1a content hash over (normAddr, direction, trimmedBody) — independent of
@@ -1081,23 +1067,7 @@ class SiriSmsRepository(
         normAddr: String,
         direction: String,
         body: String
-    ): Long {
-        val trimmed = body.trim()
-        var h = -3750763034362895579L
-        val prime = 1099511628211L
-        for (i in 0 until normAddr.length) {
-            h = (h xor normAddr[i].code.toLong()) * prime
-        }
-        h = (h xor 0xFFL) * prime
-        for (i in 0 until direction.length) {
-            h = (h xor direction[i].code.toLong()) * prime
-        }
-        h = (h xor 0xFEL) * prime
-        for (i in 0 until trimmed.length) {
-            h = (h xor trimmed[i].code.toLong()) * prime
-        }
-        return h
-    }
+    ): Long = DeletedSmsTombstoneStore.computeContentKey64(normAddr, direction, body)
 
     /**
      * Stateful streaming deduplicator & multi-core parallel batch writer for 600,000+ SMS imports.
@@ -1107,10 +1077,12 @@ class SiriSmsRepository(
     class StreamingImportSession internal constructor(
         internal val existingActiveCounts: HashMap<Long, Int>,
         internal val trashedOrHiddenIdsBySig: HashMap<Long, MutableList<Long>>,
+        internal val trashedTimestampsByContent: HashMap<Long, MutableList<Long>>,
         internal val existingTimestampsByContent: HashMap<Long, MutableList<Long>>,
         internal val existingSendingIdsByContent: HashMap<Long, Long>,
         internal val dedupWindowMillis: Long,
         internal val isDeltaSync: Boolean,
+        internal val restoreDeleted: Boolean,
         internal val knownContactsByNormPhone: HashMap<String, String>,
         internal val autoBlockAdsEnabled: Boolean,
         internal val whitelistedSenders: Set<String>,
@@ -1154,7 +1126,8 @@ class SiriSmsRepository(
         autoBlockAdsEnabled: Boolean = true,
         whitelistedSenders: Set<String> = emptySet(),
         isEnglish: Boolean = false,
-        sinceTimestampMillis: Long = 0L
+        sinceTimestampMillis: Long = 0L,
+        restoreDeleted: Boolean = false
     ): StreamingImportSession {
         val knownContactsByNormPhone = HashMap<String, String>(1024)
         dao.getLocalContactsOnce().forEach { c ->
@@ -1187,6 +1160,7 @@ class SiriSmsRepository(
         }
         val existingActiveCounts = HashMap<Long, Int>(existingRows.size.coerceAtLeast(256))
         val trashedOrHiddenIdsBySig = HashMap<Long, MutableList<Long>>()
+        val trashedTimestampsByContent = HashMap<Long, MutableList<Long>>()
         val existingTimestampsByContent = HashMap<Long, MutableList<Long>>(existingRows.size.coerceAtLeast(256))
         val existingSendingIdsByContent = HashMap<Long, Long>()
 
@@ -1199,6 +1173,7 @@ class SiriSmsRepository(
                 val contentKey = computeContentKey64(normAddr, m.direction, dec.body)
                 if (m.isDeleted || m.isSecretBurnAfterRead) {
                     trashedOrHiddenIdsBySig.getOrPut(sig) { mutableListOf() }.add(m.id)
+                    trashedTimestampsByContent.getOrPut(contentKey) { mutableListOf() }.add(m.timestamp)
                 } else {
                     existingActiveCounts[sig] = (existingActiveCounts[sig] ?: 0) + 1
                     existingTimestampsByContent.getOrPut(contentKey) { mutableListOf() }.add(m.timestamp)
@@ -1244,6 +1219,7 @@ class SiriSmsRepository(
                     val item = list[i]
                     if (item.isHiddenOrDeleted) {
                         trashedOrHiddenIdsBySig.getOrPut(item.sig) { mutableListOf() }.add(item.id)
+                        trashedTimestampsByContent.getOrPut(item.contentKey) { mutableListOf() }.add(item.timestamp)
                     } else {
                         existingActiveCounts[item.sig] = (existingActiveCounts[item.sig] ?: 0) + 1
                         existingTimestampsByContent.getOrPut(item.contentKey) { mutableListOf() }.add(item.timestamp)
@@ -1258,10 +1234,12 @@ class SiriSmsRepository(
         return StreamingImportSession(
             existingActiveCounts = existingActiveCounts,
             trashedOrHiddenIdsBySig = trashedOrHiddenIdsBySig,
+            trashedTimestampsByContent = trashedTimestampsByContent,
             existingTimestampsByContent = existingTimestampsByContent,
             existingSendingIdsByContent = existingSendingIdsByContent,
             dedupWindowMillis = dedupWindowMs,
             isDeltaSync = isDelta,
+            restoreDeleted = restoreDeleted,
             knownContactsByNormPhone = knownContactsByNormPhone,
             autoBlockAdsEnabled = autoBlockAdsEnabled,
             whitelistedSenders = whitelistedSenders,
@@ -1334,6 +1312,29 @@ class SiriSmsRepository(
                 continue
             }
 
+            // 1c. Deleted / Trashed / Tombstone Guard:
+            // Never allow background sync, delta sync, or self-healing to resurrect messages
+            // that the user deleted (soft-deleted in Trash or permanently deleted).
+            if (!session.restoreDeleted) {
+                if (DeletedSmsTombstoneStore.isDeleted(sig, contentKey, m.timestamp, session.dedupWindowMillis)) {
+                    continue
+                }
+                if (!session.trashedOrHiddenIdsBySig[sig].isNullOrEmpty()) {
+                    continue
+                }
+                val trashedTimes = session.trashedTimestampsByContent[contentKey]
+                if (trashedTimes != null) {
+                    var matchedTrashed = false
+                    for (tIdx in 0 until trashedTimes.size) {
+                        if (abs(trashedTimes[tIdx] - m.timestamp) <= session.dedupWindowMillis) {
+                            matchedTrashed = true
+                            break
+                        }
+                    }
+                    if (matchedTrashed) continue
+                }
+            }
+
             val occurrence = (session.seenInSessionCounts[sig] ?: 0) + 1
             session.seenInSessionCounts[sig] = occurrence
 
@@ -1341,8 +1342,12 @@ class SiriSmsRepository(
             if (occurrence > alreadyActive) {
                 // Register this timestamp immediately so duplicate copies in the same batch/import are ignored
                 session.existingTimestampsByContent.getOrPut(contentKey) { mutableListOf() }.add(m.timestamp)
-                val hiddenList = session.trashedOrHiddenIdsBySig[sig]
-                val hiddenId = if (!hiddenList.isNullOrEmpty()) hiddenList.removeAt(0) else null
+                val hiddenId = if (session.restoreDeleted) {
+                    val hiddenList = session.trashedOrHiddenIdsBySig[sig]
+                    if (!hiddenList.isNullOrEmpty()) hiddenList.removeAt(0) else null
+                } else {
+                    null
+                }
                 prepared.add(
                     PreparedIngestItem(
                         msg = m,
@@ -1495,7 +1500,7 @@ class SiriSmsRepository(
             }
         }
 
-        if (toRestore.isNotEmpty()) {
+        if (toRestore.isNotEmpty() && session.restoreDeleted) {
             toRestore.mapNotNull { it.restoreId }.chunked(900).forEach { ids ->
                 dao.restoreMessagesBatch(ids)
             }
@@ -1947,6 +1952,7 @@ class SiriSmsRepository(
 
     suspend fun moveMessageToTrash(message: DecryptedSmsMessage) {
         dao.softDeleteMessage(message.id)
+        removeCachedDecrypted(message.id)
         invalidateThreadHistory(message.canonicalThreadKey)
         vaultLogger.appendLog(
             category = "TAKA",
@@ -1961,12 +1967,44 @@ class SiriSmsRepository(
         messages.map { it.id }.chunked(900).forEach { chunk ->
             dao.softDeleteMessagesBatch(chunk, now)
         }
+        messages.forEach { removeCachedDecrypted(it.id) }
         invalidateThreadHistory(null)
         vaultLogger.appendLog(
             category = "TAKA",
             title = "Jumbe ${messages.size} zimehamishiwa kwenye Taka",
             detail = "Jumbe zinaweza kurejeshwa kwenye Slide Bar."
         )
+    }
+
+    /**
+     * Moves EVERY active message belonging to the given conversation thread keys in SQLite
+     * (including older messages beyond the capped in-memory UI snapshot) to Trash.
+     */
+    suspend fun moveConversationsToTrashByThreadKeys(
+        threadKeys: Set<String>,
+        seedMessages: List<DecryptedSmsMessage>
+    ): List<DecryptedSmsMessage> = withContext(Dispatchers.IO) {
+        if (threadKeys.isEmpty()) return@withContext emptyList()
+        val allToDeleteById = LinkedHashMap<Long, DecryptedSmsMessage>(seedMessages.size.coerceAtLeast(32))
+        val queriedThreads = HashSet<String>(threadKeys.size)
+        for (m in seedMessages) {
+            if (m.canonicalThreadKey in threadKeys && m.id > 0L) {
+                allToDeleteById[m.id] = m
+            }
+            if (m.canonicalThreadKey in threadKeys && queriedThreads.add(m.canonicalThreadKey)) {
+                val fullThread = runCatching {
+                    getFullThreadMessagesOnce(m.phoneNumber, m.contactName)
+                }.getOrDefault(emptyList())
+                for (row in fullThread) {
+                    if (row.id > 0L) allToDeleteById[row.id] = row
+                }
+            }
+        }
+        val collected = allToDeleteById.values.toList()
+        if (collected.isNotEmpty()) {
+            moveMessagesToTrashBatch(collected)
+        }
+        collected
     }
 
     suspend fun restoreMessageFromTrash(message: DecryptedSmsMessage) {
@@ -2039,6 +2077,14 @@ class SiriSmsRepository(
 
     suspend fun permanentlyDeleteTemplate(id: Long) {
         dao.permanentlyDeleteTemplate(id)
+    }
+
+    suspend fun getTrashedMessagesOnce(): List<DecryptedSmsMessage> {
+        return runCatching { dao.getTrashedMessagesOnce().map { it.toDecryptedCached() } }.getOrDefault(emptyList())
+    }
+
+    suspend fun getBlockedAdMessagesOnce(): List<DecryptedSmsMessage> {
+        return runCatching { dao.getBlockedAdMessagesOnce().map { it.toDecryptedCached() } }.getOrDefault(emptyList())
     }
 
     suspend fun emptyAllTrash() {
@@ -2158,7 +2204,7 @@ class SiriSmsRepository(
         replaceExisting: Boolean,
         sourceLabel: String
     ): RestoreSummary {
-        val session = beginStreamingImportSession(replaceExisting)
+        val session = beginStreamingImportSession(replaceExisting, restoreDeleted = true)
         messages.chunked(2500).forEach { chunk ->
             ingestStreamingBatch(session, chunk, sourceLabel)
         }
@@ -2423,12 +2469,14 @@ class SiriSmsRepository(
         val targetKey = ContactsLoader.resolveCanonicalThreadKey(senderAddress, senderAddress)
         if (targetKey.isEmpty() || targetKey == "UNKNOWN") return null
         val recent = dao.getRecentActiveMessagesOnce(500)
-        val latestIncoming = recent.firstOrNull { entity ->
-            if (entity.isDeleted || entity.direction != MessageDirection.INCOMING) return@firstOrNull false
+        val latestTuple = recent.firstNotNullOfOrNull { entity ->
+            if (entity.isDeleted || entity.direction != MessageDirection.INCOMING) return@firstNotNullOfOrNull null
             val dec = entity.toDecryptedCached()
-            dec.canonicalThreadKey == targetKey
+            if (dec.canonicalThreadKey == targetKey) entity to dec else null
         } ?: return null
+        val (latestIncoming, latestDecrypted) = latestTuple
         dao.softDeleteMessage(latestIncoming.id)
+        DeletedSmsTombstoneStore.recordDeletedMessages(null, listOf(latestDecrypted))
         removeCachedDecrypted(latestIncoming.id)
         invalidateThreadHistory(targetKey)
         vaultLogger.appendLog(

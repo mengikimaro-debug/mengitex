@@ -1141,8 +1141,9 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
             var bulkWriteStarted = false
             try {
                 VaultCryptoManager.bindContext(appContext)
-                val dbCount = runCatching { repository.countActiveMessagesOnce() }.getOrDefault(0)
-                if (dbCount > 0) {
+                com.example.data.DeletedSmsTombstoneStore.bindContext(appContext)
+                val totalDbCount = runCatching { repository.countAllMessagesOnce() }.getOrDefault(0)
+                if (totalDbCount > 0 || com.example.data.DeletedSmsTombstoneStore.hasAnyTombstones(appContext)) {
                     val slice = runCatching { repository.getRecentActiveMessagesOnce(1500) }.getOrDefault(emptyList())
                     if (slice.isNotEmpty()) {
                         SmsInstantCache.updateMemory(slice)
@@ -3720,6 +3721,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         _activeThreadFullHistory.update { (k, list) -> k to list.filterNot { it.id == message.id } }
         showBanner(msg("Ujumbe umehamishiwa kwenye Taka.", "Message moved to Trash."))
         viewModelScope.launch(Dispatchers.IO) {
+            com.example.data.DeletedSmsTombstoneStore.recordDeletedMessages(appContext, listOf(message))
             if (message.status == MessageStatus.SCHEDULED) {
                 SmsDispatchManager.cancelScheduledAlarm(appContext, message.id)
             }
@@ -3745,6 +3747,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
             )
         )
         viewModelScope.launch(Dispatchers.IO) {
+            com.example.data.DeletedSmsTombstoneStore.recordDeletedMessages(appContext, messages)
             messages.forEach { message ->
                 if (message.status == MessageStatus.SCHEDULED) {
                     SmsDispatchManager.cancelScheduledAlarm(appContext, message.id)
@@ -3827,6 +3830,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
     fun restoreMessage(message: DecryptedSmsMessage) {
         recordUserInteraction()
         viewModelScope.launch(Dispatchers.IO) {
+            com.example.data.DeletedSmsTombstoneStore.removeRestoredMessages(appContext, listOf(message))
             repository.restoreMessageFromTrash(message)
             refreshVaultData()
             showBanner(msg("Ujumbe umerejeshwa.", "Message restored."))
@@ -3836,7 +3840,12 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
     fun permanentlyDeleteMessage(message: DecryptedSmsMessage) {
         recordUserInteraction()
         viewModelScope.launch(Dispatchers.IO) {
+            com.example.data.DeletedSmsTombstoneStore.recordDeletedMessages(appContext, listOf(message))
+            DefaultAppRoleHelper.deleteSmsFromSystemProvider(appContext, listOf(message))
             repository.permanentlyDeleteMessage(message.id)
+            if (message.id > 0L) {
+                SmsInstantCache.removeMessagesByIds(appContext, crypto, setOf(message.id))
+            }
             refreshVaultData()
         }
     }
@@ -3880,6 +3889,15 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
     fun emptyTrash() {
         recordUserInteraction()
         viewModelScope.launch(Dispatchers.IO) {
+            val trashed = repository.getTrashedMessagesOnce()
+            if (trashed.isNotEmpty()) {
+                com.example.data.DeletedSmsTombstoneStore.recordDeletedMessages(appContext, trashed)
+                DefaultAppRoleHelper.deleteSmsFromSystemProvider(appContext, trashed)
+                val trashedIds = trashed.mapNotNull { it.id.takeIf { id -> id > 0L } }.toHashSet()
+                if (trashedIds.isNotEmpty()) {
+                    SmsInstantCache.removeMessagesByIds(appContext, crypto, trashedIds)
+                }
+            }
             repository.emptyAllTrash()
             refreshVaultData()
             showBanner(msg("Taka zote zimesafishwa.", "Trash emptied."))
@@ -5469,10 +5487,19 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
             _activeMessages.update { list -> list.filterNot { it.id in blockedIds } }
         }
         viewModelScope.launch(Dispatchers.IO) {
-            val deleted = repository.deleteAllBlockedAds()
-            if (blockedIds.isNotEmpty()) {
+            val blockedRows = repository.getBlockedAdMessagesOnce()
+            if (blockedRows.isNotEmpty()) {
+                com.example.data.DeletedSmsTombstoneStore.recordDeletedMessages(appContext, blockedRows)
+                DefaultAppRoleHelper.deleteSmsFromSystemProvider(appContext, blockedRows)
+                val allIds = blockedRows.mapNotNull { it.id.takeIf { id -> id > 0L } }.toHashSet()
+                allIds.addAll(blockedIds)
+                if (allIds.isNotEmpty()) {
+                    SmsInstantCache.removeMessagesByIds(appContext, crypto, allIds)
+                }
+            } else if (blockedIds.isNotEmpty()) {
                 SmsInstantCache.removeMessagesByIds(appContext, crypto, blockedIds)
             }
+            val deleted = repository.deleteAllBlockedAds()
             refreshVaultData()
             showBanner(
                 if (deleted > 0) {
@@ -5565,7 +5592,10 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         val matching = _activeMessages.value.filter { it.canonicalThreadKey in threadKeys }
         if (matching.isEmpty()) return
         val idsToRemove = matching.mapTo(HashSet(matching.size)) { it.id }
-        _activeMessages.update { list -> list.filterNot { it.id in idsToRemove } }
+        _activeMessages.update { list -> list.filterNot { it.canonicalThreadKey in threadKeys || it.id in idsToRemove } }
+        _activeThreadFullHistory.update { (k, list) ->
+            if (k in threadKeys) k to emptyList() else k to list.filterNot { it.id in idsToRemove }
+        }
         val threadCount = threadKeys.size
         val msgCount = matching.size
         showBanner(
@@ -5575,19 +5605,19 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
             )
         )
         viewModelScope.launch(Dispatchers.IO) {
-            matching.forEach { message ->
+            // Delete 100% of active messages for these threads in SQLite (not just the capped RAM slice!)
+            val deletedAll = repository.moveConversationsToTrashByThreadKeys(threadKeys, matching)
+            val allMsgs = if (deletedAll.isNotEmpty()) deletedAll else matching
+            com.example.data.DeletedSmsTombstoneStore.recordDeletedMessages(appContext, allMsgs)
+            allMsgs.forEach { message ->
                 if (message.status == MessageStatus.SCHEDULED) {
                     SmsDispatchManager.cancelScheduledAlarm(appContext, message.id)
                 }
             }
-            val persisted = matching.filter { it.id > 0L }
-            if (persisted.isNotEmpty()) {
-                repository.moveMessagesToTrashBatch(persisted)
-                SmsInstantCache.removeMessagesByIds(
-                    appContext,
-                    crypto,
-                    persisted.mapTo(HashSet(persisted.size)) { it.id }
-                )
+            val persistedIds = allMsgs.mapNotNull { it.id.takeIf { id -> id > 0L } }.toHashSet()
+            if (persistedIds.isNotEmpty()) {
+                _activeMessages.update { list -> list.filterNot { it.id in persistedIds || it.canonicalThreadKey in threadKeys } }
+                SmsInstantCache.removeMessagesByIds(appContext, crypto, persistedIds)
             }
             refreshVaultData()
         }
