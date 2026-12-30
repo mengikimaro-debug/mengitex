@@ -117,6 +117,7 @@ fun ContactProfileModalSheet(
     onSaveContactName: (String) -> Unit,
     onCopiedSensitiveText: () -> Unit,
     onShowMessage: (String) -> Unit,
+    onOpenAsBubble: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val s = LocalAppStrings.current
@@ -452,10 +453,51 @@ fun ContactProfileModalSheet(
                     }
                 }
 
+                // Open conversation as native Android System Bubble (Pop View Chat)
+                if (onOpenAsBubble != null) {
+                    Surface(
+                        onClick = {
+                            onDismiss()
+                            onOpenAsBubble()
+                        },
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 50.dp)
+                            .testTag("profile_open_android_bubble_button")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Sms,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(19.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (isSw) "Fungua Pop View (Android Bubble)" else "Open Pop View (Android Bubble)",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontFamily = OutfitFontFamily,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
+                }
+
                 // Save / Label Contact Name Button
                 Surface(
                     onClick = { showRenameDialog = true },
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(50),
                     color = cardBg,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
                     modifier = Modifier

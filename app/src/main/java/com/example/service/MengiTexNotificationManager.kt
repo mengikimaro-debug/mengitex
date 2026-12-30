@@ -51,6 +51,8 @@ object MengiTexNotificationManager {
     const val CHANNEL_SECRET_VAULT = "mengitex_secret_vault"
     const val CHANNEL_DELIVERY_REPORTS = "mengitex_delivery_reports"
     const val CHANNEL_SILENT_ALERTS = "mengitex_silent_messages"
+    const val SHARE_TARGET_CATEGORY = "com.example.category.TEXT_SHARE_TARGET"
+    private const val BUBBLE_DESIRED_HEIGHT_DP = 600
 
     private const val TEST_NOTIFICATION_ID = 987654
 
@@ -74,10 +76,59 @@ object MengiTexNotificationManager {
         } else {
             true
         }
-        val systemEnabled = runCatching {
-            NotificationManagerCompat.from(context).areNotificationsEnabled()
-        }.getOrDefault(true)
+        val systemEnabled = areSystemNotificationsEnabled(context)
         return runtimeGranted && systemEnabled
+    }
+
+    fun areSystemNotificationsEnabled(context: Context): Boolean = runCatching {
+        NotificationManagerCompat.from(context).areNotificationsEnabled()
+    }.getOrDefault(true)
+
+    /**
+     * Reads the live Android System Bubble preference for MengiTex (API 29–36).
+     * Returns NotificationManager.BUBBLE_PREFERENCE_ALL (1), _SELECTED (2), or _NONE (0).
+     */
+    fun getSystemBubblePreference(context: Context): Int {
+        return runCatching {
+            val nm = context.getSystemService(NotificationManager::class.java) ?: return 0
+            when {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> nm.bubblePreference
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> {
+                    @Suppress("DEPRECATION")
+                    if (nm.areBubblesAllowed()) 1 else 0
+                }
+                else -> 0
+            }
+        }.getOrDefault(0)
+    }
+
+    fun isSystemBubblesEnabled(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
+        return getSystemBubblePreference(context) != 0
+    }
+
+    fun getSystemBubblePreferenceLabel(context: Context, isSw: Boolean): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return if (isSw) "Pop Window" else "Pop Window"
+        }
+        return when (getSystemBubblePreference(context)) {
+            1 -> if (isSw) "Zote (Android)" else "All (Android)"
+            2 -> if (isSw) "Zilizochaguliwa" else "Selected (Android)"
+            else -> if (isSw) "Imezimwa (Android)" else "Off (Android)"
+        }
+    }
+
+    fun isConversationNotificationActive(
+        context: Context,
+        phoneNumber: String,
+        senderTitle: String
+    ): Boolean {
+        val normKey = ContactsLoader.normalizePhone(phoneNumber).ifBlank { senderTitle.hashCode().toString() }
+        val targetId = "mengitex_chat_$normKey".hashCode()
+        return runCatching {
+            val nm = context.getSystemService(NotificationManager::class.java) ?: return false
+            nm.activeNotifications.any { it.id == targetId }
+        }.getOrDefault(false)
     }
 
     fun getActiveNotificationCount(context: Context): Int {
@@ -374,20 +425,16 @@ object MengiTexNotificationManager {
             .setImportant(true)
             .build()
 
-        // Push long-lived dynamic shortcut required by Android 11+ Bubble API
-        val shortcutIntent = Intent(context, MainActivity::class.java).apply {
-            action = Intent.ACTION_VIEW
-            putExtra(SmsStealthReceiver.EXTRA_OPEN_PHONE, phoneNumber)
-            putExtra(SmsStealthReceiver.EXTRA_OPEN_NAME, senderTitle)
-        }
-        val shortcut = ShortcutInfoCompat.Builder(context, shortcutId)
-            .setShortLabel(displayTitle.take(24))
-            .setLongLived(true)
-            .setPerson(person)
-            .setIcon(personIcon)
-            .setIntent(shortcutIntent)
-            .build()
-        runCatching { ShortcutManagerCompat.pushDynamicShortcut(context, shortcut) }
+        // Push long-lived dynamic sharing shortcut required by Android 11+ (API 30–36) Bubble API
+        pushConversationShortcut(
+            context = context,
+            shortcutId = shortcutId,
+            displayTitle = displayTitle,
+            phoneNumber = phoneNumber,
+            senderTitle = senderTitle,
+            person = person,
+            personIcon = personIcon
+        )
 
         val contentIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -612,35 +659,196 @@ object MengiTexNotificationManager {
             )
         }
 
-        // Android Floating Bubble support
-        if (settings.bubbleNotificationsEnabled && channelId != CHANNEL_SILENT_ALERTS) {
-            val bubbleIntent = Intent(context, BubbleChatActivity::class.java).apply {
-                action = Intent.ACTION_VIEW
-                putExtra(BubbleChatActivity.EXTRA_SENDER_NAME, senderTitle)
-                putExtra(BubbleChatActivity.EXTRA_PHONE_NUMBER, phoneNumber)
-                putExtra(BubbleChatActivity.EXTRA_LAST_MESSAGE, displayBody)
-            }
-            val bubbleFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
-            } else {
-                PendingIntent.FLAG_UPDATE_CURRENT
-            }
-            val bubblePendingIntent = PendingIntent.getActivity(
-                context,
-                notificationId + 777,
-                bubbleIntent,
-                bubbleFlag
+        // Android System Floating Bubble support (API 29–36)
+        if (settings.bubbleNotificationsEnabled &&
+            channelId != CHANNEL_SILENT_ALERTS &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+        ) {
+            builder.setBubbleMetadata(
+                buildBubbleMetadata(
+                    context = context,
+                    notificationId = notificationId,
+                    senderTitle = senderTitle,
+                    phoneNumber = phoneNumber,
+                    displayBody = displayBody,
+                    personIcon = personIcon,
+                    autoExpand = false,
+                    suppressNotification = false
+                )
             )
-            val bubbleMetadata = NotificationCompat.BubbleMetadata.Builder(bubblePendingIntent, personIcon)
-                .setDesiredHeight(540)
-                .setAutoExpandBubble(false)
-                .setSuppressNotification(false)
-                .build()
-            builder.setBubbleMetadata(bubbleMetadata)
         }
 
         nm.notify(notificationId, builder.build())
         return true
+    }
+
+    private fun pushConversationShortcut(
+        context: Context,
+        shortcutId: String,
+        displayTitle: String,
+        phoneNumber: String,
+        senderTitle: String,
+        person: Person,
+        personIcon: IconCompat
+    ) {
+        val shortcutIntent = Intent(context, MainActivity::class.java).apply {
+            action = Intent.ACTION_VIEW
+            putExtra(SmsStealthReceiver.EXTRA_OPEN_PHONE, phoneNumber)
+            putExtra(SmsStealthReceiver.EXTRA_OPEN_NAME, senderTitle)
+        }
+        val shortcut = ShortcutInfoCompat.Builder(context, shortcutId)
+            .setShortLabel(displayTitle.take(24))
+            .setLongLived(true)
+            .setCategories(setOf(SHARE_TARGET_CATEGORY))
+            .setPerson(person)
+            .setIcon(personIcon)
+            .setIntent(shortcutIntent)
+            .build()
+        runCatching { ShortcutManagerCompat.pushDynamicShortcut(context, shortcut) }
+    }
+
+    private fun buildBubbleMetadata(
+        context: Context,
+        notificationId: Int,
+        senderTitle: String,
+        phoneNumber: String,
+        displayBody: String,
+        personIcon: IconCompat,
+        autoExpand: Boolean,
+        suppressNotification: Boolean
+    ): NotificationCompat.BubbleMetadata {
+        val bubbleIntent = Intent(context, BubbleChatActivity::class.java).apply {
+            action = Intent.ACTION_VIEW
+            putExtra(BubbleChatActivity.EXTRA_SENDER_NAME, senderTitle)
+            putExtra(BubbleChatActivity.EXTRA_PHONE_NUMBER, phoneNumber)
+            putExtra(BubbleChatActivity.EXTRA_LAST_MESSAGE, displayBody)
+        }
+        val bubbleFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+        } else {
+            PendingIntent.FLAG_UPDATE_CURRENT
+        }
+        val bubblePendingIntent = PendingIntent.getActivity(
+            context,
+            notificationId + 777,
+            bubbleIntent,
+            bubbleFlag
+        )
+        return NotificationCompat.BubbleMetadata.Builder(bubblePendingIntent, personIcon)
+            .setDesiredHeight(BUBBLE_DESIRED_HEIGHT_DP)
+            .setAutoExpandBubble(autoExpand)
+            .setSuppressNotification(suppressNotification)
+            .build()
+    }
+
+    /**
+     * Launches Pop View Chat natively as an Android System Conversation Bubble (API 29–36).
+     * Falls back cleanly to starting [BubbleChatActivity] only if Android System Bubbles
+     * or POST_NOTIFICATIONS are disabled on the device.
+     */
+    fun launchConversationBubble(
+        context: Context,
+        senderTitle: String,
+        phoneNumber: String,
+        lastMessage: String,
+        settings: SecuritySettings
+    ): Boolean {
+        val cleanName = senderTitle.ifBlank { phoneNumber.ifBlank { "MengiTex" } }
+        val cleanPhone = phoneNumber.ifBlank { cleanName }
+        val normKey = ContactsLoader.normalizePhone(cleanPhone).ifBlank { cleanName.hashCode().toString() }
+        val shortcutId = "mengitex_chat_$normKey"
+        val notificationId = shortcutId.hashCode()
+
+        val canPostSystemBubble = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            hasNotificationPermission(context) &&
+            isSystemBubblesEnabled(context)
+
+        if (canPostSystemBubble) {
+            ensureAllChannelsCreated(context, settings)
+            val nm = context.getSystemService(NotificationManager::class.java)
+            if (nm != null) {
+                val avatarBitmap = createSenderPopBitmap(cleanName, normKey, isProtectedTxn = false)
+                val personIcon = IconCompat.createWithBitmap(avatarBitmap)
+                val person = Person.Builder()
+                    .setName(cleanName)
+                    .setKey(shortcutId)
+                    .setIcon(personIcon)
+                    .setImportant(true)
+                    .build()
+
+                pushConversationShortcut(
+                    context = context,
+                    shortcutId = shortcutId,
+                    displayTitle = cleanName,
+                    phoneNumber = cleanPhone,
+                    senderTitle = cleanName,
+                    person = person,
+                    personIcon = personIcon
+                )
+
+                val bodyPreview = lastMessage.ifBlank {
+                    if (settings.language == AppLanguage.SW) "Fungua Pop View Chat" else "Open Pop View Chat"
+                }
+                val contentIntent = Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    putExtra(SmsStealthReceiver.EXTRA_OPEN_PHONE, cleanPhone)
+                    putExtra(SmsStealthReceiver.EXTRA_OPEN_NAME, cleanName)
+                }
+                val contentPendingIntent = PendingIntent.getActivity(
+                    context,
+                    notificationId,
+                    contentIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                val bubbleMetadata = buildBubbleMetadata(
+                    context = context,
+                    notificationId = notificationId,
+                    senderTitle = cleanName,
+                    phoneNumber = cleanPhone,
+                    displayBody = bodyPreview,
+                    personIcon = personIcon,
+                    autoExpand = true,
+                    suppressNotification = true
+                )
+
+                val notification = NotificationCompat.Builder(context, CHANNEL_BUBBLE_SMS)
+                    .setSmallIcon(R.drawable.ic_pop_message)
+                    .setLargeIcon(avatarBitmap)
+                    .setColor(settings.notifLedColorArgb.toInt())
+                    .setContentTitle(cleanName)
+                    .setContentText(bodyPreview)
+                    .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                    .setShortcutId(shortcutId)
+                    .addPerson(person)
+                    .setStyle(
+                        NotificationCompat.MessagingStyle(person)
+                            .addMessage(bodyPreview, System.currentTimeMillis(), person)
+                    )
+                    .setBubbleMetadata(bubbleMetadata)
+                    .setContentIntent(contentPendingIntent)
+                    .setOnlyAlertOnce(true)
+                    .setSilent(true)
+                    .build()
+
+                runCatching {
+                    nm.notify(notificationId, notification)
+                    return true
+                }
+            }
+        }
+
+        // Graceful fallback when device bubbles are turned off or API < 29
+        return runCatching {
+            val fallbackIntent = Intent(context, BubbleChatActivity::class.java).apply {
+                action = Intent.ACTION_VIEW
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+                putExtra(BubbleChatActivity.EXTRA_SENDER_NAME, cleanName)
+                putExtra(BubbleChatActivity.EXTRA_PHONE_NUMBER, cleanPhone)
+                putExtra(BubbleChatActivity.EXTRA_LAST_MESSAGE, lastMessage)
+            }
+            context.startActivity(fallbackIntent)
+            true
+        }.getOrDefault(false)
     }
 
     fun registerPopReplyNotification(
@@ -705,6 +913,16 @@ object MengiTexNotificationManager {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val shortcutId = "mengitex_chat_$normKey"
+        val senderAvatarBitmap = createSenderPopBitmap(senderName, normKey, isProtectedTxn = false)
+        val personIcon = IconCompat.createWithBitmap(senderAvatarBitmap)
+        val senderPerson = Person.Builder()
+            .setName(senderName)
+            .setKey(shortcutId)
+            .setIcon(personIcon)
+            .setImportant(true)
+            .build()
+
         val mePerson = Person.Builder()
             .setName(if (isSw) "Mimi" else "Me")
             .setKey("mengitex_me")
@@ -716,10 +934,14 @@ object MengiTexNotificationManager {
 
         val builder = NotificationCompat.Builder(context, CHANNEL_BUBBLE_SMS)
             .setSmallIcon(R.drawable.ic_pop_message)
+            .setLargeIcon(senderAvatarBitmap)
             .setColor(if (isFailure) 0xFFB3261E.toInt() else settings.notifLedColorArgb.toInt())
             .setContentTitle(senderName)
             .setContentText(statusLine)
             .setSubText(statusLine)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setShortcutId(shortcutId)
+            .addPerson(senderPerson)
             .setStyle(style)
             .setRemoteInputHistory(arrayOf(replyText))
             .setContentIntent(contentPendingIntent)
@@ -727,7 +949,30 @@ object MengiTexNotificationManager {
             .setSilent(!isFailure)
             .setAutoCancel(true)
 
-        if (isTerminal && !isFailure) {
+        // Preserve BubbleMetadata so inline Pop Reply does not collapse or detach an active Android System Bubble
+        if (settings.bubbleNotificationsEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            pushConversationShortcut(
+                context = context,
+                shortcutId = shortcutId,
+                displayTitle = senderName,
+                phoneNumber = phoneNumber,
+                senderTitle = senderName,
+                person = senderPerson,
+                personIcon = personIcon
+            )
+            builder.setBubbleMetadata(
+                buildBubbleMetadata(
+                    context = context,
+                    notificationId = resolvedNotifId,
+                    senderTitle = senderName,
+                    phoneNumber = phoneNumber,
+                    displayBody = replyText,
+                    personIcon = personIcon,
+                    autoExpand = false,
+                    suppressNotification = true
+                )
+            )
+        } else if (isTerminal && !isFailure) {
             builder.setTimeoutAfter(9000L)
         }
         nm.notify(resolvedNotifId, builder.build())

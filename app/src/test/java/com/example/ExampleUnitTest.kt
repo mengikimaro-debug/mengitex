@@ -27,8 +27,10 @@ class ExampleUnitTest {
 
     @Test
     fun versionComparisonAndRepoNormalizationWork() {
-        assertEquals("27.0.0", BuildConfig.VERSION_NAME)
-        assertTrue(BuildConfig.VERSION_CODE >= 27_000_000)
+        assertEquals("28.0.0", BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE >= 28_000_000)
+        assertTrue(GithubUpdateChecker.isRemoteVersionNewer("27.0.0", "v28.0.0"))
+        assertFalse(GithubUpdateChecker.isRemoteVersionNewer("28.0.0", "v27.0.0"))
         assertTrue(GithubUpdateChecker.isRemoteVersionNewer("26.0.0", "v27.0.0"))
         assertFalse(GithubUpdateChecker.isRemoteVersionNewer("27.0.0", "v26.0.0"))
         assertTrue(GithubUpdateChecker.isRemoteVersionNewer("25.0.0", "v26.0.0"))

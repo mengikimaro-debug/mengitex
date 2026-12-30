@@ -147,22 +147,22 @@ fun ContactsScreen(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 112.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 112.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
 
             if (!hasContactsPermission) {
                 item(key = "contacts_permission_card", contentType = "banner") {
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(26.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.36f)),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 2.dp, vertical = 6.dp)
+                            .padding(vertical = 4.dp)
                     ) {
                         Row(
-                            modifier = Modifier.padding(14.dp),
+                            modifier = Modifier.padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
@@ -181,10 +181,10 @@ fun ContactsScreen(
                                     )
                                 }
                             }
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(10.dp))
                             Button(
                                 onClick = onRequestPermissions,
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(50),
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
                                     .testTag("contacts_grant_permission_button")
@@ -228,12 +228,12 @@ fun ContactsScreen(
             if (selectedRecipients.isNotEmpty()) {
                 item(key = "contacts_selection_strip", contentType = "selection_strip") {
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(24.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.36f)),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 10.dp)
+                            .padding(bottom = 4.dp)
                     ) {
                         Row(
                             modifier = Modifier
@@ -248,7 +248,7 @@ fun ContactsScreen(
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Surface(
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(50),
                                     color = MaterialTheme.colorScheme.primary
                                 ) {
                                     Text(
@@ -256,7 +256,7 @@ fun ContactsScreen(
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onPrimary,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                                     )
                                 }
                                 Text(
@@ -275,7 +275,7 @@ fun ContactsScreen(
                                 Surface(
                                     onClick = onSelectAll,
                                     enabled = contacts.isNotEmpty(),
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(50),
                                     color = MaterialTheme.colorScheme.primaryContainer,
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
@@ -286,12 +286,12 @@ fun ContactsScreen(
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                                     )
                                 }
                                 Surface(
                                     onClick = onClearAll,
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(50),
                                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     modifier = Modifier.minimumInteractiveComponentSize()
                                 ) {
@@ -300,7 +300,7 @@ fun ContactsScreen(
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                                     )
                                 }
                             }
@@ -339,7 +339,8 @@ fun ContactsScreen(
                             Text(s.contactsEmptyTitle, style = MaterialTheme.typography.titleLarge)
                             Button(
                                 onClick = { showAddDialog = true },
-                                shape = RoundedCornerShape(14.dp)
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.heightIn(min = 48.dp)
                             ) {
                                 Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -362,18 +363,26 @@ fun ContactsScreen(
                     } else {
                         MaterialTheme.colorScheme.surfaceContainerLowest
                     }
-                    val rowShape = oneUiGroupedItemShape(index, filtered.size, cornerRadius = 24.dp)
+                    val rowShape = RoundedCornerShape(24.dp)
+                    val rowBorder = if (isSelected) {
+                        BorderStroke(1.4.dp, MaterialTheme.colorScheme.primary)
+                    } else {
+                        BorderStroke(0.85.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f))
+                    }
                     val avatarShape = CircleShape
                     val (avatarBg, avatarFg) = remember(contact.phoneNumber, isDark) {
                         android17AvatarColors(contact.phoneNumber, isDark)
                     }
                     val initials = remember(contact.name) { extractInitials(contact.name) }
-                    Box(
+                    Surface(
+                        shape = rowShape,
+                        color = cardBg,
+                        border = rowBorder,
+                        tonalElevation = if (isSelected) 1.dp else 0.dp,
                         modifier = Modifier
                             .fillMaxWidth()
                             .animateItem()
                             .clip(rowShape)
-                            .background(cardBg)
                             .combinedClickable(
                                 onClick = {
                                     if (selectedRecipients.isNotEmpty()) {
@@ -498,9 +507,6 @@ fun ContactsScreen(
                                         )
                                     }
                                 }
-                            }
-                            if (index < filtered.lastIndex) {
-                                OneUiListDivider(startIndent = 72.dp, endIndent = 16.dp)
                             }
                         }
                     }

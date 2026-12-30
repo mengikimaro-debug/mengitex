@@ -11,6 +11,7 @@ import androidx.core.content.ContextCompat
 
 data class DetectedSimCard(
     val subscriptionId: Int,
+    /** 1-based physical slot number (1 = SIM 1, 2 = SIM 2). */
     val slotIndex: Int,
     val displayName: String,
     val carrierName: String,
@@ -156,7 +157,7 @@ object SimCardManager {
             }
         }
 
-        val frozen = results.toList()
+        val frozen = results.sortedBy { it.slotIndex }
         cachedSimsList = frozen
         cachedSimsAtMillis = now
         return frozen

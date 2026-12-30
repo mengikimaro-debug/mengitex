@@ -131,6 +131,7 @@ enum class DrawerDestination {
     BACKUP_RESTORE,
     TRASH,
     SETTINGS,
+    NOTIFICATIONS,
     UPGRADE
 }
 
@@ -3092,7 +3093,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                         notifySecretVault = true,
                         notifyScheduledSms = true,
                         bubbleNotificationsEnabled = true,
-                        inAppPopBannerEnabled = true,
+                        inAppPopBannerEnabled = false,
                         notifSoundEnabled = true,
                         notifVibratePattern = NotificationVibratePattern.DOUBLE,
                         notifHeadsUpEnabled = true,
@@ -3337,7 +3338,7 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
                     notifyTransactionsOtp = true,
                     notifyDeliveryReports = false,
                     bubbleNotificationsEnabled = true,
-                    inAppPopBannerEnabled = true,
+                    inAppPopBannerEnabled = false,
                     silentUnknownSms = true,
                     notifySecretVault = true,
                     notifyScheduledSms = true,

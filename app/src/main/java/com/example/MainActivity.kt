@@ -153,6 +153,7 @@ import com.example.ui.screens.ContactsScreen
 import com.example.ui.screens.ConversationScreen
 import com.example.ui.screens.HiddenLogsScreen
 import com.example.ui.screens.InboxAndReportsScreen
+import com.example.ui.screens.NotificationManagerScreen
 import com.example.ui.screens.ScheduleScreen
 import com.example.ui.screens.SecurityCenterScreen
 import com.example.ui.screens.SettingsScreen
@@ -591,6 +592,31 @@ private fun MengiTexAppRoot(
         contract = ActivityResultContracts.StartActivityForResult()
     ) {
         viewModel.refreshSystemEnvironment()
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) {
+        viewModel.refreshSystemEnvironment()
+    }
+
+    val ringtonePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            @Suppress("DEPRECATION")
+            val pickedUri: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                result.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java)
+            } else {
+                result.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+            }
+            val title = MengiTexNotificationManager.resolveRingtoneTitle(
+                context = context,
+                uri = pickedUri,
+                isEnglish = uiState.settings.language == AppLanguage.EN
+            )
+            viewModel.setNotifRingtone(pickedUri?.toString().orEmpty(), title)
+        }
     }
 
     // 7. SAF CreateDocument launcher for exporting encrypted .mengitex backup files
@@ -1167,6 +1193,7 @@ private fun MengiTexAppRoot(
                                             onRefreshSims = viewModel::refreshSystemEnvironment,
                                             onOpenSecurityCenter = { viewModel.openDestination(DrawerDestination.SECURITY) },
                                             onOpenBackupRestore = { viewModel.openDestination(DrawerDestination.BACKUP_RESTORE) },
+                                            onOpenNotificationManager = { viewModel.openDestination(DrawerDestination.NOTIFICATIONS) },
                                             onOpenUpgradeCenter = { viewModel.openDestination(DrawerDestination.UPGRADE) },
                                             onGithubRepoChange = viewModel::setGithubUpdateRepo,
                                             onGithubChannelChange = viewModel::setGithubUpdateChannel,
@@ -1192,6 +1219,96 @@ private fun MengiTexAppRoot(
                                             onRcsReadReceiptsChange = viewModel::setRcsReadReceiptsEnabled,
                                             onRcsTypingIndicatorsChange = viewModel::setRcsTypingIndicatorsEnabled,
                                             onRcsAutoFallbackSmsChange = viewModel::setRcsAutoFallbackSms
+                                        )
+
+                                        DrawerDestination.NOTIFICATIONS -> NotificationManagerScreen(
+                                            settings = uiState.settings,
+                                            hasNotificationPermission = uiState.hasNotificationPermission,
+                                            activeNotificationCount = uiState.activeNotificationCount,
+                                            recentMessages = activeMessages,
+                                            onBack = viewModel::closeDestination,
+                                            onRequestNotificationPermission = {
+                                                onWillLaunchExternalSystemUi()
+                                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                                } else {
+                                                    MengiTexNotificationManager.openSystemAppNotificationSettings(context)
+                                                }
+                                            },
+                                            onMasterToggle = viewModel::setNotificationsMasterEnabled,
+                                            onSendTestNotification = viewModel::sendTestNotificationNow,
+                                            onClearAllNotifications = viewModel::clearAllActiveNotificationsNow,
+                                            onPersonalSmsToggle = viewModel::setNotifyPersonalSms,
+                                            onTransactionsOtpToggle = viewModel::setNotifyTransactionsOtp,
+                                            onBubbleNotificationsToggle = viewModel::setBubbleNotificationsEnabled,
+                                            onInAppPopBannerToggle = viewModel::setInAppPopBannerEnabled,
+                                            onDeliveryReportsNotifToggle = viewModel::setNotifyDeliveryReports,
+                                            onSilentUnknownToggle = viewModel::setSilentUnknownSms,
+                                            onSoundToggle = viewModel::setNotifSoundEnabled,
+                                            onPickRingtone = {
+                                                onWillLaunchExternalSystemUi()
+                                                val pickerIntent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+                                                    putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION)
+                                                    putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                                                    putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
+                                                    val currentUri = uiState.settings.notifRingtoneUri
+                                                        .takeIf { it.isNotBlank() }
+                                                        ?.let { runCatching { Uri.parse(it) }.getOrNull() }
+                                                    putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, currentUri)
+                                                }
+                                                runCatching { ringtonePickerLauncher.launch(pickerIntent) }
+                                            },
+                                            onSelectVibratePattern = viewModel::setNotifVibratePattern,
+                                            onHeadsUpToggle = viewModel::setNotifHeadsUpEnabled,
+                                            onLedToggle = viewModel::setNotifLedEnabled,
+                                            onBadgeToggle = viewModel::setNotifBadgeEnabled,
+                                            onSelectPreviewMode = viewModel::setNotifPreviewMode,
+                                            onActionPopReplyToggle = viewModel::setNotifActionPopReplyEnabled,
+                                            onActionMarkReadToggle = viewModel::setNotifActionMarkReadEnabled,
+                                            onActionMuteToggle = viewModel::setNotifActionMuteEnabled,
+                                            onQuietHoursToggle = viewModel::setQuietHoursEnabled,
+                                            onQuietHoursRangeChange = viewModel::setQuietHoursRange,
+                                            onQuietHoursAllowTxnToggle = viewModel::setQuietHoursAllowTransactions,
+                                            onMuteSender = viewModel::muteNotificationSender,
+                                            onUnmuteSender = viewModel::unmuteNotificationSender,
+                                            onUnmuteAllSenders = viewModel::clearAllMutedNotificationSenders,
+                                            onOpenSystemAppNotifs = {
+                                                onWillLaunchExternalSystemUi()
+                                                MengiTexNotificationManager.openSystemAppNotificationSettings(context)
+                                            },
+                                            onOpenSystemBubbles = {
+                                                onWillLaunchExternalSystemUi()
+                                                MengiTexNotificationManager.openSystemBubbleSettings(context)
+                                            },
+                                            onOpenSystemChannel = { channelId ->
+                                                onWillLaunchExternalSystemUi()
+                                                MengiTexNotificationManager.openSystemChannelSettings(
+                                                    context = context,
+                                                    channelId = channelId,
+                                                    settings = uiState.settings
+                                                )
+                                            },
+                                            onApplyPreset = viewModel::applyNotificationPreset,
+                                            onSecretVaultToggle = viewModel::setNotifySecretVault,
+                                            onScheduledSmsToggle = viewModel::setNotifyScheduledSms,
+                                            onBlockedSpamToggle = viewModel::setNotifyBlockedSpam,
+                                            onWakeScreenToggle = viewModel::setNotifWakeScreenEnabled,
+                                            onResetRingtoneDefault = viewModel::resetNotifRingtoneToDefault,
+                                            onTestVibration = viewModel::testNotifVibrationNow,
+                                            onSelectLedColor = viewModel::setNotifLedColorArgb,
+                                            onSelectPriorityLevel = viewModel::setNotifPriorityLevel,
+                                            onOnlyAlertOnceToggle = viewModel::setNotifOnlyAlertOnce,
+                                            onGroupBySenderToggle = viewModel::setNotifGroupBySender,
+                                            onRepeatSettingsChange = viewModel::setNotifRepeatSettings,
+                                            onInAppPopDurationChange = viewModel::setInAppPopDurationSeconds,
+                                            onActionCopyOtpToggle = viewModel::setNotifActionCopyOtpEnabled,
+                                            onActionCallToggle = viewModel::setNotifActionCallEnabled,
+                                            onActionDeleteToggle = viewModel::setNotifActionDeleteEnabled,
+                                            onQuietHoursAllowVipToggle = viewModel::setQuietHoursAllowVip,
+                                            onAddVipSender = viewModel::addVipNotificationSender,
+                                            onRemoveVipSender = viewModel::removeVipNotificationSender,
+                                            onClearAllVipSenders = viewModel::clearAllVipNotificationSenders,
+                                            onResetAllSettings = viewModel::resetAllNotificationSettings
                                         )
 
                                         DrawerDestination.UPGRADE -> UpgradeScreen(

@@ -125,11 +125,11 @@ fun NextGenAmbientBackdrop(
     )
 }
 
-fun oneUiGroupedItemShape(index: Int, totalCount: Int, cornerRadius: Dp = 22.dp): Shape = when {
+fun oneUiGroupedItemShape(index: Int, totalCount: Int, cornerRadius: Dp = 24.dp): Shape = when {
     totalCount <= 1 -> RoundedCornerShape(cornerRadius)
-    index == 0 -> RoundedCornerShape(topStart = cornerRadius, topEnd = cornerRadius, bottomStart = 6.dp, bottomEnd = 6.dp)
-    index == totalCount - 1 -> RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = cornerRadius, bottomEnd = cornerRadius)
-    else -> RoundedCornerShape(6.dp)
+    index == 0 -> RoundedCornerShape(topStart = cornerRadius, topEnd = cornerRadius, bottomStart = 18.dp, bottomEnd = 18.dp)
+    index == totalCount - 1 -> RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = cornerRadius, bottomEnd = cornerRadius)
+    else -> RoundedCornerShape(18.dp)
 }
 
 /**
@@ -261,7 +261,7 @@ fun NextGenFilterPill(
         animationSpec = tween(160),
         label = "filter_pill_text"
     )
-    val pillShape = RoundedCornerShape(16.dp)
+    val pillShape = RoundedCornerShape(50)
 
     Surface(
         shape = pillShape,
@@ -397,7 +397,7 @@ fun NextGenGradientFab(
     modifier: Modifier = Modifier
 ) {
     val hasLabel = text.isNotBlank()
-    val shape = RoundedCornerShape(18.dp)
+    val shape = if (hasLabel) RoundedCornerShape(50) else CircleShape
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
@@ -583,7 +583,7 @@ fun MengiSearchBar(
     val focusManager = LocalFocusManager.current
     var isFocused by remember { mutableStateOf(false) }
     val isActive = isFocused || query.isNotEmpty()
-    val searchShape = RoundedCornerShape(20.dp)
+    val searchShape = RoundedCornerShape(28.dp)
 
     val containerColor by animateColorAsState(
         targetValue = when {

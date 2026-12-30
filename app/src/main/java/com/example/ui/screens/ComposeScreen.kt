@@ -545,9 +545,9 @@ fun ComposeScreen(
                                 }
 
                                 Surface(
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = RoundedCornerShape(22.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.58f)),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
@@ -577,7 +577,7 @@ fun ComposeScreen(
                                             Surface(
                                                 onClick = onSelectAll,
                                                 enabled = contacts.isNotEmpty(),
-                                                shape = RoundedCornerShape(11.dp),
+                                                shape = RoundedCornerShape(50),
                                                 color = MaterialTheme.colorScheme.primaryContainer,
                                                 modifier = Modifier
                                                     .minimumInteractiveComponentSize()
@@ -594,7 +594,7 @@ fun ComposeScreen(
                                             Surface(
                                                 onClick = onClearAll,
                                                 enabled = selectedRecipients.isNotEmpty(),
-                                                shape = RoundedCornerShape(11.dp),
+                                                shape = RoundedCornerShape(50),
                                                 color = if (selectedRecipients.isNotEmpty()) {
                                                     MaterialTheme.colorScheme.surfaceContainerHigh
                                                 } else {
@@ -645,15 +645,23 @@ fun ComposeScreen(
                                                 android17AvatarColors(contact.phoneNumber, isDark)
                                             }
                                             Surface(
-                                                shape = RoundedCornerShape(16.dp),
+                                                shape = RoundedCornerShape(20.dp),
                                                 color = if (checked) {
                                                     MaterialTheme.colorScheme.primaryContainer
                                                 } else {
-                                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                                    MaterialTheme.colorScheme.surfaceContainerLow
                                                 },
+                                                border = BorderStroke(
+                                                    if (checked) 1.2.dp else 0.85.dp,
+                                                    if (checked) {
+                                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+                                                    } else {
+                                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)
+                                                    }
+                                                ),
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .clip(RoundedCornerShape(16.dp))
+                                                    .clip(RoundedCornerShape(20.dp))
                                                     .clickable { onToggleRecipient(contact) }
                                                     .testTag("contact_row_${contact.id}")
                                             ) {
@@ -973,7 +981,7 @@ fun ComposeScreen(
                                                 modifier = Modifier.size(11.dp)
                                             )
                                             Text(
-                                                text = activeSim?.let { "${it.slotIndex + 1}" } ?: "SMS",
+                                                text = activeSim?.let { "${it.slotIndex}" } ?: "SMS",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,

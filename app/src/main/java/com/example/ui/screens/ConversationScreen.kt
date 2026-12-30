@@ -75,7 +75,7 @@ import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MarkChatUnread
 import androidx.compose.material.icons.filled.Mic
-import com.example.BubbleChatActivity
+import com.example.service.MengiTexNotificationManager
 import androidx.compose.material.icons.filled.UnfoldLess
 import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material.icons.filled.NotificationsOff
@@ -1993,7 +1993,7 @@ fun ConversationScreen(
                                 modifier = Modifier.size(12.dp)
                             )
                             Text(
-                                text = activeSim?.let { "SIM ${it.slotIndex + 1}" } ?: "SMS",
+                                text = activeSim?.let { "SIM ${it.slotIndex}" } ?: "SMS",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = OutfitFontFamily,
                                     fontWeight = FontWeight.SemiBold,
@@ -2120,7 +2120,12 @@ fun ConversationScreen(
                         val attachBg = if (showAttachmentSheet) {
                             MaterialTheme.colorScheme.primary
                         } else {
-                            MaterialTheme.colorScheme.primaryContainer
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        }
+                        val attachBorderColor = if (showAttachmentSheet) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.58f)
                         }
                         val attachRotation by animateFloatAsState(
                             targetValue = if (showAttachmentSheet) 45f else 0f,
@@ -2133,21 +2138,33 @@ fun ConversationScreen(
                         Box(
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
-                                .size(44.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(attachBg)
+                                .size(48.dp)
+                                .clip(CircleShape)
                                 .clickable { showAttachmentSheet = !showAttachmentSheet }
                                 .testTag("conversation_attach_button"),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Add,
-                                contentDescription = s.attachSheetTitle,
-                                tint = if (showAttachmentSheet) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
-                                modifier = Modifier
-                                    .size(22.dp)
-                                    .graphicsLayer { rotationZ = attachRotation }
-                            )
+                            Surface(
+                                shape = CircleShape,
+                                color = attachBg,
+                                border = BorderStroke(1.dp, attachBorderColor),
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Add,
+                                        contentDescription = s.attachSheetTitle,
+                                        tint = if (showAttachmentSheet) {
+                                            MaterialTheme.colorScheme.onPrimary
+                                        } else {
+                                            MaterialTheme.colorScheme.primary
+                                        },
+                                        modifier = Modifier
+                                            .size(22.dp)
+                                            .graphicsLayer { rotationZ = attachRotation }
+                                    )
+                                }
+                            }
                         }
 
                         if (showAttachmentSheet) {
@@ -2178,11 +2195,11 @@ fun ConversationScreen(
                         }
                     }
 
-                    val composerShape = RoundedCornerShape(22.dp)
+                    val composerShape = RoundedCornerShape(26.dp)
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 44.dp)
+                            .heightIn(min = 46.dp)
                             .clip(composerShape)
                             .background(composerPillBg)
                             .border(
@@ -2190,7 +2207,7 @@ fun ConversationScreen(
                                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
                                 shape = composerShape
                             )
-                            .padding(horizontal = 15.dp, vertical = 10.dp),
+                            .padding(horizontal = 16.dp, vertical = 11.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
                         if (draftText.isEmpty()) {
@@ -2368,6 +2385,16 @@ fun ConversationScreen(
             onSaveContactName = { newName -> onSaveContactName(newName, phoneNumber) },
             onCopiedSensitiveText = onCopiedSensitiveText,
             onShowMessage = onShowMessage,
+            onOpenAsBubble = {
+                val lastMsg = displayedMessages.lastOrNull()?.body.orEmpty()
+                MengiTexNotificationManager.launchConversationBubble(
+                    context = context,
+                    senderTitle = contactName,
+                    phoneNumber = phoneNumber,
+                    lastMessage = lastMsg,
+                    settings = settings
+                )
+            },
             onDismiss = { showContactProfile = false }
         )
     }

@@ -1035,7 +1035,7 @@ private fun QuickSmsPopViewContent(
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Text(
-                                        text = "${(activeSim?.slotIndex ?: 0) + 1}",
+                                        text = "${activeSim?.slotIndex ?: 1}",
                                         fontFamily = OutfitFontFamily,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,

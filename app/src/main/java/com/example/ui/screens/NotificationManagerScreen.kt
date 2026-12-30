@@ -93,6 +93,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -180,8 +181,18 @@ fun NotificationManagerScreen(
 ) {
     BackHandler(onBack = onBack)
 
+    val context = LocalContext.current
     val s = LocalAppStrings.current
     val isSw = settings.language == AppLanguage.SW
+    val systemNotifsEnabled = remember(hasNotificationPermission, activeNotificationCount) {
+        MengiTexNotificationManager.areSystemNotificationsEnabled(context)
+    }
+    val systemBubblesEnabled = remember(hasNotificationPermission, activeNotificationCount) {
+        MengiTexNotificationManager.isSystemBubblesEnabled(context)
+    }
+    val systemBubbleLabel = remember(hasNotificationPermission, activeNotificationCount, isSw) {
+        MengiTexNotificationManager.getSystemBubblePreferenceLabel(context, isSw)
+    }
     val successGreen = MaterialTheme.colorScheme.primary
     val warnAmber = MaterialTheme.colorScheme.tertiary
     val inQuietNow = remember(
@@ -198,7 +209,7 @@ fun NotificationManagerScreen(
     var quietExpanded by remember { mutableStateOf(settings.quietHoursEnabled) }
     var vipExpanded by remember { mutableStateOf(settings.vipNotificationSenders.isNotEmpty()) }
     var mutedExpanded by remember { mutableStateOf(settings.mutedNotificationSenders.isNotEmpty()) }
-    var systemExpanded by remember { mutableStateOf(false) }
+    var systemExpanded by remember { mutableStateOf(true) }
     var muteInput by remember { mutableStateOf("") }
 
     // Distinct recent senders available for 1-tap quick mute
@@ -287,7 +298,7 @@ fun NotificationManagerScreen(
                 item {
                     StaggeredEntrance(index = 0) {
                         Surface(
-                            shape = RoundedCornerShape(22.dp),
+                            shape = RoundedCornerShape(24.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLowest,
                             border = BorderStroke(
                                 1.dp,
@@ -375,7 +386,7 @@ fun NotificationManagerScreen(
                                             color = if (hasNotificationPermission) successGreen else warnAmber
                                         )
                                         Text(
-                                            text = s.notifMgrActiveCount(activeNotificationCount),
+                                            text = "${s.notifMgrActiveCount(activeNotificationCount)} • Bubbles: $systemBubbleLabel",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -383,9 +394,11 @@ fun NotificationManagerScreen(
                                     if (!hasNotificationPermission) {
                                         Button(
                                             onClick = onRequestNotificationPermission,
-                                            shape = RoundedCornerShape(10.dp),
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                            modifier = Modifier.testTag("notif_mgr_grant_perm_btn")
+                                            shape = RoundedCornerShape(50),
+                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .testTag("notif_mgr_grant_perm_btn")
                                         ) {
                                             Text(s.notifMgrGrantPermBtn, style = MaterialTheme.typography.labelMedium)
                                         }
@@ -401,9 +414,10 @@ fun NotificationManagerScreen(
                                 Button(
                                     onClick = onSendTestNotification,
                                     enabled = settings.notificationsMasterEnabled,
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(50),
                                     modifier = Modifier
                                         .weight(1f)
+                                        .heightIn(min = 48.dp)
                                         .testTag("notif_mgr_test_btn")
                                 ) {
                                     Icon(
@@ -420,13 +434,14 @@ fun NotificationManagerScreen(
                                 }
                                 FilledTonalButton(
                                     onClick = onClearAllNotifications,
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(50),
                                     colors = ButtonDefaults.filledTonalButtonColors(
                                         containerColor = MaterialTheme.colorScheme.secondaryContainer,
                                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                                     ),
                                     modifier = Modifier
                                         .weight(1f)
+                                        .heightIn(min = 48.dp)
                                         .testTag("notif_mgr_clear_all_btn")
                                 ) {
                                     Icon(
@@ -454,7 +469,117 @@ fun NotificationManagerScreen(
                 }
             }
 
-            // 2. Notification Categories & Channels
+            // 2. Android System Notifications, Pop View Bubbles & Channels (Primary Engine)
+            item {
+                StaggeredEntrance(index = 1) {
+                    NotifCollapsibleCard(
+                        icon = Icons.Filled.Tune,
+                        title = if (isSw) "Mfumo wa Android (Arifa & Bubbles)" else "Android System (Alerts & Bubbles)",
+                        subtitle = if (isSw) {
+                            "Arifa na Pop View Chat zinaendeshwa moja kwa moja na mfumo wa Android"
+                        } else {
+                            "Notifications and Pop View Chat run natively under the Android System"
+                        },
+                        accent = MaterialTheme.colorScheme.primary,
+                        expanded = systemExpanded,
+                        onToggleExpand = { systemExpanded = !systemExpanded },
+                        statusBadge = if (systemNotifsEnabled && systemBubblesEnabled) {
+                            if (isSw) "Android" else "System"
+                        } else {
+                            if (isSw) "Angalia" else "Check"
+                        },
+                        statusBadgeColor = if (systemNotifsEnabled && systemBubblesEnabled) successGreen else warnAmber,
+                        headerTestTag = "notif_mgr_system_header"
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = if (systemNotifsEnabled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.tertiaryContainer,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(
+                                        text = if (systemNotifsEnabled) {
+                                            if (isSw) "Arifa: Imewashwa" else "Alerts: On"
+                                        } else {
+                                            if (isSw) "Arifa: Imezimwa" else "Alerts: Off"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (systemNotifsEnabled) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onTertiaryContainer,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = if (systemBubblesEnabled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(
+                                        text = "Bubble: $systemBubbleLabel",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (systemBubblesEnabled) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(2.dp))
+                            SystemChannelButton(
+                                label = s.notifMgrOpenAppNotifs,
+                                icon = Icons.Filled.Notifications,
+                                onClick = onOpenSystemAppNotifs,
+                                testTag = "notif_sys_app_settings"
+                            )
+                            SystemChannelButton(
+                                label = s.notifMgrOpenBubbles,
+                                icon = Icons.Filled.ChatBubble,
+                                onClick = onOpenSystemBubbles,
+                                testTag = "notif_sys_bubbles"
+                            )
+                            SystemChannelButton(
+                                label = s.notifMgrChannelPersonal,
+                                icon = Icons.Filled.NotificationsActive,
+                                onClick = { onOpenSystemChannel(MengiTexNotificationManager.CHANNEL_BUBBLE_SMS) },
+                                testTag = "notif_sys_ch_personal"
+                            )
+                            SystemChannelButton(
+                                label = s.notifMgrChannelTxn,
+                                icon = Icons.Filled.AccountBalance,
+                                onClick = { onOpenSystemChannel(MengiTexNotificationManager.CHANNEL_TRANSACTIONS_OTP) },
+                                testTag = "notif_sys_ch_txn"
+                            )
+                            SystemChannelButton(
+                                label = s.notifMgrChannelSecret,
+                                icon = Icons.Filled.Lock,
+                                onClick = { onOpenSystemChannel(MengiTexNotificationManager.CHANNEL_SECRET_VAULT) },
+                                testTag = "notif_sys_ch_secret"
+                            )
+                            SystemChannelButton(
+                                label = s.notifMgrChannelDelivery,
+                                icon = Icons.Filled.DoneAll,
+                                onClick = { onOpenSystemChannel(MengiTexNotificationManager.CHANNEL_DELIVERY_REPORTS) },
+                                testTag = "notif_sys_ch_delivery"
+                            )
+                            SystemChannelButton(
+                                label = if (isSw) "Kituo cha Arifa Kimya (Silent)" else "Silent Tray Channel",
+                                icon = Icons.Filled.NotificationsOff,
+                                onClick = { onOpenSystemChannel(MengiTexNotificationManager.CHANNEL_SILENT_ALERTS) },
+                                testTag = "notif_sys_ch_silent"
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 3. Notification Categories & Channels
             item {
                 StaggeredEntrance(index = 1) {
                     NotifCollapsibleCard(
@@ -1321,89 +1446,33 @@ fun NotificationManagerScreen(
                 }
             }
 
-            // 8. Android Native Channels & System Controls
+            // 8. Reset All Notification Settings
             item {
                 StaggeredEntrance(index = 7) {
-                    NotifCollapsibleCard(
-                        icon = Icons.Filled.Tune,
-                        title = s.notifMgrSectionSystem,
-                        subtitle = s.notifMgrSectionSystemSub,
-                        accent = MaterialTheme.colorScheme.secondary,
-                        expanded = systemExpanded,
-                        onToggleExpand = { systemExpanded = !systemExpanded },
-                        statusBadge = "",
-                        statusBadgeColor = MaterialTheme.colorScheme.secondary,
-                        headerTestTag = "notif_mgr_system_header"
+                    FilledTonalButton(
+                        onClick = onResetAllSettings,
+                        shape = RoundedCornerShape(50),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("notif_reset_all_btn")
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SystemChannelButton(
-                                label = s.notifMgrOpenAppNotifs,
-                                icon = Icons.Filled.Notifications,
-                                onClick = onOpenSystemAppNotifs,
-                                testTag = "notif_sys_app_settings"
-                            )
-                            SystemChannelButton(
-                                label = s.notifMgrOpenBubbles,
-                                icon = Icons.Filled.ChatBubble,
-                                onClick = onOpenSystemBubbles,
-                                testTag = "notif_sys_bubbles"
-                            )
-                            SystemChannelButton(
-                                label = s.notifMgrChannelPersonal,
-                                icon = Icons.Filled.NotificationsActive,
-                                onClick = { onOpenSystemChannel(MengiTexNotificationManager.CHANNEL_BUBBLE_SMS) },
-                                testTag = "notif_sys_ch_personal"
-                            )
-                            SystemChannelButton(
-                                label = s.notifMgrChannelTxn,
-                                icon = Icons.Filled.AccountBalance,
-                                onClick = { onOpenSystemChannel(MengiTexNotificationManager.CHANNEL_TRANSACTIONS_OTP) },
-                                testTag = "notif_sys_ch_txn"
-                            )
-                            SystemChannelButton(
-                                label = s.notifMgrChannelSecret,
-                                icon = Icons.Filled.Lock,
-                                onClick = { onOpenSystemChannel(MengiTexNotificationManager.CHANNEL_SECRET_VAULT) },
-                                testTag = "notif_sys_ch_secret"
-                            )
-                            SystemChannelButton(
-                                label = s.notifMgrChannelDelivery,
-                                icon = Icons.Filled.DoneAll,
-                                onClick = { onOpenSystemChannel(MengiTexNotificationManager.CHANNEL_DELIVERY_REPORTS) },
-                                testTag = "notif_sys_ch_delivery"
-                            )
-                            SystemChannelButton(
-                                label = if (isSw) "Kituo cha Arifa Kimya (Silent)" else "Silent Tray Channel",
-                                icon = Icons.Filled.NotificationsOff,
-                                onClick = { onOpenSystemChannel(MengiTexNotificationManager.CHANNEL_SILENT_ALERTS) },
-                                testTag = "notif_sys_ch_silent"
-                            )
-                            NotifDivider()
-                            FilledTonalButton(
-                                onClick = onResetAllSettings,
-                                shape = RoundedCornerShape(12.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                                colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                                    contentColor = MaterialTheme.colorScheme.onErrorContainer
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("notif_reset_all_btn")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.RestartAlt,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = if (isSw) "Rudisha Mipangilio Yote ya Arifa (Reset)" else "Reset All Notification Settings",
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
+                        Icon(
+                            imageVector = Icons.Filled.RestartAlt,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (isSw) "Rudisha Mipangilio Yote ya Arifa (Reset)" else "Reset All Notification Settings",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
@@ -1428,7 +1497,7 @@ internal fun NotifCollapsibleCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
         border = BorderStroke(
             width = 1.dp,
@@ -1612,14 +1681,15 @@ private fun SystemChannelButton(
 ) {
     FilledTonalButton(
         onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        shape = RoundedCornerShape(50),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         colors = ButtonDefaults.filledTonalButtonColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             contentColor = MaterialTheme.colorScheme.onSurface
         ),
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .testTag(testTag)
     ) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))

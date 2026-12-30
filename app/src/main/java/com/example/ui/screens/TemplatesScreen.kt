@@ -122,9 +122,9 @@ fun TemplatesScreen(
                     ) {
                         items(filtered, key = { it.id }) { tmpl ->
                             Surface(
-                                shape = RoundedCornerShape(22.dp),
+                                shape = RoundedCornerShape(24.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+                                border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
                                 tonalElevation = 0.dp,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -149,14 +149,14 @@ fun TemplatesScreen(
                                         modifier = Modifier.padding(top = 2.dp)
                                     ) {
                                         Surface(
-                                            shape = RoundedCornerShape(6.dp),
+                                            shape = RoundedCornerShape(50),
                                             color = MaterialTheme.colorScheme.primaryContainer
                                         ) {
                                             Text(
                                                 text = tmpl.category,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                                             )
                                         }
                                         Icon(
@@ -204,9 +204,11 @@ fun TemplatesScreen(
 
                             Button(
                                 onClick = { onUseTemplate(tmpl) },
-                                shape = RoundedCornerShape(12.dp),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                                modifier = Modifier.testTag("use_template_${tmpl.id}")
+                                shape = RoundedCornerShape(50),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("use_template_${tmpl.id}")
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))

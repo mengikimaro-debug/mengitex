@@ -727,8 +727,8 @@ fun InboxAndReportsScreen(
     ) {
         LazyColumn(
             state = listState,
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 112.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 112.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxSize()
         ) {
             // 1. Clean Search Bar Capsule (Search-first messaging hierarchy)
@@ -825,25 +825,25 @@ fun InboxAndReportsScreen(
             if (activeFilter == InboxFilter.BLOCKED_ADS && trimmedQuery.isEmpty()) {
                 item(key = "inbox_blocked_ads_banner", contentType = "banner") {
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(26.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.68f)),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.28f)),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 2.dp, vertical = 6.dp)
+                            .padding(vertical = 4.dp)
                     ) {
                         Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(RoundedCornerShape(12.dp))
+                                        .size(42.dp)
+                                        .clip(CircleShape)
                                         .background(MaterialTheme.colorScheme.errorContainer),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -868,8 +868,8 @@ fun InboxAndReportsScreen(
                             ) {
                                 Button(
                                     onClick = onAutoSweepAds,
-                                    shape = RoundedCornerShape(14.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                    shape = RoundedCornerShape(50),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                                     modifier = Modifier
                                         .weight(1f)
                                         .heightIn(min = 48.dp)
@@ -882,8 +882,8 @@ fun InboxAndReportsScreen(
                                 if (blockedAdsMessageCount > 0) {
                                     Button(
                                         onClick = onDeleteAllBlockedAds,
-                                        shape = RoundedCornerShape(14.dp),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                        shape = RoundedCornerShape(50),
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = MaterialTheme.colorScheme.errorContainer,
                                             contentColor = MaterialTheme.colorScheme.onErrorContainer
@@ -908,25 +908,25 @@ fun InboxAndReportsScreen(
             if (!isDefaultSmsApp && !dismissedDefaultBanner && trimmedQuery.isEmpty()) {
                 item(key = "inbox_default_sms_banner", contentType = "banner") {
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(26.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.36f)),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 2.dp, vertical = 6.dp)
+                            .padding(vertical = 4.dp)
                     ) {
                         Column(
-                            modifier = Modifier.padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(RoundedCornerShape(12.dp))
+                                        .size(42.dp)
+                                        .clip(CircleShape)
                                         .background(MaterialTheme.colorScheme.primaryContainer),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -949,7 +949,7 @@ fun InboxAndReportsScreen(
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(26.dp)
+                                            .size(28.dp)
                                             .clip(CircleShape)
                                             .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                                         contentAlignment = Alignment.Center
@@ -965,14 +965,14 @@ fun InboxAndReportsScreen(
                             }
                             Button(
                                 onClick = onRequestDefaultSmsApp,
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(50),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = MaterialTheme.colorScheme.primary,
                                     contentColor = MaterialTheme.colorScheme.onPrimary
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(end = 6.dp)
+                                    .padding(end = 8.dp)
                                     .heightIn(min = 48.dp)
                                     .testTag("inbox_set_default_sms_button")
                             ) {
@@ -992,37 +992,44 @@ fun InboxAndReportsScreen(
             // 6. Conversation List / Search Sections (Chats + Individual SMS + Contacts) / Empty State
             if (isMessagesLoading && visibleConversations.isEmpty() && matchedSmsItems.isEmpty() && matchedNewContacts.isEmpty()) {
                 items(count = 6, key = { idx -> "inbox_skeleton_$idx" }) { _ ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Box(
+                        Row(
                             modifier = Modifier
-                                .size(52.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        )
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                .fillMaxWidth()
+                                .padding(horizontal = 15.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .fillMaxWidth(0.42f)
-                                    .height(13.dp)
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(0.74f)
-                                    .height(11.dp)
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .size(50.dp)
+                                    .clip(CircleShape)
                                     .background(MaterialTheme.colorScheme.surfaceContainerLow)
                             )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.42f)
+                                        .height(13.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.74f)
+                                        .height(11.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                )
+                            }
                         }
                     }
                 }
@@ -1157,11 +1164,11 @@ fun InboxAndReportsScreen(
                     contentType = { _, _ -> "conversation_row" }
                 ) { index, thread ->
                     val isThreadSelected = thread.normalizedPhone in selectedThreadKeys
-                    val groupedShape = oneUiGroupedItemShape(index, visibleConversations.size, cornerRadius = 24.dp)
+                    val cardShape = RoundedCornerShape(24.dp)
                     PremiumConversationRow(
                         thread = thread,
-                        rowShape = groupedShape,
-                        showBottomDivider = index < visibleConversations.lastIndex,
+                        rowShape = cardShape,
+                        showBottomDivider = false,
                         highlightQuery = trimmedQuery,
                         isSelected = isThreadSelected,
                         isSelectionMode = isSelectionMode,
@@ -1255,7 +1262,7 @@ fun InboxAndReportsScreen(
                         val (avatarBg, avatarFg) = remember(contact.phoneNumber, isDarkTheme) {
                             android17AvatarColors(contact.phoneNumber, isDarkTheme)
                         }
-                        val rowShape = oneUiGroupedItemShape(idx, matchedNewContacts.size)
+                        val rowShape = RoundedCornerShape(24.dp)
                         val highlightColor = MaterialTheme.colorScheme.primary
                         val highlightBg = MaterialTheme.colorScheme.primaryContainer
                         Surface(
@@ -1265,6 +1272,7 @@ fun InboxAndReportsScreen(
                                 isSelected = false,
                                 hasUnread = false
                             ),
+                            border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.44f)),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(rowShape)
@@ -1332,9 +1340,6 @@ fun InboxAndReportsScreen(
                                             )
                                         }
                                     }
-                                }
-                                if (idx < matchedNewContacts.lastIndex) {
-                                    OneUiListDivider()
                                 }
                             }
                         }
@@ -1589,27 +1594,55 @@ private fun PremiumConversationRow(
         else -> MaterialTheme.colorScheme.surfaceContainerLowest
     }
     val rowBg = targetRowBg
+    val rowBorder = when {
+        isSelected -> BorderStroke(1.4.dp, MaterialTheme.colorScheme.primary)
+        thread.isBlockedAdThread -> BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.36f))
+        hasUnread -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.36f))
+        thread.isPinned -> BorderStroke(0.9.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.28f))
+        else -> BorderStroke(0.85.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f))
+    }
 
-    Box(
+    Surface(
+        shape = rowShape,
+        color = rowBg,
+        border = rowBorder,
+        tonalElevation = if (hasUnread || isSelected) 1.dp else 0.dp,
         modifier = modifier
             .fillMaxWidth()
             .clip(rowShape)
-            .background(rowBg)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
             )
             .testTag("conversation_row_${thread.normalizedPhone}")
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            // Subtle curved accent pill along the leading edge for unread conversations
+            if (hasUnread && !isSelected && !thread.isBlockedAdThread) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .padding(start = 5.dp)
+                        .width(3.5.dp)
+                        .height(30.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(MaterialTheme.colorScheme.primary)
+                )
+            }
+            Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(
+                    start = if (hasUnread && !isSelected && !thread.isBlockedAdThread) 15.dp else 14.dp,
+                    end = 15.dp,
+                    top = 13.dp,
+                    bottom = 13.dp
+                ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(13.dp)
         ) {
-            // Smooth Circular Matte Avatar with Animated Selection Checkmark
+            // Smooth Circular Matte Avatar with Unread Halo Ring & Animated Selection Checkmark
             Box(
                 contentAlignment = Alignment.BottomEnd,
                 modifier = Modifier
@@ -1628,9 +1661,19 @@ private fun PremiumConversationRow(
                     },
                     label = "avatar_select_swap"
                 ) { selected ->
+                    val showRing = hasUnread && !selected && !thread.isBlockedAdThread
                     Box(
                         modifier = Modifier
-                            .size(48.dp)
+                            .size(50.dp)
+                            .clip(avatarShape)
+                            .then(
+                                if (showRing) {
+                                    Modifier.border(1.6.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f), avatarShape)
+                                        .padding(2.5.dp)
+                                } else {
+                                    Modifier
+                                }
+                            )
                             .clip(avatarShape)
                             .background(if (selected) MaterialTheme.colorScheme.primary else avatarBg),
                         contentAlignment = Alignment.Center
@@ -1670,7 +1713,7 @@ private fun PremiumConversationRow(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(16.dp)
+                                .size(17.dp)
                                 .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.tertiaryContainer),
                             contentAlignment = Alignment.Center
@@ -1709,8 +1752,8 @@ private fun PremiumConversationRow(
                             ),
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontFamily = OutfitFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 16.5.sp,
+                                fontWeight = if (hasUnread) FontWeight.ExtraBold else FontWeight.Bold,
+                                fontSize = 16.sp,
                                 lineHeight = 22.sp
                             ),
                             color = MaterialTheme.colorScheme.onSurface,
@@ -1719,15 +1762,23 @@ private fun PremiumConversationRow(
                             modifier = Modifier.weight(1f, fill = false)
                         )
                         if (thread.isPinned) {
-                            Icon(
-                                imageVector = Icons.Filled.PushPin,
-                                contentDescription = if (s.btnCancel == "Ghairi") "Imebandikwa Juu" else "Pinned",
-                                tint = MaterialTheme.colorScheme.tertiary,
+                            Box(
                                 modifier = Modifier
-                                    .size(14.dp)
-                                    .rotate(45f)
-                                    .testTag("pinned_chat_badge_${thread.normalizedPhone}")
-                            )
+                                    .size(20.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.tertiaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.PushPin,
+                                    contentDescription = if (s.btnCancel == "Ghairi") "Imebandikwa Juu" else "Pinned",
+                                    tint = MaterialTheme.colorScheme.tertiary,
+                                    modifier = Modifier
+                                        .size(11.5.dp)
+                                        .rotate(45f)
+                                        .testTag("pinned_chat_badge_${thread.normalizedPhone}")
+                                )
+                            }
                         }
                     }
 
@@ -1913,6 +1964,7 @@ private fun PremiumConversationRow(
             OneUiListDivider(startIndent = 74.dp, endIndent = 16.dp)
         }
         }
+        }
     }
 }
 
@@ -1977,13 +2029,15 @@ private fun SmsSearchResultRow(
     }
     val highlightColor = MaterialTheme.colorScheme.primary
     val highlightBg = MaterialTheme.colorScheme.primaryContainer
-    val cardShape = RoundedCornerShape(20.dp)
+    val cardShape = RoundedCornerShape(24.dp)
 
-    Box(
+    Surface(
+        shape = cardShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.44f)),
         modifier = modifier
             .fillMaxWidth()
             .clip(cardShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
             .clickable(onClick = onClick)
             .testTag("sms_search_result_${msg.id}")
     ) {

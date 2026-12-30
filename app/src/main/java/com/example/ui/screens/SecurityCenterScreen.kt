@@ -522,7 +522,7 @@ fun SecurityCenterScreen(
                                     ) {
                                         Column {
                                             Text(
-                                                text = "SIM ${sim.slotIndex + 1} • ${sim.carrierName}",
+                                                text = "SIM ${sim.slotIndex} • ${sim.carrierName}",
                                                 style = MaterialTheme.typography.titleSmall
                                             )
                                             val simSubDetail = listOf(sim.countryIso, sim.numberHint)
