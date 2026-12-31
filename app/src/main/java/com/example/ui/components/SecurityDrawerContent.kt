@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.ScheduleSend
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
@@ -425,6 +426,18 @@ fun SecurityDrawerContent(
                     subColor = drawerSubColor,
                     testTag = "drawer_trash_button",
                     onClick = { onNavigateDestination(DrawerDestination.TRASH) }
+                )
+                DrawerSubtleDivider(borderColor = drawerCardBorder)
+                DrawerActionTile(
+                    icon = Icons.Filled.NotificationsActive,
+                    title = s.notifMgrTitle,
+                    subtitle = null,
+                    badgeText = null,
+                    accentColor = MaterialTheme.colorScheme.secondary,
+                    titleColor = drawerTitleColor,
+                    subColor = drawerSubColor,
+                    testTag = "drawer_notifications_button",
+                    onClick = { onNavigateDestination(DrawerDestination.NOTIFICATIONS) }
                 )
                 DrawerSubtleDivider(borderColor = drawerCardBorder)
                 DrawerActionTile(

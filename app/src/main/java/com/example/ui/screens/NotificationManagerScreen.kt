@@ -209,7 +209,7 @@ fun NotificationManagerScreen(
     var quietExpanded by remember { mutableStateOf(settings.quietHoursEnabled) }
     var vipExpanded by remember { mutableStateOf(settings.vipNotificationSenders.isNotEmpty()) }
     var mutedExpanded by remember { mutableStateOf(settings.mutedNotificationSenders.isNotEmpty()) }
-    var systemExpanded by remember { mutableStateOf(true) }
+    var systemExpanded by remember { mutableStateOf(false) }
     var muteInput by remember { mutableStateOf("") }
 
     // Distinct recent senders available for 1-tap quick mute
@@ -469,117 +469,7 @@ fun NotificationManagerScreen(
                 }
             }
 
-            // 2. Android System Notifications, Pop View Bubbles & Channels (Primary Engine)
-            item {
-                StaggeredEntrance(index = 1) {
-                    NotifCollapsibleCard(
-                        icon = Icons.Filled.Tune,
-                        title = if (isSw) "Mfumo wa Android (Arifa & Bubbles)" else "Android System (Alerts & Bubbles)",
-                        subtitle = if (isSw) {
-                            "Arifa na Pop View Chat zinaendeshwa moja kwa moja na mfumo wa Android"
-                        } else {
-                            "Notifications and Pop View Chat run natively under the Android System"
-                        },
-                        accent = MaterialTheme.colorScheme.primary,
-                        expanded = systemExpanded,
-                        onToggleExpand = { systemExpanded = !systemExpanded },
-                        statusBadge = if (systemNotifsEnabled && systemBubblesEnabled) {
-                            if (isSw) "Android" else "System"
-                        } else {
-                            if (isSw) "Angalia" else "Check"
-                        },
-                        statusBadgeColor = if (systemNotifsEnabled && systemBubblesEnabled) successGreen else warnAmber,
-                        headerTestTag = "notif_mgr_system_header"
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = if (systemNotifsEnabled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.tertiaryContainer,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text(
-                                        text = if (systemNotifsEnabled) {
-                                            if (isSw) "Arifa: Imewashwa" else "Alerts: On"
-                                        } else {
-                                            if (isSw) "Arifa: Imezimwa" else "Alerts: Off"
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (systemNotifsEnabled) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onTertiaryContainer,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                                    )
-                                }
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = if (systemBubblesEnabled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text(
-                                        text = "Bubble: $systemBubbleLabel",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (systemBubblesEnabled) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(2.dp))
-                            SystemChannelButton(
-                                label = s.notifMgrOpenAppNotifs,
-                                icon = Icons.Filled.Notifications,
-                                onClick = onOpenSystemAppNotifs,
-                                testTag = "notif_sys_app_settings"
-                            )
-                            SystemChannelButton(
-                                label = s.notifMgrOpenBubbles,
-                                icon = Icons.Filled.ChatBubble,
-                                onClick = onOpenSystemBubbles,
-                                testTag = "notif_sys_bubbles"
-                            )
-                            SystemChannelButton(
-                                label = s.notifMgrChannelPersonal,
-                                icon = Icons.Filled.NotificationsActive,
-                                onClick = { onOpenSystemChannel(MengiTexNotificationManager.CHANNEL_BUBBLE_SMS) },
-                                testTag = "notif_sys_ch_personal"
-                            )
-                            SystemChannelButton(
-                                label = s.notifMgrChannelTxn,
-                                icon = Icons.Filled.AccountBalance,
-                                onClick = { onOpenSystemChannel(MengiTexNotificationManager.CHANNEL_TRANSACTIONS_OTP) },
-                                testTag = "notif_sys_ch_txn"
-                            )
-                            SystemChannelButton(
-                                label = s.notifMgrChannelSecret,
-                                icon = Icons.Filled.Lock,
-                                onClick = { onOpenSystemChannel(MengiTexNotificationManager.CHANNEL_SECRET_VAULT) },
-                                testTag = "notif_sys_ch_secret"
-                            )
-                            SystemChannelButton(
-                                label = s.notifMgrChannelDelivery,
-                                icon = Icons.Filled.DoneAll,
-                                onClick = { onOpenSystemChannel(MengiTexNotificationManager.CHANNEL_DELIVERY_REPORTS) },
-                                testTag = "notif_sys_ch_delivery"
-                            )
-                            SystemChannelButton(
-                                label = if (isSw) "Kituo cha Arifa Kimya (Silent)" else "Silent Tray Channel",
-                                icon = Icons.Filled.NotificationsOff,
-                                onClick = { onOpenSystemChannel(MengiTexNotificationManager.CHANNEL_SILENT_ALERTS) },
-                                testTag = "notif_sys_ch_silent"
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 3. Notification Categories & Channels
+            // 2. Notification Categories & Channels
             item {
                 StaggeredEntrance(index = 1) {
                     NotifCollapsibleCard(
@@ -1446,9 +1336,119 @@ fun NotificationManagerScreen(
                 }
             }
 
-            // 8. Reset All Notification Settings
+            // 8. Android System Channels (Optional System Link)
             item {
                 StaggeredEntrance(index = 7) {
+                    NotifCollapsibleCard(
+                        icon = Icons.Filled.Tune,
+                        title = if (isSw) "Vituo vya Mfumo wa Android" else "Android System Channels",
+                        subtitle = if (isSw) {
+                            "Fungua mipangilio ya arifa au bubbles za simu ukihitaji"
+                        } else {
+                            "Open device notification or bubble channels if needed"
+                        },
+                        accent = MaterialTheme.colorScheme.secondary,
+                        expanded = systemExpanded,
+                        onToggleExpand = { systemExpanded = !systemExpanded },
+                        statusBadge = if (systemNotifsEnabled) {
+                            if (isSw) "Sawa" else "On"
+                        } else {
+                            if (isSw) "Angalia" else "Check"
+                        },
+                        statusBadgeColor = if (systemNotifsEnabled) successGreen else warnAmber,
+                        headerTestTag = "notif_mgr_system_header"
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = if (systemNotifsEnabled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.tertiaryContainer,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(
+                                        text = if (systemNotifsEnabled) {
+                                            if (isSw) "Arifa: Imewashwa" else "Alerts: On"
+                                        } else {
+                                            if (isSw) "Arifa: Imezimwa" else "Alerts: Off"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (systemNotifsEnabled) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onTertiaryContainer,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = if (systemBubblesEnabled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(
+                                        text = "Bubble: $systemBubbleLabel",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (systemBubblesEnabled) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(2.dp))
+                            SystemChannelButton(
+                                label = s.notifMgrOpenAppNotifs,
+                                icon = Icons.Filled.Notifications,
+                                onClick = onOpenSystemAppNotifs,
+                                testTag = "notif_sys_app_settings"
+                            )
+                            SystemChannelButton(
+                                label = s.notifMgrOpenBubbles,
+                                icon = Icons.Filled.ChatBubble,
+                                onClick = onOpenSystemBubbles,
+                                testTag = "notif_sys_bubbles"
+                            )
+                            SystemChannelButton(
+                                label = s.notifMgrChannelPersonal,
+                                icon = Icons.Filled.NotificationsActive,
+                                onClick = { onOpenSystemChannel(MengiTexNotificationManager.CHANNEL_BUBBLE_SMS) },
+                                testTag = "notif_sys_ch_personal"
+                            )
+                            SystemChannelButton(
+                                label = s.notifMgrChannelTxn,
+                                icon = Icons.Filled.AccountBalance,
+                                onClick = { onOpenSystemChannel(MengiTexNotificationManager.CHANNEL_TRANSACTIONS_OTP) },
+                                testTag = "notif_sys_ch_txn"
+                            )
+                            SystemChannelButton(
+                                label = s.notifMgrChannelSecret,
+                                icon = Icons.Filled.Lock,
+                                onClick = { onOpenSystemChannel(MengiTexNotificationManager.CHANNEL_SECRET_VAULT) },
+                                testTag = "notif_sys_ch_secret"
+                            )
+                            SystemChannelButton(
+                                label = s.notifMgrChannelDelivery,
+                                icon = Icons.Filled.DoneAll,
+                                onClick = { onOpenSystemChannel(MengiTexNotificationManager.CHANNEL_DELIVERY_REPORTS) },
+                                testTag = "notif_sys_ch_delivery"
+                            )
+                            SystemChannelButton(
+                                label = if (isSw) "Kituo cha Arifa Kimya (Silent)" else "Silent Tray Channel",
+                                icon = Icons.Filled.NotificationsOff,
+                                onClick = { onOpenSystemChannel(MengiTexNotificationManager.CHANNEL_SILENT_ALERTS) },
+                                testTag = "notif_sys_ch_silent"
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 9. Reset All Notification Settings
+            item {
+                StaggeredEntrance(index = 8) {
                     FilledTonalButton(
                         onClick = onResetAllSettings,
                         shape = RoundedCornerShape(50),

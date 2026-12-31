@@ -44,7 +44,6 @@ import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.MarkChatUnread
 import androidx.compose.material.icons.filled.Memory
-import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Shield
@@ -102,7 +101,6 @@ import com.example.service.DetectedSimCard
 import com.example.service.GithubReleaseInfo
 import com.example.service.GithubUpdateChannel
 import com.example.service.MengiCallBridge
-import com.example.service.MengiTexNotificationManager
 import com.example.service.RcsChatEngine
 import com.example.system.DevicePerformanceEngine
 import com.example.system.DevicePerformanceProfile
@@ -139,7 +137,6 @@ fun SettingsScreen(
     onRefreshSims: () -> Unit,
     onOpenSecurityCenter: () -> Unit,
     onOpenBackupRestore: () -> Unit,
-    onOpenNotificationManager: () -> Unit = {},
     onOpenUpgradeCenter: () -> Unit = {},
     onGithubRepoChange: (String) -> Unit = {},
     onGithubChannelChange: (GithubUpdateChannel) -> Unit = {},
@@ -979,116 +976,6 @@ fun SettingsScreen(
                                     colors = matteSwitchColors(),
                                     modifier = Modifier.testTag("settings_rcs_read_receipts_switch")
                                 )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // ── CATEGORY 2: NOTIFICATIONS & POP VIEW (ANDROID SYSTEM) ───────────────────────
-            item(key = "settings_android_system_notifs_card") {
-                var notifsCardExpanded by remember { mutableStateOf(true) }
-                val sysNotifsOn = remember(settings.notificationsMasterEnabled) {
-                    MengiTexNotificationManager.areSystemNotificationsEnabled(context)
-                }
-                val sysBubbleLabel = remember(settings.bubbleNotificationsEnabled, isSwLang) {
-                    MengiTexNotificationManager.getSystemBubblePreferenceLabel(context, isSwLang)
-                }
-                StaggeredEntrance(index = 1) {
-                    SettingsSectionCard(
-                        icon = Icons.Filled.NotificationsActive,
-                        title = if (isSwLang) "Arifa & Pop View (Android)" else "Notifications & Pop View (Android)",
-                        accent = MaterialTheme.colorScheme.primary,
-                        expanded = notifsCardExpanded,
-                        onToggleExpand = { notifsCardExpanded = !notifsCardExpanded },
-                        statusBadge = if (sysNotifsOn) "Android" else s.settingsOffShort,
-                        statusBadgeColor = if (sysNotifsOn) successAccent else MaterialTheme.colorScheme.error,
-                        headerTestTag = "settings_android_notifs_header"
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                text = if (isSwLang) {
-                                    "Arifa na Pop View Chat zinaendeshwa moja kwa moja na mfumo wa Android (Channels & Bubbles). Bubble: $sysBubbleLabel"
-                                } else {
-                                    "Notifications and Pop View Chat run directly under Android System (Channels & Bubbles). Bubbles: $sysBubbleLabel"
-                                },
-                                fontFamily = PlusJakartaSansFontFamily,
-                                fontSize = 13.sp,
-                                lineHeight = 18.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Button(
-                                onClick = onOpenNotificationManager,
-                                shape = RoundedCornerShape(50),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
-                                    .testTag("settings_open_notification_manager_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.NotificationsActive,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = if (isSwLang) "Fungua Notification Manager" else "Open Notification Manager",
-                                    fontFamily = OutfitFontFamily,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                FilledTonalButton(
-                                    onClick = { MengiTexNotificationManager.openSystemAppNotificationSettings(context) },
-                                    shape = RoundedCornerShape(50),
-                                    colors = ButtonDefaults.filledTonalButtonColors(
-                                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                                    ),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = 48.dp)
-                                        .testTag("settings_open_system_notifs_button")
-                                ) {
-                                    Text(
-                                        text = if (isSwLang) "Arifa za Simu" else "System Alerts",
-                                        fontFamily = OutfitFontFamily,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                FilledTonalButton(
-                                    onClick = { MengiTexNotificationManager.openSystemBubbleSettings(context) },
-                                    shape = RoundedCornerShape(50),
-                                    colors = ButtonDefaults.filledTonalButtonColors(
-                                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                                    ),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = 48.dp)
-                                        .testTag("settings_open_system_bubbles_button")
-                                ) {
-                                    Text(
-                                        text = if (isSwLang) "Android Bubbles" else "System Bubbles",
-                                        fontFamily = OutfitFontFamily,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
                             }
                         }
                     }

@@ -1193,7 +1193,6 @@ private fun MengiTexAppRoot(
                                             onRefreshSims = viewModel::refreshSystemEnvironment,
                                             onOpenSecurityCenter = { viewModel.openDestination(DrawerDestination.SECURITY) },
                                             onOpenBackupRestore = { viewModel.openDestination(DrawerDestination.BACKUP_RESTORE) },
-                                            onOpenNotificationManager = { viewModel.openDestination(DrawerDestination.NOTIFICATIONS) },
                                             onOpenUpgradeCenter = { viewModel.openDestination(DrawerDestination.UPGRADE) },
                                             onGithubRepoChange = viewModel::setGithubUpdateRepo,
                                             onGithubChannelChange = viewModel::setGithubUpdateChannel,
