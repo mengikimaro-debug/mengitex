@@ -89,9 +89,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -107,10 +110,17 @@ import com.example.security.VaultCryptoManager
 import com.example.service.ContactsLoader
 import com.example.service.DetectedSimCard
 import com.example.service.VoiceDictationHelper
+import com.example.ui.components.LuxuryActionMode
+import com.example.ui.components.LuxuryComposerActionButton
+import com.example.ui.components.LuxuryComposerCapsule
+import com.example.ui.components.LuxuryComposerLeadingOrb
+import com.example.ui.components.LuxuryFloatingSimRail
+import com.example.ui.components.LuxurySimSwitchPopup
 import com.example.ui.components.MengiSearchBar
 import com.example.ui.components.OneUi85SubScreenHeader
 import com.example.ui.components.PulsingStatusDot
 import com.example.ui.components.VoiceWaveformVisualizer
+import com.example.ui.components.luxuryComposerBackdrop
 import com.example.ui.components.premiumBounceClickable
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.LocalIsDarkTheme
@@ -766,285 +776,308 @@ fun ComposeScreen(
         }
         }
 
-        // 3. Compact Bottom Pinned Authentic Android Phone SMS Composer Dock
-        Surface(
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
-            modifier = Modifier.fillMaxWidth()
+        // 3. Signature Floating Sculpted Composer Dock
+        val canAct = selectedRecipients.isNotEmpty() && bodyText.isNotBlank()
+        var isComposeInputFocused by remember { mutableStateOf(false) }
+        var showSendSimPopup by remember { mutableStateOf(false) }
+        val composeHaptic = LocalHapticFeedback.current
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .luxuryComposerBackdrop(MaterialTheme.colorScheme.background)
+                .navigationBarsPadding(),
+            contentAlignment = Alignment.Center
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .navigationBarsPadding(),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .widthIn(max = 680.dp)
+                    .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 680.dp)
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                // Row 1: Flush Metadata Bar (Full-label Secret Burn left + Full-label Char/Parts Counter right)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(50))
+                            .clickable(
+                                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                indication = null,
+                                onClick = { onSecretBurnChange(!isSecretBurn) }
+                            )
+                            .testTag("compose_secret_burn_switch"),
+                        contentAlignment = Alignment.CenterStart
                     ) {
                         Surface(
-                            onClick = { onSecretBurnChange(!isSecretBurn) },
                             shape = RoundedCornerShape(50),
-                            color = if (isSecretBurn) MaterialTheme.colorScheme.tertiaryContainer
-                            else MaterialTheme.colorScheme.surfaceContainerHigh,
-                            modifier = Modifier.testTag("compose_secret_burn_switch")
+                            color = if (isSecretBurn) {
+                                MaterialTheme.colorScheme.tertiary
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                            border = if (isSecretBurn) {
+                                null
+                            } else {
+                                BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.78f))
+                            },
+                            modifier = Modifier.height(34.dp)
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.LocalFireDepartment,
-                                    contentDescription = null,
-                                    tint = if (isSecretBurn) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(12.dp)
+                                    contentDescription = s.secretBurnToggleTitle,
+                                    tint = if (isSecretBurn) {
+                                        MaterialTheme.colorScheme.onTertiary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.size(13.5.dp)
                                 )
                                 Text(
                                     text = s.secretBurnToggleTitle,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = if (isSecretBurn) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSecretBurn) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = OutfitFontFamily,
+                                        fontWeight = if (isSecretBurn) FontWeight.Bold else FontWeight.SemiBold,
+                                        fontSize = 11.5.sp
+                                    ),
+                                    color = if (isSecretBurn) {
+                                        MaterialTheme.colorScheme.onTertiary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
-
-                        Surface(
-                            onClick = { showKeystoreDialog = true },
-                            shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.primaryContainer
-                        ) {
-                            Text(
-                                text = s.charPartsCounter(bodyText.length, partsCount),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                            )
-                        }
                     }
 
-                    AnimatedVisibility(
-                        visible = isVoiceListening,
-                        enter = com.example.ui.components.mengiExpandEnter(),
-                        exit = com.example.ui.components.mengiExpandExit()
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(50))
+                            .clickable(
+                                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                indication = null,
+                                onClick = { showKeystoreDialog = true }
+                            ),
+                        contentAlignment = Alignment.CenterEnd
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            modifier = Modifier.fillMaxWidth()
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.78f)),
+                            modifier = Modifier.height(34.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = s.charPartsCounter(bodyText.length, partsCount),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = OutfitFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 11.2.sp
+                                    ),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Row 2: Full-Width Balanced Equal-Split Dual-SIM Rail (zero truncation, flush edges)
+                if (detectedSims.isNotEmpty()) {
+                    LuxuryFloatingSimRail(
+                        sims = detectedSims,
+                        activeSim = activeSim,
+                        onSelectSim = onSelectSim,
+                        showSingleSimBadge = true,
+                        expandEqually = detectedSims.size >= 2,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                // Floating Live Voice Waveform Banner
+                AnimatedVisibility(
+                    visible = isVoiceListening,
+                    enter = com.example.ui.components.mengiExpandEnter(),
+                    exit = com.example.ui.components.mengiExpandExit()
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(0.85.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+                        shadowElevation = if (isDark) 0.dp else 4.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    PulsingStatusDot(color = MaterialTheme.colorScheme.error, size = 6.dp)
-                                    Text(
-                                        text = partialVoicePreview.ifBlank { s.voiceListeningHint },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(8.dp))
-                                VoiceWaveformVisualizer(
-                                    rmsLevel = voiceRmsLevel,
-                                    color = MaterialTheme.colorScheme.primary
+                                PulsingStatusDot(color = MaterialTheme.colorScheme.error, size = 7.dp)
+                                Text(
+                                    text = partialVoicePreview.ifBlank { s.voiceListeningHint },
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontFamily = OutfitFontFamily,
+                                        fontWeight = FontWeight.Medium
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
-                        }
-                    }
-
-                    // Native Android System SMS Composer Bar
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.Bottom,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        val canAct = selectedRecipients.isNotEmpty() && bodyText.isNotBlank()
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                .clickable(enabled = canAct) { showScheduleDialog = true }
-                                .testTag("compose_schedule_button"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.ScheduleSend,
-                                contentDescription = s.btnSchedule,
-                                tint = if (canAct) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(21.dp)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            VoiceWaveformVisualizer(
+                                rmsLevel = voiceRmsLevel,
+                                color = MaterialTheme.colorScheme.primary
                             )
                         }
+                    }
+                }
 
-                        Surface(
-                            shape = RoundedCornerShape(24.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
-                            tonalElevation = 0.dp,
+                // Matched Signature Pair: Floating 58dp Input Capsule + Matched 58dp Sculpted Send Jewel
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    LuxuryComposerCapsule(
+                        isFocused = isComposeInputFocused,
+                        isSecretBurnArmed = isSecretBurn,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        LuxuryComposerLeadingOrb(
+                            icon = Icons.Filled.ScheduleSend,
+                            contentDescription = s.btnSchedule,
+                            active = canAct,
+                            enabled = canAct,
+                            testTag = "compose_schedule_button",
+                            onClick = { showScheduleDialog = true }
+                        )
+
+                        Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
+                                .align(Alignment.CenterVertically)
+                                .padding(start = 4.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                            contentAlignment = Alignment.CenterStart
                         ) {
-                            Row(
+                            if (bodyText.isEmpty()) {
+                                Text(
+                                    text = s.unlimitedPlaceholder,
+                                    style = MaterialTheme.typography.bodyLarge.copy(
+                                        fontSize = 15.5.sp,
+                                        lineHeight = 21.sp
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            BasicTextField(
+                                value = bodyText,
+                                onValueChange = onBodyChange,
+                                minLines = 1,
+                                maxLines = 6,
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontSize = 15.5.sp,
+                                    lineHeight = 21.sp
+                                ),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                                verticalAlignment = Alignment.Bottom,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .align(Alignment.CenterVertically)
-                                        .padding(vertical = 8.dp),
-                                    contentAlignment = Alignment.CenterStart
-                                ) {
-                                    if (bodyText.isEmpty()) {
-                                        Text(
-                                            text = s.unlimitedPlaceholder,
-                                            style = MaterialTheme.typography.bodyLarge.copy(
-                                                fontSize = 16.sp,
-                                                lineHeight = 22.sp
-                                            ),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    BasicTextField(
-                                        value = bodyText,
-                                        onValueChange = onBodyChange,
-                                        minLines = 1,
-                                        maxLines = 6,
-                                        textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            fontSize = 16.sp,
-                                            lineHeight = 22.sp
-                                        ),
-                                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("compose_unlimited_message_input")
-                                    )
-                                }
-
-                                Row(
-                                    modifier = Modifier.height(40.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(16.dp))
-                                            .clickable {
-                                                if (detectedSims.size > 1) {
-                                                    val currentIdx = detectedSims.indexOfFirst { it.subscriptionId == activeSim?.subscriptionId }
-                                                    val nextSim = detectedSims[(currentIdx + 1) % detectedSims.size]
-                                                    onSelectSim(nextSim.subscriptionId)
-                                                }
-                                            }
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.SimCard,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(11.dp)
-                                            )
-                                            Text(
-                                                text = activeSim?.let { "${it.slotIndex}" } ?: "SMS",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                fontSize = 11.5.sp
-                                            )
-                                        }
-                                    }
-
-                                    Box(
-                                        modifier = Modifier
-                                            .size(36.dp)
-                                            .clip(CircleShape)
-                                            .background(
-                                                if (isVoiceListening) MaterialTheme.colorScheme.errorContainer
-                                                else MaterialTheme.colorScheme.surfaceContainerHigh
-                                            )
-                                            .premiumBounceClickable {
-                                                if (isVoiceListening) {
-                                                    voiceHelper.stopListening()
-                                                } else if (hasMicPermission) {
-                                                    voiceHelper.startListening(s.language)
-                                                } else {
-                                                    onRequestMicPermission()
-                                                }
-                                            }
-                                            .testTag("compose_voice_mic_button"),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = if (isVoiceListening) Icons.Filled.Stop else Icons.Filled.Mic,
-                                            contentDescription = s.voiceDictateBtn,
-                                            tint = if (isVoiceListening) MaterialTheme.colorScheme.error
-                                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                }
-                            }
+                                    .onFocusChanged { isComposeInputFocused = it.isFocused }
+                                    .testTag("compose_unlimited_message_input")
+                            )
                         }
 
                         Box(
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .size(48.dp)
                                 .clip(CircleShape)
-                                .background(
-                                    if (canAct) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.surfaceContainerHigh
-                                )
-                                .clickable(enabled = canAct) {
-                                    if (hasSmsPermission) onSendNow(false) else onRequestPermissions()
+                                .premiumBounceClickable {
+                                    if (isVoiceListening) {
+                                        voiceHelper.stopListening()
+                                    } else if (hasMicPermission) {
+                                        voiceHelper.startListening(s.language)
+                                    } else {
+                                        onRequestMicPermission()
+                                    }
                                 }
-                                .testTag("compose_send_now_button"),
+                                .testTag("compose_voice_mic_button"),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.Send,
-                                contentDescription = s.btnSendCount(selectedRecipients.size),
-                                tint = if (canAct) MaterialTheme.colorScheme.onPrimary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (isVoiceListening) MaterialTheme.colorScheme.errorContainer
+                                        else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDark) 0.9f else 0.75f)
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (isVoiceListening) Icons.Filled.Stop else Icons.Filled.Mic,
+                                    contentDescription = s.voiceDictateBtn,
+                                    tint = if (isVoiceListening) MaterialTheme.colorScheme.error
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
                         }
                     }
+
+                    Box {
+                        LuxuryComposerActionButton(
+                            mode = if (canAct) LuxuryActionMode.SEND_READY else LuxuryActionMode.SEND_DISABLED,
+                            isSecretBurnArmed = isSecretBurn,
+                            contentDescription = s.btnSendCount(selectedRecipients.size),
+                            testTag = "compose_send_now_button",
+                            enabled = canAct,
+                            onClick = {
+                                if (hasSmsPermission) onSendNow(false) else onRequestPermissions()
+                            },
+                            onLongClick = {
+                                composeHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                showSendSimPopup = true
+                            }
+                        )
+
+                        LuxurySimSwitchPopup(
+                            expanded = showSendSimPopup,
+                            sims = detectedSims,
+                            activeSim = activeSim,
+                            isSw = isSw,
+                            onSelectSim = onSelectSim,
+                            onDismiss = { showSendSimPopup = false }
+                        )
+                    }
+                }
 
                 if (!hasSmsPermission && selectedRecipients.isNotEmpty() && bodyText.isNotBlank()) {
                     TextButton(
@@ -1056,7 +1089,6 @@ fun ComposeScreen(
                         Text(s.btnSystemSmsFallback)
                     }
                 }
-            }
             }
         }
     }

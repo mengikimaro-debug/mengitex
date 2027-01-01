@@ -15,7 +15,15 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import com.example.ui.components.LUXURY_COMPOSER_HEIGHT
+import com.example.ui.components.LuxuryActionMode
+import com.example.ui.components.LuxuryComposerActionButton
+import com.example.ui.components.LuxuryComposerCapsule
+import com.example.ui.components.LuxuryComposerLeadingOrb
+import com.example.ui.components.LuxuryFloatingSimRail
+import com.example.ui.components.LuxurySimSwitchPopup
 import com.example.ui.components.MengiMotion
+import com.example.ui.components.luxuryComposerBackdrop
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -1674,31 +1682,54 @@ fun ConversationScreen(
             }
         }
 
-        // 4. Optional Live Voice Waveform Bar
+        // 4. Optional Live Voice Waveform Bar (floating sculpted pill)
         AnimatedVisibility(
             visible = isListeningVoice,
             enter = mengiExpandEnter(),
             exit = mengiExpandExit()
         ) {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                modifier = Modifier.fillMaxWidth()
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 4.dp),
+                contentAlignment = Alignment.Center
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(
+                        0.85.dp,
+                        MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
+                    ),
+                    shadowElevation = if (isDarkTheme) 0.dp else 4.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 680.dp)
                 ) {
-                    VoiceWaveformVisualizer(
-                        rmsLevel = voiceRms,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = s.voiceListeningHint,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        PulsingStatusDot(
+                            color = MaterialTheme.colorScheme.error,
+                            size = 7.dp
+                        )
+                        VoiceWaveformVisualizer(
+                            rmsLevel = voiceRms,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = s.voiceListeningHint,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = OutfitFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 11.5.sp
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
             }
         }
@@ -1827,166 +1858,213 @@ fun ConversationScreen(
                 }
             }
         } else {
-        Surface(
-            color = if (isSecretBurnArmed) MaterialTheme.colorScheme.tertiaryContainer else chatChromeBg,
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
-            modifier = Modifier.fillMaxWidth()
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .luxuryComposerBackdrop(chatCanvasBg)
+                .navigationBarsPadding(),
+            contentAlignment = Alignment.Center
         ) {
             val isSw = settings.language == AppLanguage.SW
-            val composerPillBg = chatInputBg
+            var isComposerFocused by remember { mutableStateOf(false) }
+            var showSendSimPopup by remember { mutableStateOf(false) }
             val composerPillFg = MaterialTheme.colorScheme.onSurface
-            val composerPillHint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+            val composerPillHint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
             val canSend = draftText.isNotBlank() || pendingAttachment != null
+            val showTopUtilityRow = detectedSims.size > 1 || isSecretBurnArmed || draftText.length >= 120
 
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .navigationBarsPadding(),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .widthIn(max = 680.dp)
+                    .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {
-                HorizontalDivider(thickness = 0.65.dp, color = chatDividerColor)
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 680.dp)
-                        .padding(horizontal = 6.dp, vertical = 7.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                // Strict 2-Column Aligned Utility Rail: Equal 50/50 Dual-SIM Rail flush with capsule + 58dp Status Pill flush over Send Jewel
+                AnimatedVisibility(
+                    visible = showTopUtilityRow,
+                    enter = mengiExpandEnter(),
+                    exit = mengiExpandExit()
                 ) {
-                    // Contextual compact status ribbon (shown only when Secret mode is armed or message is long)
-                    if (isSecretBurnArmed || draftText.length >= 120) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                    val hasRightBadge = isSecretBurnArmed || draftText.length >= 120
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(9.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.CenterStart
                         ) {
-                            if (isSecretBurnArmed) {
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = MaterialTheme.colorScheme.tertiary,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .clickable { isSecretBurnArmed = false }
-                                        .testTag("conversation_secret_toggle")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.LocalFireDepartment,
-                                            contentDescription = s.secretBurnToggleTitle,
-                                            tint = MaterialTheme.colorScheme.onTertiary,
-                                            modifier = Modifier.size(13.dp)
-                                        )
-                                        Text(
-                                            text = if (isSw) "Ujumbe wa siri · Gusa kuzima" else "Secret burn · Tap to turn off",
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontFamily = OutfitFontFamily,
-                                                fontWeight = FontWeight.SemiBold,
-                                                fontSize = 11.sp
-                                            ),
-                                            color = MaterialTheme.colorScheme.onTertiary
-                                        )
-                                    }
-                                }
-                            } else {
-                                Spacer(modifier = Modifier.width(1.dp))
-                            }
-                            if (draftText.length >= 120) {
-                                Text(
-                                    text = if (partCount > 1) "${draftText.length} · $partCount SMS" else "${draftText.length}",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = OutfitFontFamily,
-                                        fontWeight = FontWeight.Medium,
-                                        fontSize = 11.sp
-                                    ),
-                                    color = composerPillHint
+                            if (detectedSims.size > 1) {
+                                LuxuryFloatingSimRail(
+                                    sims = detectedSims,
+                                    activeSim = activeSim,
+                                    onSelectSim = onSelectSim,
+                                    expandEqually = true
                                 )
                             }
                         }
-                    }
 
-                    // Pending Photo / Document Attachment Chip
-                    val attached = pendingAttachment
-                    AnimatedVisibility(
-                        visible = attached != null,
-                        enter = mengiExpandEnter(),
-                        exit = mengiExpandExit()
-                    ) {
-                        if (attached != null) {
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = composerPillBg,
-                                border = BorderStroke(0.7.dp, chatDividerColor),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 6.dp)
+                        if (hasRightBadge || detectedSims.size > 1) {
+                            Box(
+                                modifier = Modifier.width(LUXURY_COMPOSER_HEIGHT),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
+                                if (isSecretBurnArmed) {
                                     Box(
                                         modifier = Modifier
-                                            .size(28.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(MaterialTheme.colorScheme.primary),
+                                            .minimumInteractiveComponentSize()
+                                            .clip(RoundedCornerShape(50))
+                                            .clickable(
+                                                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                                indication = null,
+                                                onClick = { isSecretBurnArmed = false }
+                                            )
+                                            .testTag("conversation_secret_toggle"),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Icon(
-                                            imageVector = if (attached.isPhoto) Icons.Filled.PhotoLibrary else Icons.Filled.Description,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onPrimary,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                    }
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = attached.fileName,
-                                            style = MaterialTheme.typography.labelMedium.copy(
-                                                fontFamily = OutfitFontFamily,
-                                                fontWeight = FontWeight.Bold
-                                            ),
-                                            color = composerPillFg,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        if (attached.sizeLabel.isNotEmpty()) {
-                                            Text(
-                                                text = attached.sizeLabel,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
+                                        Surface(
+                                            shape = RoundedCornerShape(50),
+                                            color = MaterialTheme.colorScheme.tertiary,
+                                            shadowElevation = if (isDarkTheme) 0.dp else 2.dp,
+                                            modifier = Modifier
+                                                .width(LUXURY_COMPOSER_HEIGHT)
+                                                .height(36.dp)
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.LocalFireDepartment,
+                                                    contentDescription = s.secretBurnToggleTitle,
+                                                    tint = MaterialTheme.colorScheme.onTertiary,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                                if (draftText.length >= 120) {
+                                                    Text(
+                                                        text = "${draftText.length}",
+                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                            fontFamily = OutfitFontFamily,
+                                                            fontWeight = FontWeight.Bold,
+                                                            fontSize = 10.sp
+                                                        ),
+                                                        color = MaterialTheme.colorScheme.onTertiary,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
-                                    IconButton(
-                                        onClick = { pendingAttachment = null }
+                                } else if (draftText.length >= 120) {
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        border = BorderStroke(0.85.dp, chatDividerColor),
+                                        modifier = Modifier
+                                            .width(LUXURY_COMPOSER_HEIGHT)
+                                            .height(36.dp)
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Close,
-                                            contentDescription = s.btnClose,
-                                            tint = composerPillHint,
-                                            modifier = Modifier.size(16.dp)
-                                        )
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = if (partCount > 1) "${draftText.length}·$partCount" else "${draftText.length}",
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontFamily = OutfitFontFamily,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 10.5.sp
+                                                ),
+                                                color = MaterialTheme.colorScheme.primary,
+                                                maxLines = 1
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
                     }
+                }
 
-                    // Single Clean Composer Row: Attach (+) + Grey-White Input Pill + Smart Send/Mic Button
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.Bottom,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                // Pending Photo / Document Attachment Chip
+                val attached = pendingAttachment
+                AnimatedVisibility(
+                    visible = attached != null,
+                    enter = mengiExpandEnter(),
+                    exit = mengiExpandExit()
+                ) {
+                    if (attached != null) {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = chatInputBg,
+                            border = BorderStroke(0.85.dp, chatDividerColor),
+                            shadowElevation = if (isDarkTheme) 0.dp else 3.dp,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(MaterialTheme.colorScheme.primary),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (attached.isPhoto) Icons.Filled.PhotoLibrary else Icons.Filled.Description,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = attached.fileName,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontFamily = OutfitFontFamily,
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = composerPillFg,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (attached.sizeLabel.isNotEmpty()) {
+                                        Text(
+                                            text = attached.sizeLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                                IconButton(
+                                    onClick = { pendingAttachment = null }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = s.btnClose,
+                                        tint = composerPillHint,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Matched Signature Pair: Floating 58dp Input Capsule + Matched 58dp Sculpted Action Jewel
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    LuxuryComposerCapsule(
+                        isFocused = isComposerFocused,
+                        isSecretBurnArmed = isSecretBurnArmed,
+                        modifier = Modifier.weight(1f)
                     ) {
                         Box {
                             val attachRotation by animateFloatAsState(
@@ -1997,23 +2075,14 @@ fun ConversationScreen(
                                 ),
                                 label = "composer_attach_rot"
                             )
-                            IconButton(
-                                onClick = { showAttachmentSheet = !showAttachmentSheet },
-                                modifier = Modifier.testTag("conversation_attach_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Add,
-                                    contentDescription = s.attachSheetTitle,
-                                    tint = if (showAttachmentSheet) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    modifier = Modifier
-                                        .size(25.dp)
-                                        .graphicsLayer { rotationZ = attachRotation }
-                                )
-                            }
+                            LuxuryComposerLeadingOrb(
+                                icon = Icons.Filled.Add,
+                                contentDescription = s.attachSheetTitle,
+                                active = showAttachmentSheet,
+                                iconRotationDeg = attachRotation,
+                                testTag = "conversation_attach_button",
+                                onClick = { showAttachmentSheet = !showAttachmentSheet }
+                            )
 
                             if (showAttachmentSheet) {
                                 ConversationAttachmentPopView(
@@ -2043,205 +2112,119 @@ fun ConversationScreen(
                             }
                         }
 
-                        val composerShape = RoundedCornerShape(24.dp)
-                        Row(
+                        Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 46.dp)
-                                .clip(composerShape)
-                                .background(composerPillBg)
-                                .border(
-                                    width = 0.75.dp,
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(
-                                        alpha = if (isDarkTheme) 0.55f else 0.75f
-                                    ),
-                                    shape = composerShape
-                                )
-                                .padding(
-                                    start = 16.dp,
-                                    end = if (detectedSims.size > 1) 8.dp else 16.dp,
-                                    top = 11.dp,
-                                    bottom = 11.dp
-                                ),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                .heightIn(min = 48.dp)
+                                .align(Alignment.CenterVertically)
+                                .padding(start = 4.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
+                            contentAlignment = Alignment.CenterStart
                         ) {
-                            Box(
-                                modifier = Modifier.weight(1f),
-                                contentAlignment = Alignment.CenterStart
-                            ) {
-                                if (draftText.isEmpty()) {
-                                    Text(
-                                        text = if (rcsSession.mode != RcsTransportMode.SMS_STANDARD) {
-                                            if (isSw) rcsSession.composerHintSw else rcsSession.composerHintEn
-                                        } else {
-                                            s.convInputPlaceholder
-                                        },
-                                        style = MaterialTheme.typography.bodyLarge.copy(
-                                            fontFamily = PlusJakartaSansFontFamily,
-                                            fontWeight = FontWeight.Normal,
-                                            fontSize = 15.5.sp,
-                                            lineHeight = 21.sp
-                                        ),
-                                        color = composerPillHint,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                BasicTextField(
-                                    value = draftText,
-                                    onValueChange = { draftText = it },
-                                    minLines = 1,
-                                    maxLines = 6,
-                                    textStyle = MaterialTheme.typography.bodyLarge.copy(
+                            if (draftText.isEmpty()) {
+                                Text(
+                                    text = if (rcsSession.mode != RcsTransportMode.SMS_STANDARD) {
+                                        if (isSw) rcsSession.composerHintSw else rcsSession.composerHintEn
+                                    } else {
+                                        s.convInputPlaceholder
+                                    },
+                                    style = MaterialTheme.typography.bodyLarge.copy(
                                         fontFamily = PlusJakartaSansFontFamily,
                                         fontWeight = FontWeight.Normal,
-                                        color = composerPillFg,
                                         fontSize = 15.5.sp,
                                         lineHeight = 21.sp
                                     ),
-                                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("conversation_message_input")
+                                    color = composerPillHint,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
-
-                            if (detectedSims.size > 1 && activeSim != null) {
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = if (isDarkTheme) {
-                                        MaterialTheme.colorScheme.surfaceContainerHigh
-                                    } else {
-                                        MatteLightGreyWhiteBar
-                                    },
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .clickable {
-                                            val currentIdx = detectedSims.indexOfFirst { it.subscriptionId == activeSim.subscriptionId }
-                                            val nextSim = detectedSims[(currentIdx + 1) % detectedSims.size]
-                                            onSelectSim(nextSim.subscriptionId)
-                                        }
-                                ) {
-                                    Text(
-                                        text = "S${activeSim.slotIndex}",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontFamily = OutfitFontFamily,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 11.sp
-                                        ),
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                    )
-                                }
-                            }
-                        }
-
-                        val actionBg by animateColorAsState(
-                            targetValue = when {
-                                isListeningVoice -> MaterialTheme.colorScheme.error
-                                canSend -> MaterialTheme.colorScheme.primary
-                                isDarkTheme -> MaterialTheme.colorScheme.surfaceContainerHigh
-                                else -> MaterialTheme.colorScheme.primary
-                            },
-                            animationSpec = tween(180),
-                            label = "composer_action_bg"
-                        )
-                        val actionFg by animateColorAsState(
-                            targetValue = when {
-                                isListeningVoice -> MaterialTheme.colorScheme.onError
-                                canSend -> MaterialTheme.colorScheme.onPrimary
-                                isDarkTheme -> MaterialTheme.colorScheme.onSurface
-                                else -> MaterialTheme.colorScheme.onPrimary
-                            },
-                            animationSpec = tween(180),
-                            label = "composer_action_fg"
-                        )
-                        val actionScale by animateFloatAsState(
-                            targetValue = if (canSend || isListeningVoice) 1.0f else 0.96f,
-                            animationSpec = MengiMotion.spatialBouncy(),
-                            label = "composer_action_scale"
-                        )
-                        Box(
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .combinedClickable(
-                                    onClick = {
-                                        if (canSend) {
-                                            val currentAtt = pendingAttachment
-                                            val textToSend = draftText
-                                            if (currentAtt != null) {
-                                                val label = if (currentAtt.sizeLabel.isNotEmpty()) {
-                                                    "${currentAtt.fileName} (${currentAtt.sizeLabel})"
-                                                } else {
-                                                    currentAtt.fileName
-                                                }
-                                                pendingAttachment = null
-                                                draftText = ""
-                                                onSendAttachment(
-                                                    currentAtt.uri,
-                                                    currentAtt.mimeType,
-                                                    label,
-                                                    textToSend
-                                                )
-                                            } else {
-                                                draftText = ""
-                                                if (listState.firstVisibleItemIndex > 0) {
-                                                    scrollScope.launch { listState.scrollToItem(0) }
-                                                }
-                                                onSendDirectMessage(textToSend, isSecretBurnArmed, !hasSmsPermission)
-                                            }
-                                        } else {
-                                            if (!hasMicPermission) {
-                                                onRequestMicPermission()
-                                                return@combinedClickable
-                                            }
-                                            if (isListeningVoice) {
-                                                voiceHelper.stopListening()
-                                            } else {
-                                                voiceHelper.startListening(settings.language)
-                                            }
-                                        }
-                                    },
-                                    onLongClick = {
-                                        if (draftText.isNotBlank()) {
-                                            onScheduleDraft(draftText)
-                                        }
-                                    }
-                                )
-                                .testTag(if (canSend) "conversation_send_button" else "conversation_mic_button"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = actionBg,
+                            BasicTextField(
+                                value = draftText,
+                                onValueChange = { draftText = it },
+                                minLines = 1,
+                                maxLines = 6,
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                    fontFamily = PlusJakartaSansFontFamily,
+                                    fontWeight = FontWeight.Normal,
+                                    color = composerPillFg,
+                                    fontSize = 15.5.sp,
+                                    lineHeight = 21.sp
+                                ),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                                 modifier = Modifier
-                                    .size(42.dp)
-                                    .graphicsLayer {
-                                        scaleX = actionScale
-                                        scaleY = actionScale
-                                    }
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = when {
-                                            isListeningVoice -> Icons.Filled.Stop
-                                            canSend -> Icons.AutoMirrored.Filled.Send
-                                            else -> Icons.Filled.Mic
-                                        },
-                                        contentDescription = when {
-                                            isListeningVoice -> s.btnClose
-                                            canSend -> s.btnSendCount(1)
-                                            else -> s.voiceDictateBtn
-                                        },
-                                        tint = actionFg,
-                                        modifier = Modifier.size(19.dp)
-                                    )
-                                }
-                            }
+                                    .fillMaxWidth()
+                                    .onFocusChanged { isComposerFocused = it.isFocused }
+                                    .testTag("conversation_message_input")
+                            )
                         }
+                    }
+
+                    val actionMode = when {
+                        isListeningVoice -> LuxuryActionMode.VOICE_RECORDING
+                        canSend -> LuxuryActionMode.SEND_READY
+                        else -> LuxuryActionMode.VOICE_MIC
+                    }
+                    Box {
+                        LuxuryComposerActionButton(
+                            mode = actionMode,
+                            isSecretBurnArmed = isSecretBurnArmed,
+                            contentDescription = when (actionMode) {
+                                LuxuryActionMode.VOICE_RECORDING -> s.btnClose
+                                LuxuryActionMode.SEND_READY, LuxuryActionMode.SEND_DISABLED -> s.btnSendCount(1)
+                                LuxuryActionMode.VOICE_MIC -> s.voiceDictateBtn
+                            },
+                            testTag = if (canSend) "conversation_send_button" else "conversation_mic_button",
+                            onClick = {
+                                if (canSend) {
+                                    val currentAtt = pendingAttachment
+                                    val textToSend = draftText
+                                    if (currentAtt != null) {
+                                        val label = if (currentAtt.sizeLabel.isNotEmpty()) {
+                                            "${currentAtt.fileName} (${currentAtt.sizeLabel})"
+                                        } else {
+                                            currentAtt.fileName
+                                        }
+                                        pendingAttachment = null
+                                        draftText = ""
+                                        onSendAttachment(
+                                            currentAtt.uri,
+                                            currentAtt.mimeType,
+                                            label,
+                                            textToSend
+                                        )
+                                    } else {
+                                        draftText = ""
+                                        if (listState.firstVisibleItemIndex > 0) {
+                                            scrollScope.launch { listState.scrollToItem(0) }
+                                        }
+                                        onSendDirectMessage(textToSend, isSecretBurnArmed, !hasSmsPermission)
+                                    }
+                                } else {
+                                    if (!hasMicPermission) {
+                                        onRequestMicPermission()
+                                        return@LuxuryComposerActionButton
+                                    }
+                                    if (isListeningVoice) {
+                                        voiceHelper.stopListening()
+                                    } else {
+                                        voiceHelper.startListening(settings.language)
+                                    }
+                                }
+                            },
+                            onLongClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                showSendSimPopup = true
+                            }
+                        )
+
+                        LuxurySimSwitchPopup(
+                            expanded = showSendSimPopup,
+                            sims = detectedSims,
+                            activeSim = activeSim,
+                            isSw = isSw,
+                            onSelectSim = onSelectSim,
+                            onDismiss = { showSendSimPopup = false }
+                        )
                     }
                 }
             }
