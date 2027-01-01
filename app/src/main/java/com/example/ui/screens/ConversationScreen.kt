@@ -203,9 +203,9 @@ private fun sculptedBubbleShape(
     isFirstInGroup: Boolean,
     isLastInGroup: Boolean
 ): RoundedCornerShape {
-    val outer = 22.dp
-    val grouped = 7.dp
-    val tail = 6.dp
+    val outer = 20.dp
+    val grouped = 6.dp
+    val tail = 5.dp
     return if (isOutgoing) {
         RoundedCornerShape(
             topStart = outer,
@@ -1377,8 +1377,8 @@ fun ConversationScreen(
                 LazyColumn(
                     state = listState,
                     reverseLayout = true,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.Bottom),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.5.dp, Alignment.Bottom),
                     modifier = Modifier
                         .fillMaxSize()
                         .widthIn(max = 680.dp)
@@ -1403,7 +1403,7 @@ fun ConversationScreen(
                     ) { item ->
                         when (item) {
                             is ChatTimelineItem.DateHeader -> {
-                                Row(
+                                Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .animateItem(
@@ -1411,36 +1411,29 @@ fun ConversationScreen(
                                             placementSpec = MengiMotion.intOffsetSpatialFast(),
                                             fadeOutSpec = tween(120)
                                         )
-                                        .padding(vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        .padding(vertical = 12.dp),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    HorizontalDivider(
-                                        modifier = Modifier.weight(1f),
-                                        thickness = 0.75.dp,
-                                        color = MaterialTheme.colorScheme.outlineVariant
-                                    )
                                     Surface(
                                         shape = RoundedCornerShape(50),
-                                        color = MaterialTheme.colorScheme.surfaceContainerLowest
+                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        border = BorderStroke(
+                                            0.65.dp,
+                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.48f)
+                                        )
                                     ) {
                                         Text(
                                             text = item.label,
                                             style = MaterialTheme.typography.labelSmall.copy(
                                                 fontFamily = OutfitFontFamily,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 11.5.sp,
-                                                letterSpacing = 0.4.sp
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 11.sp,
+                                                letterSpacing = 0.3.sp
                                             ),
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 4.5.dp)
                                         )
                                     }
-                                    HorizontalDivider(
-                                        modifier = Modifier.weight(1f),
-                                        thickness = 0.75.dp,
-                                        color = MaterialTheme.colorScheme.outlineVariant
-                                    )
                                 }
                             }
 
@@ -1458,7 +1451,7 @@ fun ConversationScreen(
                                             placementSpec = MengiMotion.intOffsetSpatialFast(),
                                             fadeOutSpec = tween(130)
                                         )
-                                        .padding(top = if (item.isFirstInGroup) 6.dp else 0.dp)
+                                        .padding(top = if (item.isFirstInGroup) 10.dp else 0.dp)
                                 ) {
                                     PremiumChatBubble(
                                         message = item.message,
@@ -2195,7 +2188,7 @@ fun ConversationScreen(
                         }
                     }
 
-                    val composerShape = RoundedCornerShape(26.dp)
+                    val composerShape = RoundedCornerShape(24.dp)
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -2203,7 +2196,7 @@ fun ConversationScreen(
                             .clip(composerShape)
                             .background(composerPillBg)
                             .border(
-                                width = 1.dp,
+                                width = 0.85.dp,
                                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
                                 shape = composerShape
                             )
@@ -2219,9 +2212,9 @@ fun ConversationScreen(
                                 },
                                 style = MaterialTheme.typography.bodyLarge.copy(
                                     fontFamily = PlusJakartaSansFontFamily,
-                                    fontWeight = FontWeight.Medium,
-                                    fontSize = 15.5.sp,
-                                    lineHeight = 22.sp
+                                    fontWeight = FontWeight.Normal,
+                                    fontSize = 15.sp,
+                                    lineHeight = 21.sp
                                 ),
                                 color = composerPillHint,
                                 maxLines = 1,
@@ -2235,10 +2228,10 @@ fun ConversationScreen(
                             maxLines = 6,
                             textStyle = MaterialTheme.typography.bodyLarge.copy(
                                 fontFamily = PlusJakartaSansFontFamily,
-                                fontWeight = FontWeight.Medium,
+                                fontWeight = FontWeight.Normal,
                                 color = composerPillFg,
-                                fontSize = 15.5.sp,
-                                lineHeight = 22.sp
+                                fontSize = 15.sp,
+                                lineHeight = 21.sp
                             ),
                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                             modifier = Modifier
@@ -2249,7 +2242,7 @@ fun ConversationScreen(
 
                     val canSend = draftText.isNotBlank() || pendingAttachment != null
                     val sendScale by animateFloatAsState(
-                        targetValue = if (canSend) 1.03f else 0.94f,
+                        targetValue = if (canSend) 1.02f else 0.96f,
                         animationSpec = MengiMotion.spatialBouncy(),
                         label = "send_btn_scale"
                     )
@@ -2257,7 +2250,7 @@ fun ConversationScreen(
                         targetValue = if (canSend) {
                             MaterialTheme.colorScheme.onPrimary
                         } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                         },
                         animationSpec = tween(180),
                         label = "send_btn_fg"
@@ -2266,20 +2259,21 @@ fun ConversationScreen(
                         targetValue = if (canSend) {
                             MaterialTheme.colorScheme.primary
                         } else {
-                            composerPillBg
+                            MaterialTheme.colorScheme.surfaceContainerHigh
                         },
                         animationSpec = tween(200),
                         label = "send_btn_bg"
                     )
+                    val sendBorderColor = if (canSend) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.52f)
+                    }
                     Box(
                         modifier = Modifier
-                            .size(44.dp)
-                            .graphicsLayer {
-                                scaleX = sendScale
-                                scaleY = sendScale
-                            }
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(sendBg)
+                            .minimumInteractiveComponentSize()
+                            .size(48.dp)
+                            .clip(CircleShape)
                             .combinedClickable(
                                 enabled = canSend,
                                 onClick = {
@@ -2316,12 +2310,26 @@ fun ConversationScreen(
                             .testTag("conversation_send_button"),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Send,
-                            contentDescription = s.btnSendCount(1),
-                            tint = sendFg,
-                            modifier = Modifier.size(19.dp)
-                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = sendBg,
+                            border = BorderStroke(0.85.dp, sendBorderColor),
+                            modifier = Modifier
+                                .size(44.dp)
+                                .graphicsLayer {
+                                    scaleX = sendScale
+                                    scaleY = sendScale
+                                }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Send,
+                                    contentDescription = s.btnSendCount(1),
+                                    tint = sendFg,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -2598,12 +2606,12 @@ private fun PremiumChatBubble(
         else detectedPhoneSpans.map { it.rawMatch }.distinct()
     }
 
-    val scaledMaxWidth = (314f * chatSizeScale).coerceIn(250f, 360f).dp
-    val scaledHorizontalPad = (15f * chatSizeScale).coerceIn(11f, 20f).dp
-    val scaledVerticalPad = (10.5f * chatSizeScale).coerceIn(7.5f, 15f).dp
-    val scaledBodyFontSize = (15.2f * chatSizeScale).sp
-    val scaledBodyLineHeight = (21.8f * chatSizeScale).sp
-    val scaledMetaFontSize = (11.5f * chatSizeScale).coerceIn(10.5f, 14f).sp
+    val scaledMaxWidth = (292f * chatSizeScale).coerceIn(240f, 340f).dp
+    val scaledHorizontalPad = (14f * chatSizeScale).coerceIn(11f, 18f).dp
+    val scaledVerticalPad = (9.5f * chatSizeScale).coerceIn(7f, 13f).dp
+    val scaledBodyFontSize = (15f * chatSizeScale).sp
+    val scaledBodyLineHeight = (21.2f * chatSizeScale).sp
+    val scaledMetaFontSize = (11f * chatSizeScale).coerceIn(10f, 13f).sp
 
     val bubbleShape = sculptedBubbleShape(
         isOutgoing = isOutgoing,
@@ -2704,11 +2712,12 @@ private fun PremiumChatBubble(
                         Text(
                             text = timeText,
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = JetBrainsMonoFontFamily,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = scaledMetaFontSize
+                                fontFamily = OutfitFontFamily,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = scaledMetaFontSize,
+                                letterSpacing = 0.2.sp
                             ),
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.72f),
                             modifier = Modifier.align(Alignment.End)
                         )
                     }
@@ -2736,7 +2745,12 @@ private fun PremiumChatBubble(
             } else {
                 MaterialTheme.colorScheme.onPrimary
             }
-            val outMetaFg = outBubbleFg
+            val outBubbleBorder = if (isDarkTheme) {
+                BorderStroke(0.65.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f))
+            } else {
+                null
+            }
+            val outMetaFg = outBubbleFg.copy(alpha = 0.68f)
             val outPhoneColor = outBubbleFg
             val outPhoneBg = if (isDarkTheme) {
                 MaterialTheme.colorScheme.surfaceContainerHigh
@@ -2778,6 +2792,13 @@ private fun PremiumChatBubble(
                         .padding(bottom = if (reaction != null) 14.dp else 0.dp)
                         .clip(bubbleShape)
                         .background(outBubbleBg)
+                        .then(
+                            if (outBubbleBorder != null) {
+                                Modifier.border(outBubbleBorder, bubbleShape)
+                            } else {
+                                Modifier
+                            }
+                        )
                         .combinedClickable(
                             onClick = { onTapNormal(bubbleYFractionRef[0]) },
                             onLongClick = { onLongPress(bubbleYFractionRef[0]) }
@@ -2785,12 +2806,12 @@ private fun PremiumChatBubble(
                         .padding(horizontal = scaledHorizontalPad, vertical = scaledVerticalPad)
                         .testTag("chat_bubble_${message.id}")
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.5.dp)) {
                         Text(
                             text = outAnnotatedText,
                             style = MaterialTheme.typography.bodyMedium.copy(
                                 fontFamily = PlusJakartaSansFontFamily,
-                                fontWeight = FontWeight.Medium,
+                                fontWeight = FontWeight.Normal,
                                 fontSize = scaledBodyFontSize,
                                 lineHeight = scaledBodyLineHeight
                             ),
@@ -2807,12 +2828,8 @@ private fun PremiumChatBubble(
                             )
                         }
 
-                        // Crisp Matte Delivery Status Ticks (✓ Sent -> ✓✓ Delivered / RCS Read)
+                        // Clean inline delivery metadata (✓ Sent -> ✓✓ Delivered); compact retry pill only on failure
                         val hasRepliedAfter = latestIncomingReplyTimestamp > message.timestamp
-                        val isRcsMsg = com.example.service.RcsChatEngine.isRcsMessage(
-                            statusNote = message.statusNote,
-                            simSlotLabel = message.simSlotLabel
-                        )
                         val isConfirmedDelivered = message.status == MessageStatus.DELIVERED ||
                             (message.status == MessageStatus.SENT && hasRepliedAfter)
                         val deliveredAccent = if (isDarkTheme) {
@@ -2840,85 +2857,92 @@ private fun PremiumChatBubble(
                             )
                             else -> Triple(
                                 Icons.Filled.Done,
-                                outBubbleFg,
+                                outMetaFg,
                                 s.deliveryLabelSent
                             )
-                        }
-                        val deliveryPillBg = when {
-                            isFailedDelivery -> MaterialTheme.colorScheme.errorContainer
-                            isDarkTheme -> MaterialTheme.colorScheme.surfaceContainerHigh
-                            else -> MaterialTheme.colorScheme.secondary
                         }
 
                         Row(
                             modifier = Modifier.align(Alignment.End),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             if (isPinned) {
                                 Icon(
                                     imageVector = Icons.Filled.PushPin,
                                     contentDescription = if (isSw) "SMS Imebandikwa" else "Pinned SMS",
-                                    tint = outBubbleFg,
+                                    tint = outMetaFg,
                                     modifier = Modifier
-                                        .size(12.dp)
+                                        .size(11.dp)
                                         .rotate(45f)
                                 )
                             }
                             Text(
                                 text = timeText,
                                 style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = scaledMetaFontSize
+                                    fontFamily = OutfitFontFamily,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = scaledMetaFontSize,
+                                    letterSpacing = 0.2.sp
                                 ),
                                 color = outMetaFg
                             )
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = deliveryPillBg,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .then(
-                                        if (isFailedDelivery && !isSelectionMode) {
-                                            Modifier.clickable { onRetryMessage(message, true) }
-                                        } else {
-                                            Modifier
-                                        }
-                                    )
-                                    .testTag("chat_delivery_status_${message.id}")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Text(
-                                        text = deliveryLabel,
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontFamily = OutfitFontFamily,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = (scaledMetaFontSize.value - 0.5f).coerceAtLeast(11f).sp
-                                        ),
-                                        color = tickTint,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    if (isSendingDelivery) {
-                                        com.example.ui.components.NeonCherrySendingLoader(
-                                            size = 12.5.dp,
-                                            strokeWidth = 1.05.dp,
-                                            contentDesc = deliveryLabel
+                            if (isFailedDelivery) {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = MaterialTheme.colorScheme.errorContainer,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .then(
+                                            if (!isSelectionMode) {
+                                                Modifier.clickable { onRetryMessage(message, true) }
+                                            } else {
+                                                Modifier
+                                            }
                                         )
-                                    } else {
+                                        .testTag("chat_delivery_status_${message.id}")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Text(
+                                            text = deliveryLabel,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontFamily = OutfitFontFamily,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 10.5.sp
+                                            ),
+                                            color = tickTint,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                         Icon(
                                             imageVector = tickIcon,
                                             contentDescription = deliveryLabel,
                                             tint = tickTint,
-                                            modifier = Modifier.size(if (isConfirmedDelivered) 15.dp else 13.5.dp)
+                                            modifier = Modifier.size(12.dp)
                                         )
                                     }
                                 }
+                            } else if (isSendingDelivery) {
+                                Box(modifier = Modifier.testTag("chat_delivery_status_${message.id}")) {
+                                    com.example.ui.components.NeonCherrySendingLoader(
+                                        size = 12.dp,
+                                        strokeWidth = 1.05.dp,
+                                        contentDesc = deliveryLabel
+                                    )
+                                }
+                            } else {
+                                Icon(
+                                    imageVector = tickIcon,
+                                    contentDescription = deliveryLabel,
+                                    tint = tickTint,
+                                    modifier = Modifier
+                                        .size(if (isConfirmedDelivered) 15.dp else 13.5.dp)
+                                        .testTag("chat_delivery_status_${message.id}")
+                                )
                             }
                         }
                     }
@@ -2935,10 +2959,10 @@ private fun PremiumChatBubble(
                 }
             }
         } else {
-            // Matte Android Vision Incoming Bubble: Crisp Tonal Gray Front Card Surface
-            val inBubbleBg = MaterialTheme.colorScheme.surfaceContainerLowest
+            // Matte Incoming Bubble: Crisp tonal surface with whisper hairline border
+            val inBubbleBg = MaterialTheme.colorScheme.surface
             val inBubbleFg = MaterialTheme.colorScheme.onSurface
-            val inMetaFg = MaterialTheme.colorScheme.onSurfaceVariant
+            val inMetaFg = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.76f)
             val highlightColor = MaterialTheme.colorScheme.onPrimaryContainer
             val highlightBg = MaterialTheme.colorScheme.primaryContainer
             Box(modifier = Modifier.widthIn(max = scaledMaxWidth)) {
@@ -2947,6 +2971,10 @@ private fun PremiumChatBubble(
                         .padding(bottom = if (reaction != null) 14.dp else 0.dp)
                         .clip(bubbleShape)
                         .background(inBubbleBg)
+                        .border(
+                            BorderStroke(0.65.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.48f)),
+                            bubbleShape
+                        )
                         .combinedClickable(
                             onClick = { onTapNormal(bubbleYFractionRef[0]) },
                             onLongClick = { onLongPress(bubbleYFractionRef[0]) }
@@ -2955,7 +2983,7 @@ private fun PremiumChatBubble(
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = scaledHorizontalPad, vertical = scaledVerticalPad),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                        verticalArrangement = Arrangement.spacedBy(3.5.dp)
                     ) {
                         if (message.status == MessageStatus.BLOCKED_AD) {
                             Surface(
@@ -2998,7 +3026,7 @@ private fun PremiumChatBubble(
                             text = inAnnotatedText,
                             style = MaterialTheme.typography.bodyMedium.copy(
                                 fontFamily = PlusJakartaSansFontFamily,
-                                fontWeight = FontWeight.Medium,
+                                fontWeight = FontWeight.Normal,
                                 fontSize = scaledBodyFontSize,
                                 lineHeight = scaledBodyLineHeight
                             ),
@@ -3025,16 +3053,17 @@ private fun PremiumChatBubble(
                                     contentDescription = if (isSw) "SMS Imebandikwa" else "Pinned SMS",
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier
-                                        .size(12.dp)
+                                        .size(11.dp)
                                         .rotate(45f)
                                 )
                             }
                             Text(
                                 text = timeText,
                                 style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = scaledMetaFontSize
+                                    fontFamily = OutfitFontFamily,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = scaledMetaFontSize,
+                                    letterSpacing = 0.2.sp
                                 ),
                                 color = inMetaFg
                             )
@@ -3078,6 +3107,7 @@ private fun BubbleReactionBadge(
         onClick = onClick,
         shape = RoundedCornerShape(50),
         color = if (isLight) MaterialTheme.colorScheme.surfaceContainerLowest else MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(0.65.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         modifier = modifier.testTag("bubble_reaction_badge_$messageId")
