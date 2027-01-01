@@ -4,8 +4,6 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -76,8 +74,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.example.data.ContactItem
-import com.example.ui.components.MengiEmphasizedDecelerate
+import com.example.ui.components.MengiLuxuryDecelerate
+import com.example.ui.components.MengiMotion
 import com.example.ui.components.MengiSearchBar
+import com.example.ui.components.luxuryVerticalRimBrush
 import com.example.ui.components.premiumBounceClickable
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.LocalIsDarkTheme
@@ -264,15 +264,11 @@ fun ConversationAttachmentPopView(
         popAnim.snapTo(0f)
         popAnim.animateTo(
             targetValue = 1f,
-            animationSpec = spring(
-                dampingRatio = 0.72f,
-                stiffness = Spring.StiffnessMedium
-            )
+            animationSpec = MengiMotion.spatialBouncy()
         )
     }
 
     val deckBg = MaterialTheme.colorScheme.surfaceContainerLowest
-    val deckBorder = MaterialTheme.colorScheme.outlineVariant
 
     Popup(
         alignment = Alignment.BottomStart,
@@ -283,9 +279,9 @@ fun ConversationAttachmentPopView(
         Surface(
             shape = RoundedCornerShape(30.dp),
             color = deckBg,
-            border = BorderStroke(1.dp, deckBorder.copy(alpha = 0.62f)),
+            border = BorderStroke(1.05.dp, luxuryVerticalRimBrush(highlighted = true)),
             tonalElevation = 0.dp,
-            shadowElevation = 8.dp,
+            shadowElevation = 10.dp,
             modifier = Modifier
                 .width(292.dp)
                 .graphicsLayer {
@@ -436,14 +432,14 @@ private fun AttachBentoTile(
     isActive: Boolean = false
 ) {
     val revealAlpha = remember { Animatable(0f) }
-    val revealShift = remember { Animatable(10f) }
+    val revealShift = remember { Animatable(8f) }
     LaunchedEffect(Unit) {
-        if (index > 0) delay(index * 18L)
+        if (index > 0) delay(index * 12L)
         launch {
-            revealAlpha.animateTo(1f, tween(150, easing = MengiEmphasizedDecelerate))
+            revealAlpha.animateTo(1f, tween(115, easing = MengiLuxuryDecelerate))
         }
         launch {
-            revealShift.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium))
+            revealShift.animateTo(0f, MengiMotion.spatialFast())
         }
     }
 
@@ -603,13 +599,13 @@ fun ContactNumberPickerSheet(
                     color = MaterialTheme.colorScheme.primaryContainer,
                     border = BorderStroke(
                         1.dp,
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                        luxuryVerticalRimBrush(highlighted = true)
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(16.dp))
-                        .clickable {
+                        .premiumBounceClickable(pressedScale = 0.98f) {
                             onInsertContactCard("📞 $raw")
                             onDismiss()
                         }
@@ -657,11 +653,11 @@ fun ContactNumberPickerSheet(
                     Surface(
                         shape = rowShape,
                         color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                        border = BorderStroke(0.9.dp, luxuryVerticalRimBrush()),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(rowShape)
-                            .clickable {
+                            .premiumBounceClickable(pressedScale = 0.98f) {
                                 onInsertContactCard("👤 ${contact.name} — ${contact.phoneNumber}")
                                 onDismiss()
                             }

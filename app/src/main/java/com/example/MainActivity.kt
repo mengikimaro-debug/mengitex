@@ -145,6 +145,8 @@ import com.example.ui.components.PrivacyShieldCurtainOverlay
 import com.example.ui.components.PulsingStatusDot
 import com.example.ui.components.ReferenceOutlinedCircleButton
 import com.example.ui.components.SecurityDrawerContent
+import com.example.ui.components.luxuryVerticalRimBrush
+import com.example.ui.components.premiumBounceClickable
 import com.example.ui.theme.AtelierAcidLime
 import com.example.ui.theme.AtelierInk
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -836,13 +838,13 @@ private fun MengiTexAppRoot(
                                 AnimatedVisibility(
                                     visible = uiState.activeDestination == DrawerDestination.NONE && !isImeVisible,
                                     enter = slideInVertically(
-                                        animationSpec = MengiMotion.intOffsetSpatialSilk(),
+                                        animationSpec = MengiMotion.intOffsetSpatialFast(),
                                         initialOffsetY = { it }
-                                    ) + fadeIn(tween(210, easing = MengiLuxuryDecelerate)),
+                                    ) + fadeIn(tween(130, easing = MengiLuxuryDecelerate)),
                                     exit = slideOutVertically(
-                                        animationSpec = tween(160, easing = MengiLuxuryAccelerate),
+                                        animationSpec = tween(105, easing = MengiLuxuryAccelerate),
                                         targetOffsetY = { it }
-                                    ) + fadeOut(tween(120))
+                                    ) + fadeOut(tween(85))
                                 ) {
                                     PremiumBottomNavBar(
                                         selectedTab = uiState.selectedTab,
@@ -869,10 +871,10 @@ private fun MengiTexAppRoot(
                                     transitionSpec = {
                                         val isOpeningSubScreen = initialState == DrawerDestination.NONE && targetState != DrawerDestination.NONE
                                         val isReturningHome = initialState != DrawerDestination.NONE && targetState == DrawerDestination.NONE
-                                        val slideSpec = if (richMotion) MengiMotion.intOffsetSpatialSilk() else tween(180, easing = MengiLuxuryDecelerate)
-                                        val scaleSpec = if (richMotion) MengiMotion.spatialSilk<Float>() else tween<Float>(180, easing = MengiLuxuryDecelerate)
-                                        val enterSlideFrac = if (richMotion) 0.16f else 0.08f
-                                        val exitParallaxFrac = if (richMotion) 0.07f else 0.03f
+                                        val slideSpec = if (richMotion) MengiMotion.intOffsetSpatialFast() else tween(120, easing = MengiLuxuryDecelerate)
+                                        val scaleSpec = if (richMotion) MengiMotion.spatialFast<Float>() else tween<Float>(120, easing = MengiLuxuryDecelerate)
+                                        val enterSlideFrac = if (richMotion) 0.14f else 0.06f
+                                        val exitParallaxFrac = if (richMotion) 0.06f else 0.02f
 
                                         when {
                                             isOpeningSubScreen -> {
@@ -880,36 +882,36 @@ private fun MengiTexAppRoot(
                                                     animationSpec = slideSpec,
                                                     initialOffsetX = { fullWidth -> (fullWidth * enterSlideFrac).toInt() }
                                                 ) + scaleIn(
-                                                    initialScale = 0.98f,
+                                                    initialScale = 0.985f,
                                                     animationSpec = scaleSpec
-                                                ) + fadeIn(tween(230, easing = MengiLuxuryDecelerate))) togetherWith
+                                                ) + fadeIn(tween(145, easing = MengiLuxuryDecelerate))) togetherWith
                                                     (slideOutHorizontally(
                                                         animationSpec = slideSpec,
                                                         targetOffsetX = { fullWidth -> -(fullWidth * exitParallaxFrac).toInt() }
                                                     ) + scaleOut(
-                                                        targetScale = 0.962f,
+                                                        targetScale = 0.97f,
                                                         animationSpec = scaleSpec
-                                                    ) + fadeOut(tween(180, easing = MengiLuxuryAccelerate)))
+                                                    ) + fadeOut(tween(110, easing = MengiLuxuryAccelerate)))
                                             }
                                             isReturningHome -> {
                                                 (slideInHorizontally(
                                                     animationSpec = slideSpec,
                                                     initialOffsetX = { fullWidth -> -(fullWidth * exitParallaxFrac).toInt() }
                                                 ) + scaleIn(
-                                                    initialScale = 0.965f,
+                                                    initialScale = 0.972f,
                                                     animationSpec = scaleSpec
-                                                ) + fadeIn(tween(220, easing = MengiLuxuryDecelerate))) togetherWith
+                                                ) + fadeIn(tween(135, easing = MengiLuxuryDecelerate))) togetherWith
                                                     (slideOutHorizontally(
-                                                        animationSpec = tween(190, easing = MengiLuxuryAccelerate),
+                                                        animationSpec = tween(120, easing = MengiLuxuryAccelerate),
                                                         targetOffsetX = { fullWidth -> (fullWidth * enterSlideFrac).toInt() }
-                                                    ) + fadeOut(tween(155, easing = MengiLuxuryAccelerate)))
+                                                    ) + fadeOut(tween(100, easing = MengiLuxuryAccelerate)))
                                             }
                                             else -> {
                                                 (scaleIn(
-                                                    initialScale = 0.985f,
+                                                    initialScale = 0.988f,
                                                     animationSpec = scaleSpec
-                                                ) + fadeIn(tween(200, easing = MengiLuxuryDecelerate))) togetherWith
-                                                    fadeOut(tween(135, easing = MengiLuxuryAccelerate))
+                                                ) + fadeIn(tween(130, easing = MengiLuxuryDecelerate))) togetherWith
+                                                    fadeOut(tween(95, easing = MengiLuxuryAccelerate))
                                             }
                                         } using SizeTransform(clip = false)
                                     },
@@ -1297,13 +1299,13 @@ private fun MengiTexAppRoot(
                                                         targetState = uiState.selectedTab,
                                                         transitionSpec = {
                                                             (slideInVertically(
-                                                                animationSpec = MengiMotion.intOffsetSpatialSilk(),
+                                                                animationSpec = MengiMotion.intOffsetSpatialFast(),
                                                                 initialOffsetY = { it / 3 }
-                                                            ) + fadeIn(tween(220, easing = MengiLuxuryDecelerate))) togetherWith
+                                                            ) + fadeIn(tween(135, easing = MengiLuxuryDecelerate))) togetherWith
                                                                 (slideOutVertically(
-                                                                    animationSpec = tween(160, easing = MengiLuxuryAccelerate),
+                                                                    animationSpec = tween(105, easing = MengiLuxuryAccelerate),
                                                                     targetOffsetY = { -it / 3 }
-                                                                ) + fadeOut(tween(120)))
+                                                                ) + fadeOut(tween(85)))
                                                         },
                                                         label = "top_bar_title_anim",
                                                         modifier = Modifier.weight(1f)
@@ -1366,23 +1368,23 @@ private fun MengiTexAppRoot(
                                                         targetState = uiState.selectedTab,
                                                         transitionSpec = {
                                                             val toContacts = targetState == MainTab.CONTACTS
-                                                            val tabSlideSpec = if (richMotion) MengiMotion.intOffsetSpatialSilk() else tween(180, easing = MengiLuxuryDecelerate)
-                                                            val tabScaleSpec = if (richMotion) MengiMotion.spatialSilk<Float>() else tween<Float>(180, easing = MengiLuxuryDecelerate)
-                                                            val offsetFrac = if (richMotion) 0.12f else 0.05f
+                                                            val tabSlideSpec = if (richMotion) MengiMotion.intOffsetSpatialFast() else tween(120, easing = MengiLuxuryDecelerate)
+                                                            val tabScaleSpec = if (richMotion) MengiMotion.spatialFast<Float>() else tween<Float>(120, easing = MengiLuxuryDecelerate)
+                                                            val offsetFrac = if (richMotion) 0.10f else 0.04f
                                                             (slideInHorizontally(
                                                                 animationSpec = tabSlideSpec,
                                                                 initialOffsetX = { w -> if (toContacts) (w * offsetFrac).toInt() else -(w * offsetFrac).toInt() }
                                                             ) + scaleIn(
-                                                                initialScale = 0.985f,
+                                                                initialScale = 0.988f,
                                                                 animationSpec = tabScaleSpec
-                                                            ) + fadeIn(tween(230, easing = MengiLuxuryDecelerate))) togetherWith
+                                                            ) + fadeIn(tween(140, easing = MengiLuxuryDecelerate))) togetherWith
                                                                 (slideOutHorizontally(
                                                                     animationSpec = tabSlideSpec,
                                                                     targetOffsetX = { w -> if (toContacts) -(w * offsetFrac).toInt() else (w * offsetFrac).toInt() }
                                                                 ) + scaleOut(
-                                                                    targetScale = 0.985f,
+                                                                    targetScale = 0.988f,
                                                                     animationSpec = tabScaleSpec
-                                                                ) + fadeOut(tween(160, easing = MengiLuxuryAccelerate))) using SizeTransform(clip = false)
+                                                                ) + fadeOut(tween(105, easing = MengiLuxuryAccelerate))) using SizeTransform(clip = false)
                                                         },
                                                         label = "main_tab_transition"
                                                     ) { tab ->
@@ -1485,21 +1487,21 @@ private fun MengiTexAppRoot(
                     AnimatedVisibility(
                         visible = isRightPopMenuOpen,
                         enter = scaleIn(
-                            initialScale = 0.84f,
+                            initialScale = 0.88f,
                             transformOrigin = TransformOrigin(1f, 0f),
                             animationSpec = MengiMotion.spatialBouncy()
                         ) + slideInHorizontally(
-                            initialOffsetX = { it / 7 },
-                            animationSpec = MengiMotion.intOffsetSpatialSilk()
-                        ) + fadeIn(tween(220, easing = MengiLuxuryDecelerate)),
+                            initialOffsetX = { it / 9 },
+                            animationSpec = MengiMotion.intOffsetSpatialFast()
+                        ) + fadeIn(tween(135, easing = MengiLuxuryDecelerate)),
                         exit = scaleOut(
-                            targetScale = 0.88f,
+                            targetScale = 0.91f,
                             transformOrigin = TransformOrigin(1f, 0f),
-                            animationSpec = tween(175, easing = MengiLuxuryAccelerate)
+                            animationSpec = tween(110, easing = MengiLuxuryAccelerate)
                         ) + slideOutHorizontally(
-                            targetOffsetX = { it / 7 },
-                            animationSpec = tween(175, easing = MengiLuxuryAccelerate)
-                        ) + fadeOut(tween(140)),
+                            targetOffsetX = { it / 9 },
+                            animationSpec = tween(110, easing = MengiLuxuryAccelerate)
+                        ) + fadeOut(tween(90)),
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .statusBarsPadding()
@@ -1588,51 +1590,91 @@ private fun IconStealthDialog(
     onDismiss: () -> Unit
 ) {
     val s = LocalAppStrings.current
-    AlertDialog(
+    androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-        tonalElevation = 0.dp,
-        icon = { Icon(Icons.Filled.VisibilityOff, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-        title = { Text(s.iconDialogTitle) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        com.example.ui.components.LuxuryPopCardSurface(
+            shape = RoundedCornerShape(28.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(min = 300.dp, max = 420.dp)
+                .padding(horizontal = 18.dp, vertical = 20.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.VisibilityOff,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Text(
+                        text = s.iconDialogTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
                 if (s.iconDialogDesc.isNotBlank()) {
                     Text(
-                        s.iconDialogDesc,
+                        text = s.iconDialogDesc,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-
-                IconModeOptionRow(
-                    selected = currentMode == LauncherIconMode.VISIBLE,
-                    title = s.iconOptVisibleTitle,
-                    subtitle = s.iconOptVisibleSub,
-                    icon = Icons.Filled.Shield,
-                    onClick = { onSelectMode(LauncherIconMode.VISIBLE) }
-                )
-
-                IconModeOptionRow(
-                    selected = currentMode == LauncherIconMode.DISGUISE_CALC,
-                    title = s.iconOptCalcTitle,
-                    subtitle = s.iconOptCalcSub,
-                    icon = Icons.Filled.Calculate,
-                    onClick = { onSelectMode(LauncherIconMode.DISGUISE_CALC) }
-                )
-
-                IconModeOptionRow(
-                    selected = currentMode == LauncherIconMode.HIDDEN,
-                    title = s.iconOptHiddenTitle,
-                    subtitle = s.iconOptHiddenSub,
-                    icon = Icons.Filled.VisibilityOff,
-                    onClick = { onSelectMode(LauncherIconMode.HIDDEN) }
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    IconModeOptionRow(
+                        selected = currentMode == LauncherIconMode.VISIBLE,
+                        title = s.iconOptVisibleTitle,
+                        subtitle = s.iconOptVisibleSub,
+                        icon = Icons.Filled.Shield,
+                        onClick = { onSelectMode(LauncherIconMode.VISIBLE) }
+                    )
+                    IconModeOptionRow(
+                        selected = currentMode == LauncherIconMode.DISGUISE_CALC,
+                        title = s.iconOptCalcTitle,
+                        subtitle = s.iconOptCalcSub,
+                        icon = Icons.Filled.Calculate,
+                        onClick = { onSelectMode(LauncherIconMode.DISGUISE_CALC) }
+                    )
+                    IconModeOptionRow(
+                        selected = currentMode == LauncherIconMode.HIDDEN,
+                        title = s.iconOptHiddenTitle,
+                        subtitle = s.iconOptHiddenSub,
+                        icon = Icons.Filled.VisibilityOff,
+                        onClick = { onSelectMode(LauncherIconMode.HIDDEN) }
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text(s.btnClose, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(s.btnClose) }
         }
-    )
+    }
 }
 
 @Composable
@@ -1644,37 +1686,63 @@ private fun IconModeOptionRow(
     onClick: () -> Unit
 ) {
     Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         color = if (selected) MaterialTheme.colorScheme.primaryContainer
         else MaterialTheme.colorScheme.surfaceContainerLow,
         border = androidx.compose.foundation.BorderStroke(
-            1.dp,
-            if (selected) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-            } else {
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-            }
+            if (selected) 1.2.dp else 0.9.dp,
+            luxuryVerticalRimBrush(
+                highlighted = selected,
+                accent = MaterialTheme.colorScheme.primary
+            )
         ),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .premiumBounceClickable(pressedScale = 0.978f, onClick = onClick)
     ) {
         Row(
-            modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            RadioButton(selected = selected, onClick = onClick)
-            Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
-            Spacer(modifier = Modifier.width(10.dp))
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (selected) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.surfaceContainerHigh
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
             Column(modifier = Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                )
                 if (subtitle.isNotBlank()) {
                     Text(
-                        subtitle,
+                        text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.88f)
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                     )
                 }
             }
+            RadioButton(selected = selected, onClick = onClick)
         }
     }
 }

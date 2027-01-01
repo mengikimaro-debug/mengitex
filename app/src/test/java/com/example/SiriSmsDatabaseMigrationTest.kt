@@ -165,7 +165,19 @@ class SiriSmsDatabaseMigrationTest {
             .addMigrations(
                 SiriSmsDatabase.MIGRATION_1_2,
                 SiriSmsDatabase.MIGRATION_2_3,
-                SiriSmsDatabase.MIGRATION_1_3
+                SiriSmsDatabase.MIGRATION_1_3,
+                SiriSmsDatabase.MIGRATION_3_4,
+                SiriSmsDatabase.MIGRATION_2_4,
+                SiriSmsDatabase.MIGRATION_1_4,
+                SiriSmsDatabase.MIGRATION_4_5,
+                SiriSmsDatabase.MIGRATION_3_5,
+                SiriSmsDatabase.MIGRATION_2_5,
+                SiriSmsDatabase.MIGRATION_1_5,
+                SiriSmsDatabase.MIGRATION_5_6,
+                SiriSmsDatabase.MIGRATION_4_6,
+                SiriSmsDatabase.MIGRATION_3_6,
+                SiriSmsDatabase.MIGRATION_2_6,
+                SiriSmsDatabase.MIGRATION_1_6
             )
             .build()
     }

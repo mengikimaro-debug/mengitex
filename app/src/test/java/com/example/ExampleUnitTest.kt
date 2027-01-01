@@ -27,12 +27,12 @@ class ExampleUnitTest {
 
     @Test
     fun versionComparisonAndRepoNormalizationWork() {
-        assertEquals("36.0.0", BuildConfig.VERSION_NAME)
-        assertTrue(BuildConfig.VERSION_CODE >= 36_000_000)
+        assertEquals("37.0.0", BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE >= 37_000_000)
+        assertTrue(GithubUpdateChecker.isRemoteVersionNewer("36.0.0", "v37.0.0"))
+        assertFalse(GithubUpdateChecker.isRemoteVersionNewer("37.0.0", "v36.0.0"))
         assertTrue(GithubUpdateChecker.isRemoteVersionNewer("35.0.0", "v36.0.0"))
         assertFalse(GithubUpdateChecker.isRemoteVersionNewer("36.0.0", "v35.0.0"))
-        assertTrue(GithubUpdateChecker.isRemoteVersionNewer("34.0.0", "v35.0.0"))
-        assertFalse(GithubUpdateChecker.isRemoteVersionNewer("35.0.0", "v34.0.0"))
         assertTrue(GithubUpdateChecker.isRemoteVersionNewer("33.0.0", "v34.0.0"))
         assertFalse(GithubUpdateChecker.isRemoteVersionNewer("34.0.0", "v33.0.0"))
         assertTrue(GithubUpdateChecker.isRemoteVersionNewer("32.0.0", "v33.0.0"))
@@ -610,5 +610,18 @@ class ExampleUnitTest {
         } finally {
             store.clearForTestingOrWipe(null)
         }
+    }
+
+    @Test
+    fun smsLinkDetectorRecognizesUrlsAndIgnoresDecimalsOrEmails() {
+        val mixed = "Lipa kupitia https://tra.go.tz/pay?id=99, au tembelea www.mengitex.co.tz/info. Pia angalia bit.ly/3xYz! Bei ni TZS 25.000 (v36.0.0) au tuma email kwa info@mengitex.co.tz."
+        val links = com.example.service.SmsLinkDetector.extractLinksFromText(mixed)
+        assertEquals(3, links.size)
+        assertEquals("https://tra.go.tz/pay?id=99", links[0].openUrl)
+        assertEquals("https://www.mengitex.co.tz/info", links[1].openUrl)
+        assertEquals("https://bit.ly/3xYz", links[2].openUrl)
+
+        val noLinks = com.example.service.SmsLinkDetector.extractLinksFromText("Salio lako ni TZS 50.000 tarehe 01.01.2027 email: a@b.com")
+        assertTrue(noLinks.isEmpty())
     }
 }

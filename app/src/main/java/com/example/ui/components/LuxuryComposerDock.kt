@@ -44,8 +44,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.SimCard
 import androidx.compose.material.icons.filled.Stop
@@ -81,14 +84,23 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.example.service.DetectedLinkSpan
 import com.example.service.DetectedSimCard
+import com.example.service.SmsLinkDetector
 import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.OutfitFontFamily
 
@@ -212,17 +224,17 @@ fun LuxuryFloatingSimRail(
                 val carrier = formatSimCarrierTag(sim)
                 val pillBg by animateColorAsState(
                     targetValue = if (selected) colorScheme.primary else Color.Transparent,
-                    animationSpec = tween(240, easing = MengiLuxuryDecelerate),
+                    animationSpec = tween(135, easing = MengiLuxuryDecelerate),
                     label = "sim_pill_bg_${sim.slotIndex}"
                 )
                 val pillScale by animateFloatAsState(
-                    targetValue = if (selected) 1f else 0.93f,
+                    targetValue = if (selected) 1f else 0.94f,
                     animationSpec = MengiMotion.spatialBouncy(),
                     label = "sim_pill_scale_${sim.slotIndex}"
                 )
                 val labelColor by animateColorAsState(
-                    targetValue = if (selected) colorScheme.onPrimary else colorScheme.onSurfaceVariant,
-                    animationSpec = tween(220, easing = MengiLuxuryDecelerate),
+                    targetValue = if (selected) colorScheme.onPrimary else colorScheme.onSurface.copy(alpha = 0.88f),
+                    animationSpec = tween(130, easing = MengiLuxuryDecelerate),
                     label = "sim_label_fg_${sim.slotIndex}"
                 )
                 val dotColor by animateColorAsState(
@@ -231,7 +243,7 @@ fun LuxuryFloatingSimRail(
                         idx == 0 -> colorScheme.primary.copy(alpha = 0.72f)
                         else -> colorScheme.secondary.copy(alpha = 0.78f)
                     },
-                    animationSpec = tween(220, easing = MengiLuxuryDecelerate),
+                    animationSpec = tween(130, easing = MengiLuxuryDecelerate),
                     label = "sim_dot_${sim.slotIndex}"
                 )
                 val dotScale by animateFloatAsState(
@@ -327,7 +339,7 @@ fun LuxuryComposerCapsule(
             isDark -> lerp(colorScheme.surface, colorScheme.surfaceContainerLow, if (isFocused) 0.92f else 0.52f)
             else -> lerp(colorScheme.surface, Color.White, 0.92f)
         },
-        animationSpec = tween(200),
+        animationSpec = tween(130),
         label = "luxury_capsule_bg"
     )
 
@@ -339,13 +351,13 @@ fun LuxuryComposerCapsule(
             isDark -> colorScheme.outlineVariant.copy(alpha = 0.92f)
             else -> colorScheme.outlineVariant.copy(alpha = 0.85f)
         },
-        animationSpec = tween(200),
+        animationSpec = tween(130),
         label = "luxury_capsule_border"
     )
 
     val borderWidth by animateDpAsState(
         targetValue = if (isFocused || isSecretBurnArmed) 1.25.dp else 0.85.dp,
-        animationSpec = spring(dampingRatio = 0.82f, stiffness = 500f),
+        animationSpec = MengiMotion.spatialFast(),
         label = "luxury_capsule_border_width"
     )
 
@@ -406,7 +418,7 @@ fun LuxuryComposerLeadingOrb(
             isDark -> colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)
             else -> lerp(colorScheme.background, colorScheme.surfaceContainer, 0.36f)
         },
-        animationSpec = tween(220, easing = MengiLuxuryDecelerate),
+        animationSpec = tween(130, easing = MengiLuxuryDecelerate),
         label = "leading_orb_bg"
     )
 
@@ -416,7 +428,7 @@ fun LuxuryComposerLeadingOrb(
             active -> colorScheme.onPrimaryContainer
             else -> colorScheme.onSurface
         },
-        animationSpec = tween(220, easing = MengiLuxuryDecelerate),
+        animationSpec = tween(130, easing = MengiLuxuryDecelerate),
         label = "leading_orb_tint"
     )
 
@@ -521,11 +533,11 @@ fun LuxuryComposerActionButton(
 
     val gradStart by animateColorAsState(
         targetValue = when (mode) {
-            LuxuryActionMode.VOICE_RECORDING -> lerp(colorScheme.error, Color.White, if (isDark) 0.12f else 0.08f)
+            LuxuryActionMode.VOICE_RECORDING -> lerp(colorScheme.error, Color.White, if (isDark) 0.06f else 0.04f)
             LuxuryActionMode.SEND_READY -> when {
-                isSecretBurnArmed -> lerp(colorScheme.tertiary, Color.White, if (isDark) 0.14f else 0.06f)
-                isDark -> lerp(colorScheme.primary, Color.White, 0.24f)
-                else -> lerp(colorScheme.primary, Color.White, 0.12f)
+                isSecretBurnArmed -> lerp(colorScheme.tertiary, Color.White, if (isDark) 0.08f else 0.04f)
+                isDark -> colorScheme.primary
+                else -> colorScheme.primary
             }
             LuxuryActionMode.VOICE_MIC -> when {
                 isDark -> lerp(colorScheme.surfaceContainerHigh, colorScheme.primary, 0.14f)
@@ -536,7 +548,7 @@ fun LuxuryComposerActionButton(
                 else -> lerp(colorScheme.surfaceContainer, colorScheme.background, 0.35f)
             }
         },
-        animationSpec = tween(220),
+        animationSpec = tween(135),
         label = "action_grad_start"
     )
 
@@ -554,7 +566,7 @@ fun LuxuryComposerActionButton(
             }
             LuxuryActionMode.SEND_DISABLED -> colorScheme.surfaceContainerLow
         },
-        animationSpec = tween(220),
+        animationSpec = tween(135),
         label = "action_grad_end"
     )
 
@@ -565,7 +577,7 @@ fun LuxuryComposerActionButton(
             LuxuryActionMode.VOICE_MIC -> if (isDark) colorScheme.primary.copy(alpha = 0.34f) else colorScheme.outlineVariant.copy(alpha = 0.9f)
             LuxuryActionMode.SEND_DISABLED -> colorScheme.outlineVariant.copy(alpha = 0.55f)
         },
-        animationSpec = tween(200),
+        animationSpec = tween(125),
         label = "action_rim_color"
     )
 
@@ -576,7 +588,7 @@ fun LuxuryComposerActionButton(
             LuxuryActionMode.VOICE_MIC -> if (isDark) colorScheme.primary else colorScheme.onSurface
             LuxuryActionMode.SEND_DISABLED -> colorScheme.onSurfaceVariant.copy(alpha = 0.42f)
         },
-        animationSpec = tween(200),
+        animationSpec = tween(125),
         label = "action_icon_tint"
     )
 
@@ -615,8 +627,10 @@ fun LuxuryComposerActionButton(
             )
             .luxurySheenSweep(
                 enabled = mode == LuxuryActionMode.SEND_READY,
-                peakAlpha = if (isDark) 0.24f else 0.28f,
-                cycleMillis = 4800
+                peakAlpha = if (isDark) 0.62f else 0.45f,
+                cycleMillis = 3500,
+                cornerRadius = cornerRadius,
+                strokeWidth = 1.4.dp
             )
             .border(
                 width = if (mode == LuxuryActionMode.SEND_READY) 1.dp else 0.85.dp,
@@ -655,18 +669,18 @@ fun LuxuryComposerActionButton(
             transitionSpec = {
                 val toSend = targetState == LuxuryActionMode.SEND_READY
                 if (toSend) {
-                    (scaleIn(initialScale = 0.65f, animationSpec = MengiMotion.spatialBouncy()) +
-                        slideInHorizontally(initialOffsetX = { -it / 3 }) +
-                        slideInVertically(initialOffsetY = { it / 3 }) +
-                        fadeIn(tween(150))) togetherWith
-                        (scaleOut(targetScale = 0.65f) + fadeOut(tween(110)))
+                    (scaleIn(initialScale = 0.70f, animationSpec = MengiMotion.spatialBouncy()) +
+                        slideInHorizontally(animationSpec = MengiMotion.intOffsetSpatialFast(), initialOffsetX = { -it / 4 }) +
+                        slideInVertically(animationSpec = MengiMotion.intOffsetSpatialFast(), initialOffsetY = { it / 4 }) +
+                        fadeIn(tween(115))) togetherWith
+                        (scaleOut(targetScale = 0.72f) + fadeOut(tween(85)))
                 } else {
-                    (scaleIn(initialScale = 0.72f, animationSpec = MengiMotion.spatialFast()) +
-                        fadeIn(tween(140))) togetherWith
-                        (scaleOut(targetScale = 0.72f) +
-                            slideOutHorizontally(targetOffsetX = { it / 3 }) +
-                            slideOutVertically(targetOffsetY = { -it / 3 }) +
-                            fadeOut(tween(110)))
+                    (scaleIn(initialScale = 0.75f, animationSpec = MengiMotion.spatialFast()) +
+                        fadeIn(tween(110))) togetherWith
+                        (scaleOut(targetScale = 0.75f) +
+                            slideOutHorizontally(animationSpec = tween(90), targetOffsetX = { it / 4 }) +
+                            slideOutVertically(animationSpec = tween(90), targetOffsetY = { -it / 4 }) +
+                            fadeOut(tween(85)))
                 }
             },
             label = "luxury_action_icon_morph"
@@ -724,7 +738,7 @@ fun LuxurySimSwitchPopup(
     )
     val popAlpha by animateFloatAsState(
         targetValue = if (appeared) 1f else 0f,
-        animationSpec = tween(190, easing = MengiLuxuryDecelerate),
+        animationSpec = tween(125, easing = MengiLuxuryDecelerate),
         label = "sim_popup_alpha"
     )
 
@@ -733,7 +747,6 @@ fun LuxurySimSwitchPopup(
     } else {
         lerp(colorScheme.surface, Color.White, 0.94f)
     }
-    val borderColor = colorScheme.outlineVariant.copy(alpha = if (isDark) 0.9f else 0.85f)
 
     Popup(
         alignment = Alignment.BottomEnd,
@@ -744,7 +757,7 @@ fun LuxurySimSwitchPopup(
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = containerBg,
-            border = BorderStroke(1.dp, borderColor),
+            border = BorderStroke(1.dp, luxuryVerticalRimBrush(highlighted = false)),
             shadowElevation = if (isDark) 10.dp else 12.dp,
             tonalElevation = 0.dp,
             modifier = Modifier
@@ -754,7 +767,7 @@ fun LuxurySimSwitchPopup(
                     scaleX = popScale
                     scaleY = popScale
                     alpha = popAlpha
-                    translationY = (1f - popAlpha) * 20f
+                    translationY = (1f - popAlpha) * 14f
                 }
                 .testTag("send_long_press_sim_popup")
         ) {
@@ -810,11 +823,11 @@ fun LuxurySimSwitchPopup(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .luxuryEntrance(index = idx, stepDelayMs = 45L, initialTranslationY = 14f, initialScale = 0.95f)
+                                .luxuryEntrance(index = idx, stepDelayMs = 14L, initialTranslationY = 10f, initialScale = 0.96f)
                                 .heightIn(min = 50.dp)
                                 .clip(RoundedCornerShape(15.dp))
                                 .background(rowBg)
-                                .clickable {
+                                .premiumBounceClickable(pressedScale = 0.97f) {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onSelectSim(sim.subscriptionId)
                                     onDismiss()
@@ -866,7 +879,7 @@ fun LuxurySimSwitchPopup(
                                             fontSize = 11.2.sp
                                         ),
                                         color = if (isSelected) {
-                                            colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                            colorScheme.onPrimaryContainer.copy(alpha = 0.92f)
                                         } else {
                                             colorScheme.onSurfaceVariant
                                         },
@@ -900,3 +913,169 @@ fun LuxurySimSwitchPopup(
         }
     }
 }
+
+/**
+ * Live VisualTransformation that highlights and underlines any recognized URL/web link
+ * while the user is typing or pasting inside the SMS composer.
+ */
+class LinkHighlightVisualTransformation(
+    private val linkColor: Color
+) : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val raw = text.text
+        val spans = SmsLinkDetector.extractLinkSpans(raw)
+        if (spans.isEmpty()) {
+            return TransformedText(text, OffsetMapping.Identity)
+        }
+        val styled = buildAnnotatedString {
+            append(raw)
+            for (span in spans) {
+                if (span.startIndex in 0 until raw.length && span.endIndex <= raw.length && span.startIndex < span.endIndex) {
+                    addStyle(
+                        style = SpanStyle(
+                            color = linkColor,
+                            fontWeight = FontWeight.SemiBold,
+                            textDecoration = TextDecoration.Underline
+                        ),
+                        start = span.startIndex,
+                        end = span.endIndex
+                    )
+                }
+            }
+        }
+        return TransformedText(styled, OffsetMapping.Identity)
+    }
+}
+
+/**
+ * Compact sculpted indicator chip shown above the composer capsule whenever the outgoing draft
+ * contains one or more recognized URLs, confirming to the sender that it is recognized as a link.
+ */
+@Composable
+fun ComposerDetectedLinkBanner(
+    links: List<DetectedLinkSpan>,
+    isSw: Boolean,
+    onOpenLink: (DetectedLinkSpan) -> Unit,
+    onCopyLink: (DetectedLinkSpan) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val first = links.firstOrNull() ?: return
+    val isDark = LocalIsDarkTheme.current
+    val colorScheme = MaterialTheme.colorScheme
+    val pillBg = if (isDark) {
+        lerp(colorScheme.surface, colorScheme.surfaceContainerLow, 0.85f)
+    } else {
+        lerp(colorScheme.surface, Color.White, 0.92f)
+    }
+    val borderColor = colorScheme.primary.copy(alpha = if (isDark) 0.42f else 0.34f)
+    val badgeLabel = if (links.size > 1) {
+        if (isSw) "Link ${links.size} zimetambuliwa" else "${links.size} links detected"
+    } else {
+        if (isSw) "Link imetambuliwa" else "Link detected"
+    }
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = pillBg,
+        border = BorderStroke(0.9.dp, borderColor),
+        shadowElevation = if (isDark) 0.dp else 3.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("composer_detected_link_banner")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Link,
+                    contentDescription = null,
+                    tint = colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(1.dp)
+            ) {
+                Text(
+                    text = badgeLabel,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = OutfitFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp
+                    ),
+                    color = colorScheme.primary,
+                    maxLines = 1
+                )
+                Text(
+                    text = first.hostLabel,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    color = colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .clip(CircleShape)
+                    .clickable { onCopyLink(first) }
+                    .testTag("composer_link_copy_button"),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(colorScheme.surfaceContainerHigh),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.ContentCopy,
+                        contentDescription = if (isSw) "Nakili Link" else "Copy link",
+                        tint = colorScheme.onSurface,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .clip(CircleShape)
+                    .clickable { onOpenLink(first) }
+                    .testTag("composer_link_open_button"),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                        contentDescription = if (isSw) "Fungua Link" else "Open link",
+                        tint = colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+

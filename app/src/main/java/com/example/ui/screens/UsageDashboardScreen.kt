@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -70,6 +71,8 @@ import com.example.ui.components.DataStorageSavingsDonutChart
 import com.example.ui.components.MostActiveContactsBarChart
 import com.example.ui.components.NextGenGlassSurface
 import com.example.ui.components.SavingsDonutSlice
+import com.example.ui.components.StaggeredEntrance
+import com.example.ui.components.luxuryVerticalRimBrush
 import com.example.ui.i18n.LocalAppStrings
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -250,15 +253,16 @@ fun UsageDashboardScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         listOf(7 to s.dashboardRange7d, 14 to s.dashboardRange14d, 30 to s.dashboardRange30d).forEach { (days, label) ->
+                            val isSelectedRange = selectedDays == days
                             FilterChip(
-                                selected = selectedDays == days,
+                                selected = isSelectedRange,
                                 onClick = { selectedDays = days },
-                                border = null,
+                                border = BorderStroke(0.85.dp, luxuryVerticalRimBrush(highlighted = isSelectedRange)),
                                 label = {
                                     Text(
                                         text = label,
                                         style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (selectedDays == days) FontWeight.Bold else FontWeight.Medium
+                                        fontWeight = if (isSelectedRange) FontWeight.Bold else FontWeight.Medium
                                     )
                                 },
                                 colors = FilterChipDefaults.filterChipColors(
@@ -275,6 +279,7 @@ fun UsageDashboardScreen(
 
                 // 2x2 KPI Summary Cards
                 item(key = "kpi_grid") {
+                    StaggeredEntrance(index = 0) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -319,10 +324,12 @@ fun UsageDashboardScreen(
                             )
                         }
                     }
+                    }
                 }
 
                 // Chart 1: Daily SMS Activity (Interactive Area / Bar Chart)
                 item(key = "daily_chart") {
+                    StaggeredEntrance(index = 1) {
                     DashboardChartCard(
                         icon = if (isBarMode) Icons.Filled.BarChart else Icons.Filled.ShowChart,
                         title = s.dashboardDailyChartTitle,
@@ -333,7 +340,7 @@ fun UsageDashboardScreen(
                                 FilterChip(
                                     selected = !isBarMode,
                                     onClick = { isBarMode = false },
-                                    border = null,
+                                    border = BorderStroke(0.85.dp, luxuryVerticalRimBrush(highlighted = !isBarMode)),
                                     colors = FilterChipDefaults.filterChipColors(
                                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                         labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -346,7 +353,7 @@ fun UsageDashboardScreen(
                                 FilterChip(
                                     selected = isBarMode,
                                     onClick = { isBarMode = true },
-                                    border = null,
+                                    border = BorderStroke(0.85.dp, luxuryVerticalRimBrush(highlighted = isBarMode)),
                                     colors = FilterChipDefaults.filterChipColors(
                                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                         labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -369,10 +376,12 @@ fun UsageDashboardScreen(
                             receivedColor = receivedColor
                         )
                     }
+                    }
                 }
 
                 // Chart 2: Most Active Contacts Horizontal Bar Chart
                 item(key = "active_contacts_chart") {
+                    StaggeredEntrance(index = 2) {
                     DashboardChartCard(
                         icon = Icons.Filled.People,
                         title = s.dashboardTopContactsTitle,
@@ -413,10 +422,12 @@ fun UsageDashboardScreen(
                             )
                         }
                     }
+                    }
                 }
 
                 // Chart 3: Data & Storage Savings Donut Chart
                 item(key = "savings_donut") {
+                    StaggeredEntrance(index = 3) {
                     DashboardChartCard(
                         icon = Icons.Filled.DataSaverOn,
                         title = s.dashboardSavingsTitle,
@@ -452,10 +463,12 @@ fun UsageDashboardScreen(
                             centerSecondaryText = s.dashboardSavedShort
                         )
                     }
+                    }
                 }
 
                 // Chart 4: Security & Power Breakdown
                 item(key = "security_breakdown") {
+                    StaggeredEntrance(index = 4) {
                     val denominator = messages.size.coerceAtLeast(1).toFloat()
                     DashboardChartCard(
                         icon = Icons.Filled.Shield,
@@ -494,6 +507,7 @@ fun UsageDashboardScreen(
                             )
                         }
                     }
+                    }
                 }
             }
         }
@@ -524,8 +538,9 @@ private fun DashboardKpiCard(
                 Box(
                     modifier = Modifier
                         .size(34.dp)
-                        .clip(androidx.compose.foundation.shape.CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .border(0.75.dp, luxuryVerticalRimBrush(), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -591,8 +606,9 @@ private fun DashboardChartCard(
                     Box(
                         modifier = Modifier
                             .size(40.dp)
-                            .clip(androidx.compose.foundation.shape.CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .border(0.75.dp, luxuryVerticalRimBrush(), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(

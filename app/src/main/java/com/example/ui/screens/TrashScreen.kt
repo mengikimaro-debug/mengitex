@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -45,6 +46,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.DecryptedSmsMessage
 import com.example.data.DecryptedTemplate
+import com.example.ui.components.MengiMotion
+import com.example.ui.components.luxuryVerticalRimBrush
 import com.example.ui.i18n.LocalAppStrings
 
 @Composable
@@ -140,7 +143,12 @@ fun TrashScreen(
                             restoreLabel = s.btnRestore,
                             deleteLabel = s.btnDelete,
                             onRestore = { onRestoreMessage(msg) },
-                            onDeleteForever = { onDeleteMessageForever(msg) }
+                            onDeleteForever = { onDeleteMessageForever(msg) },
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = tween(120),
+                                fadeOutSpec = tween(95),
+                                placementSpec = MengiMotion.intOffsetSpatialFast()
+                            )
                         )
                     }
                 }
@@ -162,7 +170,12 @@ fun TrashScreen(
                             restoreLabel = s.btnRestore,
                             deleteLabel = s.btnDelete,
                             onRestore = { onRestoreTemplate(tmpl) },
-                            onDeleteForever = { onDeleteTemplateForever(tmpl) }
+                            onDeleteForever = { onDeleteTemplateForever(tmpl) },
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = tween(120),
+                                fadeOutSpec = tween(95),
+                                placementSpec = MengiMotion.intOffsetSpatialFast()
+                            )
                         )
                     }
                 }
@@ -181,11 +194,12 @@ private fun TrashItemCard(
     restoreLabel: String,
     deleteLabel: String,
     onRestore: () -> Unit,
-    onDeleteForever: () -> Unit
+    onDeleteForever: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     com.example.ui.components.NextGenGlassSurface(
         shape = RoundedCornerShape(26.dp),
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(
@@ -201,8 +215,9 @@ private fun TrashItemCard(
                     modifier = Modifier.weight(1f)
                 )
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(0.75.dp, luxuryVerticalRimBrush())
                 ) {
                     Text(
                         text = tag,

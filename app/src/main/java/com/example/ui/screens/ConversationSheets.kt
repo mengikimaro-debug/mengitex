@@ -33,6 +33,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Forward
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Call
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EnhancedEncryption
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PersonAdd
@@ -91,8 +93,13 @@ import com.example.data.ContactItem
 import com.example.data.DecryptedSmsMessage
 import com.example.security.VaultCryptoManager
 import com.example.service.ContactsLoader
+import com.example.service.DetectedLinkSpan
 import com.example.service.DetectedSimCard
+import com.example.service.SmsLinkDetector
+import com.example.ui.components.LuxuryPopCardSurface
 import com.example.ui.components.MengiSearchBar
+import com.example.ui.components.luxuryVerticalRimBrush
+import com.example.ui.components.premiumBounceClickable
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalIsDarkTheme
@@ -143,12 +150,9 @@ fun ContactProfileModalSheet(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
+        LuxuryPopCardSurface(
             shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.background,
-            border = BorderStroke(1.dp, borderColor.copy(alpha = 0.72f)),
-            tonalElevation = 0.dp,
-            shadowElevation = 6.dp,
+            highlighted = true,
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 520.dp)
@@ -172,19 +176,20 @@ fun ContactProfileModalSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            border = BorderStroke(0.9.dp, luxuryVerticalRimBrush(highlighted = true)),
+                            modifier = Modifier.size(36.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Lock,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(17.dp)
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.Lock,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
                         }
                         Text(
                             text = if (isSw) "Taarifa za Contact" else "Contact Info",
@@ -199,7 +204,7 @@ fun ContactProfileModalSheet(
                         Surface(
                             shape = CircleShape,
                             color = cardBg,
-                            border = BorderStroke(1.dp, borderColor.copy(alpha = 0.65f)),
+                            border = BorderStroke(1.dp, luxuryVerticalRimBrush()),
                             modifier = Modifier.size(34.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -218,7 +223,7 @@ fun ContactProfileModalSheet(
                 Surface(
                     shape = RoundedCornerShape(24.dp),
                     color = cardBg,
-                    border = BorderStroke(1.dp, borderColor.copy(alpha = 0.65f)),
+                    border = BorderStroke(1.dp, luxuryVerticalRimBrush(highlighted = true)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -394,9 +399,9 @@ fun ContactProfileModalSheet(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(20.dp),
                         color = cardBg,
-                        border = BorderStroke(1.dp, borderColor.copy(alpha = 0.6f)),
+                        border = BorderStroke(1.dp, luxuryVerticalRimBrush()),
                         modifier = Modifier.weight(1f)
                     ) {
                         Column(
@@ -423,9 +428,9 @@ fun ContactProfileModalSheet(
                         }
                     }
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(20.dp),
                         color = cardBg,
-                        border = BorderStroke(1.dp, borderColor.copy(alpha = 0.6f)),
+                        border = BorderStroke(1.dp, luxuryVerticalRimBrush()),
                         modifier = Modifier.weight(1f)
                     ) {
                         Column(
@@ -456,16 +461,17 @@ fun ContactProfileModalSheet(
                 // Open conversation as native Android System Bubble (Pop View Chat)
                 if (onOpenAsBubble != null) {
                     Surface(
-                        onClick = {
-                            onDismiss()
-                            onOpenAsBubble()
-                        },
                         shape = RoundedCornerShape(50),
                         color = MaterialTheme.colorScheme.primaryContainer,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+                        border = BorderStroke(1.dp, luxuryVerticalRimBrush(highlighted = true)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 50.dp)
+                            .clip(RoundedCornerShape(50))
+                            .premiumBounceClickable(pressedScale = 0.965f) {
+                                onDismiss()
+                                onOpenAsBubble()
+                            }
                             .testTag("profile_open_android_bubble_button")
                     ) {
                         Row(
@@ -496,13 +502,14 @@ fun ContactProfileModalSheet(
 
                 // Save / Label Contact Name Button
                 Surface(
-                    onClick = { showRenameDialog = true },
                     shape = RoundedCornerShape(50),
                     color = cardBg,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                    border = BorderStroke(1.dp, luxuryVerticalRimBrush(highlighted = true)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 50.dp)
+                        .clip(RoundedCornerShape(50))
+                        .premiumBounceClickable(pressedScale = 0.965f) { showRenameDialog = true }
                         .testTag("profile_save_contact_button")
                 ) {
                     Row(
@@ -537,45 +544,62 @@ fun ContactProfileModalSheet(
         var newName by remember(contactName) {
             mutableStateOf(if (contactName == phoneNumber) "" else contactName)
         }
-        AlertDialog(
+        Dialog(
             onDismissRequest = { showRenameDialog = false },
-            containerColor = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
-            title = {
-                Text(
-                    text = s.convProfileSaveContact,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontFamily = OutfitFontFamily,
-                        fontWeight = FontWeight.Bold
-                    )
-                )
-            },
-            text = {
-                OutlinedTextField(
-                    value = newName,
-                    onValueChange = { newName = it },
-                    label = { Text(s.friendNameLabel) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onSaveContactName(newName)
-                        showRenameDialog = false
-                        onDismiss()
-                    },
-                    enabled = newName.trim().isNotEmpty()
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            LuxuryPopCardSurface(
+                shape = RoundedCornerShape(28.dp),
+                highlighted = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 420.dp)
+                    .padding(horizontal = 20.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Text(s.btnAdd)
+                    Text(
+                        text = s.convProfileSaveContact,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontFamily = OutfitFontFamily,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    OutlinedTextField(
+                        value = newName,
+                        onValueChange = { newName = it },
+                        label = { Text(s.friendNameLabel) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(onClick = { showRenameDialog = false }) { Text(s.btnCancel) }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = {
+                                onSaveContactName(newName)
+                                showRenameDialog = false
+                                onDismiss()
+                            },
+                            enabled = newName.trim().isNotEmpty(),
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text(s.btnAdd)
+                        }
+                    }
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRenameDialog = false }) { Text(s.btnCancel) }
             }
-        )
+        }
     }
 }
 
@@ -588,32 +612,35 @@ private fun ProfileQuickActionTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(20.dp)
     Surface(
-        onClick = onClick,
         shape = shape,
         color = cardBg,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-        modifier = modifier.heightIn(min = 76.dp)
+        border = BorderStroke(1.dp, luxuryVerticalRimBrush()),
+        modifier = modifier
+            .heightIn(min = 78.dp)
+            .clip(shape)
+            .premiumBounceClickable(pressedScale = 0.94f, onClick = onClick)
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow),
-                contentAlignment = Alignment.Center
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(0.8.dp, luxuryVerticalRimBrush()),
+                modifier = Modifier.size(38.dp)
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = label,
-                    tint = accentColor,
-                    modifier = Modifier.size(18.dp)
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = label,
+                        tint = accentColor,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
             Text(
                 text = label,
@@ -667,12 +694,9 @@ fun MessageLongPressActionSheet(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
+        LuxuryPopCardSurface(
             shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-            border = BorderStroke(1.dp, borderColor.copy(alpha = 0.72f)),
-            tonalElevation = 0.dp,
-            shadowElevation = 6.dp,
+            highlighted = true,
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 460.dp)
@@ -696,19 +720,20 @@ fun MessageLongPressActionSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            border = BorderStroke(0.9.dp, luxuryVerticalRimBrush(highlighted = true)),
+                            modifier = Modifier.size(34.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Sms,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.Sms,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         }
                         Text(
                             text = if (isSw) "Chaguo za Ujumbe" else "Message Options",
@@ -723,7 +748,7 @@ fun MessageLongPressActionSheet(
                         Surface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            border = BorderStroke(1.dp, borderColor.copy(alpha = 0.65f)),
+                            border = BorderStroke(1.dp, luxuryVerticalRimBrush()),
                             modifier = Modifier.size(32.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -741,7 +766,7 @@ fun MessageLongPressActionSheet(
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(1.dp, borderColor.copy(alpha = 0.55f)),
+                border = BorderStroke(1.dp, luxuryVerticalRimBrush()),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -817,9 +842,9 @@ fun MessageLongPressActionSheet(
             // Detected Phone Numbers inside this Message (Instant Call or Copy Number)
             if (detectedPhones.isNotEmpty()) {
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.primaryContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                    border = BorderStroke(1.dp, luxuryVerticalRimBrush(highlighted = true)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -905,12 +930,12 @@ fun MessageLongPressActionSheet(
 
             // Secondary List Actions: Quote & Reply, Select & Copy Partial Text, Edit in Composer, Select Multiple, Schedule, Info, Delete
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(1.dp, borderColor.copy(alpha = 0.55f)),
+                border = BorderStroke(1.dp, luxuryVerticalRimBrush()),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(RoundedCornerShape(22.dp))
             ) {
                 Column {
                     if (!isSecret) {
@@ -1010,26 +1035,27 @@ private fun HoldSheetActionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 50.dp)
-            .clickable(onClick = onClick)
+            .heightIn(min = 52.dp)
+            .premiumBounceClickable(pressedScale = 0.98f, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 9.dp)
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(32.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerLow),
-            contentAlignment = Alignment.Center
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            border = BorderStroke(0.8.dp, luxuryVerticalRimBrush(highlighted = isDestructive, accent = tint)),
+            modifier = Modifier.size(34.dp)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = tint,
-                modifier = Modifier.size(18.dp)
-            )
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(17.dp)
+                )
+            }
         }
         Text(
             text = title,
@@ -1072,12 +1098,9 @@ fun PhoneNumberQuickActionSheet(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
-            shape = RoundedCornerShape(26.dp),
-            color = popBg,
-            border = BorderStroke(1.dp, borderColor.copy(alpha = 0.72f)),
-            tonalElevation = 0.dp,
-            shadowElevation = 6.dp,
+        LuxuryPopCardSurface(
+            shape = RoundedCornerShape(28.dp),
+            highlighted = true,
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(min = 300.dp, max = 380.dp)
@@ -1114,7 +1137,7 @@ fun PhoneNumberQuickActionSheet(
                         Surface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            border = BorderStroke(1.dp, borderColor.copy(alpha = 0.6f)),
+                            border = BorderStroke(1.dp, luxuryVerticalRimBrush()),
                             modifier = Modifier.size(32.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -1135,13 +1158,13 @@ fun PhoneNumberQuickActionSheet(
                 )
 
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(20.dp),
                     color = groupBg,
-                    border = BorderStroke(1.dp, borderColor.copy(alpha = 0.55f)),
+                    border = BorderStroke(1.dp, luxuryVerticalRimBrush()),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp)
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(RoundedCornerShape(20.dp))
                 ) {
                     Column {
                         HoldSheetActionRow(
@@ -1228,6 +1251,193 @@ fun PhoneNumberQuickActionSheet(
 }
 
 /**
+ * Dedicated Pop Dialog opened when a user taps a detected link inside a chat message:
+ * Shows HTTPS/HTTP safety label + full URL and lets the user Open in Browser, Copy Link,
+ * Insert into Chat Box, or Share Link.
+ */
+@Composable
+fun LinkQuickActionSheet(
+    link: DetectedLinkSpan,
+    onOpenInBrowser: (String) -> Unit,
+    onCopyLink: (String) -> Unit,
+    onShareLink: (String) -> Unit,
+    onInsertInComposer: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val s = LocalAppStrings.current
+    val isSw = s.btnCancel == "Ghairi"
+    val popBg = MaterialTheme.colorScheme.surfaceContainerLowest
+    val groupBg = MaterialTheme.colorScheme.surfaceContainerLow
+    val borderColor = MaterialTheme.colorScheme.outlineVariant
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        LuxuryPopCardSurface(
+            shape = RoundedCornerShape(28.dp),
+            highlighted = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(min = 300.dp, max = 390.dp)
+                .padding(horizontal = 18.dp)
+                .testTag("link_quick_action_pop_view")
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(groupBg)
+                        .padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            border = BorderStroke(0.9.dp, luxuryVerticalRimBrush(highlighted = true)),
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.Link,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = link.hostLabel,
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontFamily = OutfitFontFamily,
+                                    fontSize = 14.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = link.openUrl,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontSize = 11.sp
+                                ),
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = BorderStroke(1.dp, luxuryVerticalRimBrush()),
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = s.btnClose,
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider(
+                    thickness = 0.8.dp,
+                    color = borderColor.copy(alpha = 0.65f)
+                )
+
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = groupBg,
+                    border = BorderStroke(1.dp, luxuryVerticalRimBrush()),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                ) {
+                    Column {
+                        HoldSheetActionRow(
+                            icon = Icons.AutoMirrored.Filled.OpenInNew,
+                            title = if (isSw) "Fungua link kwenye browser" else "Open link in browser",
+                            tint = MaterialTheme.colorScheme.primary,
+                            testTag = "link_sheet_action_open",
+                            onClick = {
+                                onDismiss()
+                                onOpenInBrowser(link.openUrl)
+                            }
+                        )
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = 58.dp, end = 14.dp),
+                            thickness = 0.7.dp,
+                            color = borderColor.copy(alpha = 0.5f)
+                        )
+                        HoldSheetActionRow(
+                            icon = Icons.Filled.ContentCopy,
+                            title = if (isSw) "Nakili link" else "Copy link",
+                            tint = MaterialTheme.colorScheme.primary,
+                            testTag = "link_sheet_action_copy",
+                            onClick = {
+                                onDismiss()
+                                onCopyLink(link.openUrl)
+                            }
+                        )
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = 58.dp, end = 14.dp),
+                            thickness = 0.7.dp,
+                            color = borderColor.copy(alpha = 0.5f)
+                        )
+                        HoldSheetActionRow(
+                            icon = Icons.Filled.Edit,
+                            title = if (isSw) "Weka kwenye ujumbe" else "Insert into chat box",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            testTag = "link_sheet_action_insert",
+                            onClick = {
+                                onDismiss()
+                                onInsertInComposer(link.openUrl)
+                            }
+                        )
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = 58.dp, end = 14.dp),
+                            thickness = 0.7.dp,
+                            color = borderColor.copy(alpha = 0.5f)
+                        )
+                        HoldSheetActionRow(
+                            icon = Icons.Filled.Share,
+                            title = if (isSw) "Shiriki link" else "Share link",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            testTag = "link_sheet_action_share",
+                            onClick = {
+                                onDismiss()
+                                onShareLink(link.openUrl)
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
  * Dialog that lets the user highlight & copy any partial text from a message, OR tap 1-click pills
  * for any detected phone numbers, OTP/numeric codes, or lines in the message.
  */
@@ -1252,27 +1462,33 @@ fun SelectAndCopyPartialTextDialog(
             .toList()
     }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-        tonalElevation = 0.dp,
-        title = {
-            Text(
-                text = if (isSw) "Chagua & Nakili Maandishi au Namba" else "Select & Copy Text or Numbers",
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontFamily = OutfitFontFamily,
-                    fontWeight = FontWeight.Bold
-                ),
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        },
-        text = {
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        LuxuryPopCardSurface(
+            shape = RoundedCornerShape(28.dp),
+            highlighted = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 460.dp)
+                .padding(horizontal = 18.dp, vertical = 20.dp)
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                Text(
+                    text = if (isSw) "Chagua & Nakili Maandishi au Namba" else "Select & Copy Text or Numbers",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = OutfitFontFamily,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
                 Text(
                     text = if (isSw) {
                         "Shikilia maandishi hapa chini kuchagua sehemu unayotaka, au gusa namba/kodi kunakili moja kwa moja:"
@@ -1289,7 +1505,7 @@ fun SelectAndCopyPartialTextDialog(
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                    border = BorderStroke(1.dp, luxuryVerticalRimBrush()),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     SelectionContainer(
@@ -1381,16 +1597,17 @@ fun SelectAndCopyPartialTextDialog(
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         detectedCodes.forEach { code ->
                             Surface(
-                                onClick = {
-                                    onCopyText(code)
-                                    onDismiss()
-                                },
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(16.dp),
                                 color = MaterialTheme.colorScheme.primaryContainer,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                                border = BorderStroke(1.dp, luxuryVerticalRimBrush(highlighted = true)),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .premiumBounceClickable(pressedScale = 0.97f) {
+                                        onCopyText(code)
+                                        onDismiss()
+                                    }
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -1414,24 +1631,29 @@ fun SelectAndCopyPartialTextDialog(
                         }
                     }
                 }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    onCopyText(messageBody)
-                    onDismiss()
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text(s.btnClose)
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = {
+                            onCopyText(messageBody)
+                            onDismiss()
+                        },
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text(if (isSw) "Copy Ujumbe Wote" else "Copy Full Text")
+                    }
                 }
-            ) {
-                Text(if (isSw) "Copy Ujumbe Wote" else "Copy Full Text")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(s.btnClose)
             }
         }
-    )
+    }
 }
 
 /**
@@ -1512,9 +1734,9 @@ fun ForwardMessageModalSheet(
 
             // Forwarded Text Preview
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.primaryContainer,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
+                border = BorderStroke(1.dp, luxuryVerticalRimBrush(highlighted = true)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
@@ -1539,17 +1761,17 @@ fun ForwardMessageModalSheet(
             // Optional 1-tap "Use This Number" when user types a raw number
             if (manualPhoneCandidate != null) {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.secondaryContainer,
                     border = BorderStroke(
                         1.dp,
-                        MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)
+                        luxuryVerticalRimBrush(highlighted = true, accent = MaterialTheme.colorScheme.secondary)
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable {
+                        .clip(RoundedCornerShape(18.dp))
+                        .premiumBounceClickable(pressedScale = 0.975f) {
                             val norm = ContactsLoader.normalizePhone(manualPhoneCandidate)
                             if (selected.none { ContactsLoader.normalizePhone(it.phoneNumber) == norm }) {
                                 selected.add(
@@ -1606,7 +1828,7 @@ fun ForwardMessageModalSheet(
                     val (avatarBg, avatarFg) = remember(contact.phoneNumber, isDark) {
                         android17AvatarColors(contact.phoneNumber, isDark)
                     }
-                    val rowShape = RoundedCornerShape(18.dp)
+                    val rowShape = RoundedCornerShape(20.dp)
                     Surface(
                         shape = rowShape,
                         color = if (isSelected) {
@@ -1615,17 +1837,13 @@ fun ForwardMessageModalSheet(
                             MaterialTheme.colorScheme.surfaceContainerLowest
                         },
                         border = BorderStroke(
-                            1.dp,
-                            if (isSelected) {
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                            } else {
-                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-                            }
+                            if (isSelected) 1.25.dp else 1.dp,
+                            luxuryVerticalRimBrush(highlighted = isSelected)
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(rowShape)
-                            .clickable {
+                            .premiumBounceClickable(pressedScale = 0.975f) {
                                 if (isSelected) {
                                     selected.removeAll { ContactsLoader.normalizePhone(it.phoneNumber) == norm }
                                 } else {
@@ -1692,7 +1910,7 @@ fun ForwardMessageModalSheet(
 
             // Bottom Forward Now CTA
             val canForward = selected.isNotEmpty()
-            val ctaShape = RoundedCornerShape(20.dp)
+            val ctaShape = RoundedCornerShape(22.dp)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1704,7 +1922,7 @@ fun ForwardMessageModalSheet(
                             MaterialTheme.colorScheme.surfaceContainerHighest
                         }
                     )
-                    .clickable(enabled = canForward) {
+                    .premiumBounceClickable(enabled = canForward, pressedScale = 0.97f) {
                         onForwardTo(selected.toList())
                     }
                     .padding(vertical = 14.dp)
@@ -1759,41 +1977,59 @@ fun KeystoreChatSecurityDialog(
     }
     var verifyCount by remember { mutableStateOf(1) }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-        tonalElevation = 0.dp,
-        icon = {
-            Icon(
-                imageVector = Icons.Filled.EnhancedEncryption,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(28.dp)
-            )
-        },
-        title = {
-            Text(
-                text = if (isSw) "Ulinzi wa Android Keystore AES-256-GCM" else "Android Keystore AES-256-GCM Shield",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.ExtraBold,
-                textAlign = TextAlign.Center
-            )
-        },
-        text = {
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        LuxuryPopCardSurface(
+            shape = RoundedCornerShape(28.dp),
+            highlighted = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 460.dp)
+                .padding(horizontal = 18.dp, vertical = 20.dp)
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = CircleShape,
                     color = MaterialTheme.colorScheme.primaryContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                    border = BorderStroke(1.dp, luxuryVerticalRimBrush(highlighted = true)),
+                    modifier = Modifier.size(52.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.EnhancedEncryption,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = if (isSw) "Ulinzi wa Android Keystore AES-256-GCM" else "Android Keystore AES-256-GCM Shield",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = OutfitFontFamily,
+                        fontWeight = FontWeight.ExtraBold
+                    ),
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    border = BorderStroke(1.dp, luxuryVerticalRimBrush(highlighted = true)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        modifier = Modifier.padding(12.dp),
+                        modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
@@ -1823,13 +2059,13 @@ fun KeystoreChatSecurityDialog(
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                    border = BorderStroke(1.dp, luxuryVerticalRimBrush()),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        modifier = Modifier.padding(12.dp),
+                        modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
@@ -1866,16 +2102,17 @@ fun KeystoreChatSecurityDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Surface(
-                        onClick = {
-                            selfTestPassed = VaultCryptoManager.verifyKeystoreSelfTest(scopeKey)
-                            verifyCount++
-                        },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.secondaryContainer,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                        border = BorderStroke(1.dp, luxuryVerticalRimBrush()),
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .premiumBounceClickable(pressedScale = 0.96f) {
+                                selfTestPassed = VaultCryptoManager.verifyKeystoreSelfTest(scopeKey)
+                                verifyCount++
+                            }
                             .testTag("keystore_verify_now_button")
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -1890,12 +2127,14 @@ fun KeystoreChatSecurityDialog(
                         }
                     }
                     Surface(
-                        onClick = { onCopyFingerprint(fingerprint) },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.primary,
+                        border = BorderStroke(1.dp, luxuryVerticalRimBrush(highlighted = true)),
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .premiumBounceClickable(pressedScale = 0.96f) { onCopyFingerprint(fingerprint) }
                             .testTag("keystore_copy_fingerprint_button")
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -1913,8 +2152,7 @@ fun KeystoreChatSecurityDialog(
 
                 if (onToggleSecretBurn != null) {
                     Surface(
-                        onClick = onToggleSecretBurn,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = if (isSecretBurnArmed) {
                             MaterialTheme.colorScheme.tertiaryContainer
                         } else {
@@ -1922,15 +2160,16 @@ fun KeystoreChatSecurityDialog(
                         },
                         border = BorderStroke(
                             1.dp,
-                            if (isSecretBurnArmed) {
-                                MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f)
-                            } else {
-                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-                            }
+                            luxuryVerticalRimBrush(
+                                highlighted = isSecretBurnArmed,
+                                accent = MaterialTheme.colorScheme.tertiary
+                            )
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .premiumBounceClickable(pressedScale = 0.975f, onClick = onToggleSecretBurn)
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1956,13 +2195,20 @@ fun KeystoreChatSecurityDialog(
                         }
                     }
                 }
-            }
-        },
-        confirmButton = {
-            Button(onClick = onDismiss) {
-                Text(s.btnClose)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    Button(
+                        onClick = onDismiss,
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text(s.btnClose)
+                    }
+                }
             }
         }
-    )
+    }
 }
 

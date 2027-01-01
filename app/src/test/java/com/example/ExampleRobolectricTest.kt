@@ -49,6 +49,7 @@ class ExampleRobolectricTest {
         val logger = HiddenVaultLogger(context, crypto)
 
         logger.appendLog("KIMYA_GENI", "SMS geni kimya", "Hakuna mlio wala arifa")
+        logger.flushPendingWrites()
         val logs = logger.readAllLogs()
         assertTrue(logs.any { it.category == "KIMYA_GENI" && it.title == "SMS geni kimya" })
     }
@@ -67,7 +68,7 @@ class ExampleRobolectricTest {
         assertTrue(GithubUpdateChecker.isRemoteVersionNewer("3.6.0", "v3.7.0"))
         assertFalse(GithubUpdateChecker.isRemoteVersionNewer("3.7.0", "v3.7.0"))
         assertTrue(GithubUpdateChecker.isUpgradeVersionCompatible(3_060_000L, 3_070_000L))
-        assertEquals(6, com.example.ui.components.defaultSystemParts().size)
+        assertEquals(8, com.example.ui.components.defaultSystemParts().size)
         assertEquals("mengikimaro-debug/mengitex", GithubUpdateChecker.normalizeRepoSlug("https://github.com/mengikimaro-debug/mengitex"))
     }
 

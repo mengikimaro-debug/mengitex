@@ -78,16 +78,32 @@ import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.PlusJakartaSansFontFamily
 
 /**
- * Flat matte tonal hairline brush (zero specular glass shine or gloss).
+ * Sculpted vertical specular bevel rim brush for luxury Obsidian/Porcelain cards and containers.
  */
 @Composable
-fun auraGlassBevelBrush(highlighted: Boolean = false, accent: Color = MaterialTheme.colorScheme.primary): Brush {
-    return if (highlighted) {
-        SolidColor(accent)
-    } else {
-        SolidColor(MaterialTheme.colorScheme.outlineVariant)
+fun luxuryVerticalRimBrush(
+    highlighted: Boolean = false,
+    accent: Color = MaterialTheme.colorScheme.primary
+): Brush {
+    val isDark = LocalIsDarkTheme.current
+    val topColor = when {
+        highlighted && isDark -> accent.copy(alpha = 0.72f)
+        highlighted -> accent.copy(alpha = 0.56f)
+        isDark -> Color.White.copy(alpha = 0.16f)
+        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.92f)
     }
+    val bottomColor = when {
+        highlighted && isDark -> accent.copy(alpha = 0.28f)
+        highlighted -> accent.copy(alpha = 0.22f)
+        isDark -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.50f)
+    }
+    return Brush.verticalGradient(colors = listOf(topColor, bottomColor))
 }
+
+@Composable
+fun auraGlassBevelBrush(highlighted: Boolean = false, accent: Color = MaterialTheme.colorScheme.primary): Brush =
+    luxuryVerticalRimBrush(highlighted = highlighted, accent = accent)
 
 /**
  * Pure flat Android Vision Material 3 Expressive modifier — depth comes from matte tonal container
@@ -214,23 +230,61 @@ fun NextGenGlassSurface(
     val isDark = LocalIsDarkTheme.current
     val colorScheme = MaterialTheme.colorScheme
     val fillColor = when {
-        highlighted -> lerp(colorScheme.primaryContainer, colorScheme.surface, if (isDark) 0.25f else 0.15f)
-        isDark -> lerp(colorScheme.surface, colorScheme.surfaceContainerLow, 0.72f)
-        else -> lerp(colorScheme.surface, Color.White, 0.92f)
+        highlighted -> lerp(colorScheme.primaryContainer, colorScheme.surface, if (isDark) 0.22f else 0.14f)
+        isDark -> lerp(colorScheme.surface, colorScheme.surfaceContainerLow, 0.76f)
+        else -> lerp(colorScheme.surface, Color.White, 0.94f)
     }
-    val strokeColor = if (highlighted) {
-        accentColor.copy(alpha = if (isDark) 0.56f else 0.42f)
-    } else {
-        colorScheme.outlineVariant.copy(alpha = if (isDark) 0.88f else 0.84f)
-    }
+    val rimBrush = luxuryVerticalRimBrush(highlighted = highlighted, accent = accentColor)
 
     Surface(
         shape = shape,
         color = fillColor,
-        border = BorderStroke(if (highlighted) 1.15.dp else 0.85.dp, strokeColor),
+        border = BorderStroke(if (highlighted) 1.15.dp else 0.9.dp, rimBrush),
         shadowElevation = if (isDark) 0.dp else if (highlighted) 5.dp else 3.dp,
         tonalElevation = 0.dp,
         modifier = modifier
+    ) {
+        Box(content = content)
+    }
+}
+
+/**
+ * Sculpted pop dialog / card surface with fast spring pop-in animation and Obsidian/Porcelain bevel.
+ */
+@Composable
+fun LuxuryPopCardSurface(
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(28.dp),
+    highlighted: Boolean = false,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val isDark = LocalIsDarkTheme.current
+    val colorScheme = MaterialTheme.colorScheme
+    val scale = remember { androidx.compose.animation.core.Animatable(0.93f) }
+    val alpha = remember { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        scale.animateTo(1f, animationSpec = MengiMotion.spatialBouncy())
+    }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        alpha.animateTo(1f, animationSpec = tween(125, easing = MengiLuxuryDecelerate))
+    }
+    val fillColor = if (isDark) {
+        lerp(colorScheme.surface, colorScheme.surfaceContainerLow, 0.80f)
+    } else {
+        lerp(colorScheme.surface, Color.White, 0.95f)
+    }
+    Surface(
+        shape = shape,
+        color = fillColor,
+        border = BorderStroke(1.dp, luxuryVerticalRimBrush(highlighted = highlighted, accent = accentColor)),
+        tonalElevation = 0.dp,
+        shadowElevation = if (isDark) 8.dp else 10.dp,
+        modifier = modifier.graphicsLayer {
+            scaleX = scale.value
+            scaleY = scale.value
+            this.alpha = alpha.value
+        }
     ) {
         Box(content = content)
     }
@@ -254,9 +308,9 @@ fun NextGenFilterPill(
         targetValue = when {
             selected -> colorScheme.primary
             isDark -> lerp(colorScheme.surface, colorScheme.surfaceContainerLow, 0.72f)
-            else -> lerp(colorScheme.surface, Color.White, 0.90f)
+            else -> lerp(colorScheme.surface, Color.White, 0.92f)
         },
-        animationSpec = tween(220, easing = MengiLuxuryDecelerate),
+        animationSpec = tween(135, easing = MengiLuxuryDecelerate),
         label = "filter_pill_bg"
     )
     val borderColor by animateColorAsState(
@@ -265,16 +319,16 @@ fun NextGenFilterPill(
         } else {
             colorScheme.outlineVariant.copy(alpha = if (isDark) 0.85f else 0.82f)
         },
-        animationSpec = tween(220, easing = MengiLuxuryDecelerate),
+        animationSpec = tween(135, easing = MengiLuxuryDecelerate),
         label = "filter_pill_border"
     )
     val textColor by animateColorAsState(
         targetValue = if (selected) {
             colorScheme.onPrimary
         } else {
-            colorScheme.onSurfaceVariant
+            colorScheme.onSurface
         },
-        animationSpec = tween(220, easing = MengiLuxuryDecelerate),
+        animationSpec = tween(135, easing = MengiLuxuryDecelerate),
         label = "filter_pill_text"
     )
     val pillShape = RoundedCornerShape(50)
@@ -307,9 +361,9 @@ fun NextGenFilterPill(
                 AnimatedVisibility(
                     visible = selected,
                     enter = expandHorizontally(
-                        animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium)
-                    ) + fadeIn(tween(140)),
-                    exit = shrinkHorizontally(tween(120)) + fadeOut(tween(100))
+                        animationSpec = MengiMotion.spatialFast()
+                    ) + fadeIn(tween(110)),
+                    exit = shrinkHorizontally(tween(95)) + fadeOut(tween(80))
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Check,
@@ -432,17 +486,13 @@ fun NextGenGradientFab(
         animationSpec = MengiMotion.spatialBouncy(),
         label = "luxury_fab_scale"
     )
-    val gradStart = if (isDark) {
-        lerp(colorScheme.primary, Color.White, 0.24f)
-    } else {
-        lerp(colorScheme.primary, Color.White, 0.12f)
-    }
+    val gradStart = colorScheme.primary
     val gradEnd = if (isDark) {
-        lerp(colorScheme.primary, colorScheme.primaryContainer, 0.30f)
+        lerp(colorScheme.primary, colorScheme.primaryContainer, 0.26f)
     } else {
-        lerp(colorScheme.primary, Color.Black, 0.22f)
+        lerp(colorScheme.primary, Color.Black, 0.20f)
     }
-    val rimColor = if (isDark) Color.White.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.24f)
+    val rimColor = if (isDark) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.22f)
 
     Surface(
         onClick = onClick,
@@ -468,8 +518,10 @@ fun NextGenGradientFab(
             )
             .luxurySheenSweep(
                 enabled = true,
-                peakAlpha = if (isDark) 0.22f else 0.26f,
-                cycleMillis = 5200
+                peakAlpha = if (isDark) 0.58f else 0.42f,
+                cycleMillis = 3600,
+                cornerRadius = LUXURY_ACTION_RADIUS,
+                strokeWidth = 1.4.dp
             )
             .border(
                 width = 1.dp,
@@ -653,7 +705,7 @@ fun MengiSearchBar(
             isDark -> lerp(colorScheme.surface, colorScheme.surfaceContainerLow, if (isActive) 0.92f else 0.56f)
             else -> lerp(colorScheme.surface, Color.White, 0.92f)
         },
-        animationSpec = tween(240, easing = MengiLuxuryDecelerate),
+        animationSpec = tween(140, easing = MengiLuxuryDecelerate),
         label = "mengi_search_bg"
     )
     val borderColor by animateColorAsState(
@@ -663,7 +715,7 @@ fun MengiSearchBar(
             isActive -> colorScheme.primary.copy(alpha = 0.34f)
             else -> colorScheme.outlineVariant.copy(alpha = if (isDark) 0.90f else 0.85f)
         },
-        animationSpec = tween(240, easing = MengiLuxuryDecelerate),
+        animationSpec = tween(140, easing = MengiLuxuryDecelerate),
         label = "mengi_search_border"
     )
     val iconWellColor by animateColorAsState(
@@ -674,7 +726,7 @@ fun MengiSearchBar(
         } else {
             lerp(colorScheme.background, colorScheme.surfaceContainer, 0.36f)
         },
-        animationSpec = tween(220, easing = MengiLuxuryDecelerate),
+        animationSpec = tween(130, easing = MengiLuxuryDecelerate),
         label = "mengi_search_well"
     )
     val iconTint by animateColorAsState(
@@ -683,7 +735,7 @@ fun MengiSearchBar(
         } else {
             colorScheme.onSurface
         },
-        animationSpec = tween(220, easing = MengiLuxuryDecelerate),
+        animationSpec = tween(130, easing = MengiLuxuryDecelerate),
         label = "mengi_search_icon"
     )
     val iconWellScale by animateFloatAsState(
@@ -783,8 +835,8 @@ fun MengiSearchBar(
             }
             AnimatedVisibility(
                 visible = query.isNotEmpty(),
-                enter = scaleIn(initialScale = 0.65f, animationSpec = MengiMotion.spatialBouncy()) + fadeIn(tween(160, easing = MengiLuxuryDecelerate)),
-                exit = scaleOut(targetScale = 0.68f, animationSpec = tween(130, easing = MengiLuxuryAccelerate)) + fadeOut(tween(110))
+                enter = scaleIn(initialScale = 0.72f, animationSpec = MengiMotion.spatialBouncy()) + fadeIn(tween(115, easing = MengiLuxuryDecelerate)),
+                exit = scaleOut(targetScale = 0.75f, animationSpec = tween(95, easing = MengiLuxuryAccelerate)) + fadeOut(tween(80))
             ) {
                 IconButton(
                     onClick = {

@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -46,8 +47,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.DecryptedSmsMessage
+import com.example.ui.components.MengiMotion
 import com.example.ui.components.NextGenGlassSurface
 import com.example.ui.components.OneUi85SubScreenHeader
+import com.example.ui.components.luxuryVerticalRimBrush
 import com.example.ui.i18n.LocalAppStrings
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -152,6 +155,11 @@ fun ScheduleScreen(
                         shape = RoundedCornerShape(26.dp),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .animateItem(
+                                fadeInSpec = tween(120),
+                                fadeOutSpec = tween(95),
+                                placementSpec = MengiMotion.intOffsetSpatialFast()
+                            )
                             .testTag("scheduled_card_${msg.id}")
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
@@ -175,7 +183,8 @@ fun ScheduleScreen(
                                 }
                                 Surface(
                                     shape = RoundedCornerShape(50),
-                                    color = MaterialTheme.colorScheme.secondaryContainer
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    border = BorderStroke(0.75.dp, luxuryVerticalRimBrush(highlighted = true))
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),

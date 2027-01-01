@@ -113,18 +113,22 @@ import com.example.data.DecryptedTemplate
 import com.example.security.VaultCryptoManager
 import com.example.service.ContactsLoader
 import com.example.service.DetectedSimCard
+import com.example.service.SmsLinkDetector
 import com.example.service.VoiceDictationHelper
+import com.example.ui.components.ComposerDetectedLinkBanner
+import com.example.ui.components.LinkHighlightVisualTransformation
 import com.example.ui.components.LuxuryActionMode
 import com.example.ui.components.LuxuryComposerActionButton
 import com.example.ui.components.LuxuryComposerCapsule
 import com.example.ui.components.LuxuryComposerLeadingOrb
-import com.example.ui.components.LuxuryFloatingSimRail
+import com.example.ui.components.LuxuryPopCardSurface
 import com.example.ui.components.LuxurySimSwitchPopup
 import com.example.ui.components.MengiSearchBar
 import com.example.ui.components.OneUi85SubScreenHeader
 import com.example.ui.components.PulsingStatusDot
 import com.example.ui.components.VoiceWaveformVisualizer
 import com.example.ui.components.luxuryComposerBackdrop
+import com.example.ui.components.luxuryVerticalRimBrush
 import com.example.ui.components.premiumBounceClickable
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.LocalAppStrings
@@ -275,7 +279,7 @@ fun ComposeScreen(
     ) {
         OneUi85SubScreenHeader(
             title = s.composeTitle,
-            subtitle = null,
+            subtitle = activeSim?.let { "SIM ${it.slotIndex}" },
             backIcon = Icons.AutoMirrored.Filled.ArrowBack,
             backContentDescription = s.cdBack,
             backTestTag = "compose_back_button",
@@ -401,9 +405,9 @@ fun ComposeScreen(
             // Recipients + Direct Add Phone Number + Contact Search Bar + Scrollable Contacts Card
             item {
                 Surface(
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RoundedCornerShape(26.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+                    border = BorderStroke(1.dp, luxuryVerticalRimBrush()),
                     tonalElevation = 0.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -421,15 +425,27 @@ fun ComposeScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.GroupAdd,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    border = BorderStroke(0.85.dp, luxuryVerticalRimBrush(highlighted = true)),
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Filled.GroupAdd,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
                                 Text(
                                     text = s.recipientsHeader(selectedRecipients.size),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontFamily = OutfitFontFamily,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 )
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -596,7 +612,7 @@ fun ComposeScreen(
                                 Surface(
                                     shape = RoundedCornerShape(22.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                                    border = BorderStroke(1.dp, luxuryVerticalRimBrush()),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
@@ -701,17 +717,13 @@ fun ComposeScreen(
                                                     MaterialTheme.colorScheme.surfaceContainerLow
                                                 },
                                                 border = BorderStroke(
-                                                    if (checked) 1.2.dp else 0.85.dp,
-                                                    if (checked) {
-                                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
-                                                    } else {
-                                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)
-                                                    }
+                                                    if (checked) 1.2.dp else 0.9.dp,
+                                                    luxuryVerticalRimBrush(highlighted = checked)
                                                 ),
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .clip(RoundedCornerShape(20.dp))
-                                                    .clickable { onToggleRecipient(contact) }
+                                                    .premiumBounceClickable(pressedScale = 0.98f) { onToggleRecipient(contact) }
                                                     .testTag("contact_row_${contact.id}")
                                             ) {
                                                 Row(
@@ -939,15 +951,31 @@ fun ComposeScreen(
                     }
                 }
 
-                // Row 2: Full-Width Balanced Equal-Split Dual-SIM Rail (zero truncation, flush edges)
-                if (detectedSims.isNotEmpty()) {
-                    LuxuryFloatingSimRail(
-                        sims = detectedSims,
-                        activeSim = activeSim,
-                        onSelectSim = onSelectSim,
-                        showSingleSimBadge = true,
-                        expandEqually = detectedSims.size >= 2,
-                        modifier = Modifier.fillMaxWidth()
+                val draftLinks = remember(bodyText) {
+                    SmsLinkDetector.extractLinksFromText(bodyText)
+                }
+                AnimatedVisibility(
+                    visible = draftLinks.isNotEmpty(),
+                    enter = com.example.ui.components.mengiExpandEnter(),
+                    exit = com.example.ui.components.mengiExpandExit()
+                ) {
+                    ComposerDetectedLinkBanner(
+                        links = draftLinks,
+                        isSw = isSw,
+                        onOpenLink = { link ->
+                            if (!SmsLinkDetector.openLinkExternally(context, link.openUrl)) {
+                                onShowMessage(
+                                    if (isSw) "Hakuna browser iliyopatikana kufungua link hii."
+                                    else "No browser app found to open this link."
+                                )
+                            }
+                        },
+                        onCopyLink = { link ->
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            cm?.setPrimaryClip(ClipData.newPlainText("MengiTex Link", link.openUrl))
+                            onShowMessage(if (isSw) "Link imenakiliwa." else "Link copied.")
+                        },
+                        modifier = Modifier.padding(top = 4.dp, bottom = 6.dp)
                     )
                 }
 
@@ -1066,6 +1094,7 @@ fun ComposeScreen(
                                 onValueChange = onBodyChange,
                                 minLines = 1,
                                 maxLines = 6,
+                                visualTransformation = LinkHighlightVisualTransformation(MaterialTheme.colorScheme.primary),
                                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                                     color = MaterialTheme.colorScheme.onSurface,
                                     fontSize = 15.5.sp,
@@ -1238,12 +1267,9 @@ private fun ComposeContactQuickPopDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
-            shape = RoundedCornerShape(26.dp),
-            color = popBg,
-            border = BorderStroke(1.dp, borderColor.copy(alpha = 0.72f)),
-            tonalElevation = 0.dp,
-            shadowElevation = 6.dp,
+        LuxuryPopCardSurface(
+            shape = RoundedCornerShape(28.dp),
+            highlighted = true,
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 400.dp)
@@ -1274,7 +1300,7 @@ private fun ComposeContactQuickPopDialog(
                         Surface(
                             shape = CircleShape,
                             color = wellBg,
-                            border = BorderStroke(1.dp, borderColor.copy(alpha = 0.6f)),
+                            border = BorderStroke(1.dp, luxuryVerticalRimBrush()),
                             modifier = Modifier.size(32.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -1316,7 +1342,7 @@ private fun ComposeContactQuickPopDialog(
                 Surface(
                     shape = RoundedCornerShape(50),
                     color = wellBg,
-                    border = BorderStroke(1.dp, borderColor.copy(alpha = 0.6f))
+                    border = BorderStroke(1.dp, luxuryVerticalRimBrush())
                 ) {
                     Text(
                         text = contact.phoneNumber,
@@ -1361,7 +1387,7 @@ private fun ComposeContactQuickPopDialog(
                             containerColor = wellBg,
                             contentColor = MaterialTheme.colorScheme.onSurface
                         ),
-                        border = BorderStroke(1.dp, borderColor.copy(alpha = 0.65f)),
+                        border = BorderStroke(1.dp, luxuryVerticalRimBrush()),
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
@@ -1402,18 +1428,38 @@ private fun AddRecipientDialog(
     var phone by remember { mutableStateOf("") }
     var saveToList by remember { mutableStateOf(true) }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-        tonalElevation = 0.dp,
-        title = { Text(s.addFriendDialogTitle) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        LuxuryPopCardSurface(
+            shape = RoundedCornerShape(28.dp),
+            highlighted = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 420.dp)
+                .padding(horizontal = 20.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = s.addFriendDialogTitle,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = OutfitFontFamily,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text(s.friendNameLabel) },
                     singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("add_friend_name_input")
@@ -1423,6 +1469,7 @@ private fun AddRecipientDialog(
                     onValueChange = { phone = it },
                     label = { Text(s.friendPhoneLabel) },
                     singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1435,23 +1482,27 @@ private fun AddRecipientDialog(
                     Checkbox(checked = saveToList, onCheckedChange = { saveToList = it })
                     Text(s.saveFriendCheckbox, style = MaterialTheme.typography.bodySmall)
                 }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = onDismiss) { Text(s.btnCancel) }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = { onAdd(name, phone, saveToList) },
+                        enabled = phone.trim().length >= 3,
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.testTag("add_friend_confirm_button")
+                    ) {
+                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(s.btnAdd)
+                    }
+                }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onAdd(name, phone, saveToList) },
-                enabled = phone.trim().length >= 3,
-                modifier = Modifier.testTag("add_friend_confirm_button")
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(s.btnAdd)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(s.btnCancel) }
         }
-    )
+    }
 }
 
 @Composable
@@ -1468,14 +1519,52 @@ private fun ScheduleTimePickerDialog(
     }
     val formatter = remember { SimpleDateFormat("EEE, dd MMM yyyy • HH:mm", Locale.getDefault()) }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-        tonalElevation = 0.dp,
-        icon = { Icon(Icons.Filled.ScheduleSend, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-        title = { Text(s.scheduleDialogTitle) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        LuxuryPopCardSurface(
+            shape = RoundedCornerShape(28.dp),
+            highlighted = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 420.dp)
+                .padding(horizontal = 20.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        border = BorderStroke(0.9.dp, luxuryVerticalRimBrush(highlighted = true)),
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Filled.ScheduleSend,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+                    Text(
+                        text = s.scheduleDialogTitle,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontFamily = OutfitFontFamily,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
                 Text(
                     text = s.scheduleWillSendAt(formatter.format(Date(targetMillis))),
                     style = MaterialTheme.typography.labelLarge,
@@ -1494,11 +1583,7 @@ private fun ScheduleTimePickerDialog(
                                     onClick = { selectedOffsetMinutes = mins },
                                     border = BorderStroke(
                                         1.dp,
-                                        if (isSel) {
-                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-                                        } else {
-                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
-                                        }
+                                        luxuryVerticalRimBrush(highlighted = isSel)
                                     ),
                                     colors = FilterChipDefaults.filterChipColors(
                                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1515,18 +1600,22 @@ private fun ScheduleTimePickerDialog(
                         }
                     }
                 }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = onDismiss) { Text(s.btnCancel) }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = { onConfirm(targetMillis) },
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.testTag("confirm_schedule_sms_button")
+                    ) {
+                        Text(s.btnSaveSchedule)
+                    }
+                }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onConfirm(targetMillis) },
-                modifier = Modifier.testTag("confirm_schedule_sms_button")
-            ) {
-                Text(s.btnSaveSchedule)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(s.btnCancel) }
         }
-    )
+    }
 }

@@ -2,13 +2,11 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -79,7 +78,13 @@ import com.example.security.LauncherIconMode
 import com.example.security.SecuritySettings
 import com.example.security.VaultFolderStats
 import com.example.service.DetectedSimCard
+import com.example.ui.components.MengiLuxuryDecelerate
+import com.example.ui.components.MengiMotion
+import com.example.ui.components.NextGenGlassSurface
 import com.example.ui.components.PulsingStatusDot
+import com.example.ui.components.StaggeredEntrance
+import com.example.ui.components.luxuryVerticalRimBrush
+import com.example.ui.components.premiumBounceClickable
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.matteSwitchColors
 import kotlin.math.roundToInt
@@ -141,7 +146,7 @@ fun SecurityCenterScreen(
     }
     val animatedProgress by animateFloatAsState(
         targetValue = fortressScore / 100f,
-        animationSpec = tween(30),
+        animationSpec = tween(220, easing = MengiLuxuryDecelerate),
         label = "fortress_score_progress"
     )
 
@@ -156,7 +161,8 @@ fun SecurityCenterScreen(
             trailingContent = {
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.secondaryContainer
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    border = BorderStroke(0.75.dp, luxuryVerticalRimBrush(highlighted = true))
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -191,11 +197,10 @@ fun SecurityCenterScreen(
             ) {
                 // 1. Live Fortress Score & Master Security Level 1-5 Color-Coded Selector
                 item {
-                    Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
-                        tonalElevation = 0.dp,
+                    StaggeredEntrance(index = 0) {
+                    NextGenGlassSurface(
+                        shape = RoundedCornerShape(26.dp),
+                        highlighted = true,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                     Column(
@@ -214,9 +219,10 @@ fun SecurityCenterScreen(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(42.dp)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(MaterialTheme.colorScheme.primaryContainer),
+                                        .size(44.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primaryContainer)
+                                        .border(0.85.dp, luxuryVerticalRimBrush(highlighted = true), CircleShape),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
@@ -288,10 +294,12 @@ fun SecurityCenterScreen(
                         }
                     }
                 }
+                }
             }
 
             // 2. Ultra-Strong Fortress Hardware & Intruder Defenses (Minimizable)
             item {
+                StaggeredEntrance(index = 1) {
                 SecurityCard(
                     title = s.fortressCardTitle,
                     subtitle = s.fortressCardSub,
@@ -335,10 +343,12 @@ fun SecurityCenterScreen(
                         testTag = "toggle_clipboard_auto_clear"
                     )
                 }
+                }
             }
 
             // 3. Stealth Unknown SMS & Call Blocker (Auto-minimizes when Call Shield active)
             item {
+                StaggeredEntrance(index = 2) {
                 SecurityCard(
                     title = s.stealthCardTitle,
                     subtitle = s.stealthCardSub,
@@ -480,10 +490,12 @@ fun SecurityCenterScreen(
                         testTag = "toggle_auto_delete_secret"
                     )
                 }
+                }
             }
 
             // 4. SIM Card Detection (Minimized by default)
             item {
+                StaggeredEntrance(index = 3) {
                 SecurityCard(
                     title = s.simCardTitle,
                     subtitle = simStateSummary,
@@ -553,10 +565,12 @@ fun SecurityCenterScreen(
                         }
                     }
                 }
+                }
             }
 
             // 6. AES-256 Encryption, Hidden Folder, Trash, Stealth Icon (Minimized by default)
             item {
+                StaggeredEntrance(index = 4) {
                 SecurityCard(
                     title = s.vaultSummaryTitle,
                     subtitle = s.vaultSummarySub(vaultStats.totalEncryptedFiles),
@@ -627,6 +641,7 @@ fun SecurityCenterScreen(
                         )
                     }
                 }
+                }
             }
 
             item { Spacer(modifier = Modifier.height(24.dp)) }
@@ -648,15 +663,10 @@ private fun SecurityCard(
     trailingAction: @Composable (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
-    val cardShape = RoundedCornerShape(22.dp)
-    Surface(
+    val cardShape = RoundedCornerShape(26.dp)
+    NextGenGlassSurface(
         shape = cardShape,
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(
-            width = 0.85.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (expanded) 0.70f else 0.56f)
-        ),
-        tonalElevation = 0.dp,
+        highlighted = expanded,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -664,19 +674,26 @@ private fun SecurityCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(cardShape)
-                    .then(if (onToggleExpand != null) Modifier.clickable(onClick = onToggleExpand) else Modifier)
+                    .then(
+                        if (onToggleExpand != null) {
+                            Modifier.premiumBounceClickable(pressedScale = 0.985f, onClick = onToggleExpand)
+                        } else {
+                            Modifier
+                        }
+                    )
                     .padding(horizontal = 15.dp, vertical = if (expanded) 14.dp else 13.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .size(40.dp)
+                        .clip(CircleShape)
                         .background(
                             if (expanded) MaterialTheme.colorScheme.primaryContainer
                             else MaterialTheme.colorScheme.surfaceContainerLow
-                        ),
+                        )
+                        .border(0.75.dp, luxuryVerticalRimBrush(highlighted = expanded), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -710,7 +727,8 @@ private fun SecurityCard(
                 if (!expanded && !statusBadge.isNullOrBlank()) {
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(0.75.dp, luxuryVerticalRimBrush())
                     ) {
                         Text(
                             text = statusBadge,
@@ -727,7 +745,7 @@ private fun SecurityCard(
                 if (onToggleExpand != null) {
                     val secChevronRot by animateFloatAsState(
                         targetValue = if (expanded) 180f else 0f,
-                        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+                        animationSpec = MengiMotion.spatialFast(),
                         label = "sec_card_chevron"
                     )
                     Icon(
@@ -775,7 +793,7 @@ private fun SecurityToggleRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .clickable { onCheckedChange(!checked) }
+            .premiumBounceClickable(pressedScale = 0.985f) { onCheckedChange(!checked) }
             .heightIn(min = 56.dp)
             .padding(horizontal = 4.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -783,12 +801,13 @@ private fun SecurityToggleRow(
     ) {
         Box(
             modifier = Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(11.dp))
+                .size(38.dp)
+                .clip(CircleShape)
                 .background(
                     if (checked) MaterialTheme.colorScheme.primaryContainer
                     else MaterialTheme.colorScheme.surfaceContainerLow
-                ),
+                )
+                .border(0.75.dp, luxuryVerticalRimBrush(highlighted = checked), CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Icon(

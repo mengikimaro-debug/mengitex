@@ -58,6 +58,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.ui.components.LuxuryPopCardSurface
+import com.example.ui.components.luxuryVerticalRimBrush
+import com.example.ui.components.premiumBounceClickable
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.PlusJakartaSansFontFamily
@@ -99,12 +102,9 @@ fun ConversationListPopViewDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
-            shape = RoundedCornerShape(26.dp),
-            color = popBg,
-            border = BorderStroke(1.dp, borderColor.copy(alpha = 0.72f)),
-            tonalElevation = 0.dp,
-            shadowElevation = 6.dp,
+        LuxuryPopCardSurface(
+            shape = RoundedCornerShape(28.dp),
+            highlighted = true,
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(min = 308.dp, max = 388.dp)
@@ -336,15 +336,15 @@ fun ConversationListPopViewDialog(
 
                 // Group 3: Destructive Action
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.36f),
+                    border = BorderStroke(1.dp, luxuryVerticalRimBrush(highlighted = true, accent = MaterialTheme.colorScheme.error)),
                     tonalElevation = 0.dp,
                     shadowElevation = 0.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp)
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(RoundedCornerShape(20.dp))
                 ) {
                     SystemListOptionRow(
                         icon = Icons.Filled.DeleteOutline,
@@ -386,11 +386,11 @@ fun ConversationMultiSelectFloatingBar(
     val barBg = MaterialTheme.colorScheme.surfaceContainerLowest
     val borderColor = MaterialTheme.colorScheme.outlineVariant
     Surface(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(26.dp),
         color = barBg,
-        border = BorderStroke(1.dp, borderColor.copy(alpha = 0.72f)),
+        border = BorderStroke(1.05.dp, luxuryVerticalRimBrush(highlighted = true)),
         tonalElevation = 0.dp,
-        shadowElevation = 6.dp,
+        shadowElevation = 8.dp,
         modifier = modifier
             .fillMaxWidth()
             .widthIn(max = 680.dp)
@@ -444,11 +444,11 @@ fun ConversationMultiSelectFloatingBar(
                 Surface(
                     shape = RoundedCornerShape(50),
                     color = MaterialTheme.colorScheme.primaryContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
+                    border = BorderStroke(1.dp, luxuryVerticalRimBrush(highlighted = true)),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(50))
-                        .clickable(onClick = onMarkAllToggle)
+                        .premiumBounceClickable(pressedScale = 0.95f, onClick = onMarkAllToggle)
                         .testTag("multiselect_mark_all_chip")
                 ) {
                     Row(
@@ -535,14 +535,14 @@ private fun PopOptionGroupCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         color = bg,
-        border = BorderStroke(1.dp, borderColor.copy(alpha = 0.55f)),
+        border = BorderStroke(0.9.dp, luxuryVerticalRimBrush()),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(20.dp))
     ) {
         Column(content = content)
     }
@@ -551,7 +551,7 @@ private fun PopOptionGroupCard(
 @Composable
 private fun PopRowDivider(borderColor: Color) {
     HorizontalDivider(
-        modifier = Modifier.padding(start = 56.dp, end = 14.dp),
+        modifier = Modifier.padding(start = 58.dp, end = 14.dp),
         thickness = 0.7.dp,
         color = borderColor.copy(alpha = 0.5f)
     )
@@ -570,16 +570,16 @@ private fun SystemListOptionRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clickable(onClick = onClick)
+            .heightIn(min = 50.dp)
+            .premiumBounceClickable(pressedScale = 0.98f, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(32.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .size(34.dp)
+                .clip(CircleShape)
                 .background(
                     if (isDestructive) {
                         MaterialTheme.colorScheme.error.copy(alpha = 0.14f)
@@ -630,7 +630,7 @@ private fun PopQuickPillButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(16.dp)
     val bg = when {
         highlighted && accentColor == MaterialTheme.colorScheme.error -> MaterialTheme.colorScheme.errorContainer
         highlighted -> MaterialTheme.colorScheme.primaryContainer
@@ -641,19 +641,14 @@ private fun PopQuickPillButton(
         highlighted -> MaterialTheme.colorScheme.onPrimaryContainer
         else -> MaterialTheme.colorScheme.onSurface
     }
-    val borderColor = when {
-        highlighted && accentColor == MaterialTheme.colorScheme.error -> MaterialTheme.colorScheme.error.copy(alpha = 0.4f)
-        highlighted -> MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
-    }
     Surface(
         shape = shape,
         color = bg,
-        border = BorderStroke(1.dp, borderColor),
+        border = BorderStroke(0.95.dp, luxuryVerticalRimBrush(highlighted = highlighted, accent = accentColor)),
         modifier = modifier
             .heightIn(min = 48.dp)
             .clip(shape)
-            .clickable(onClick = onClick)
+            .premiumBounceClickable(pressedScale = 0.95f, onClick = onClick)
     ) {
         Row(
             modifier = Modifier

@@ -9,6 +9,7 @@ import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,7 +46,6 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.VerifiedUser
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -88,6 +88,9 @@ import com.example.data.MessageDirection
 import com.example.security.VaultCryptoManager
 import com.example.service.ContactsLoader
 import com.example.service.FullContactDetails
+import com.example.ui.components.LuxuryPopCardSurface
+import com.example.ui.components.luxuryVerticalRimBrush
+import com.example.ui.components.premiumBounceClickable
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalIsDarkTheme
@@ -201,12 +204,9 @@ fun ContactFullDetailsSheet(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
-            shape = RoundedCornerShape(26.dp),
-            color = MaterialTheme.colorScheme.background,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
+        LuxuryPopCardSurface(
+            shape = RoundedCornerShape(28.dp),
+            highlighted = true,
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 560.dp)
@@ -233,9 +233,10 @@ fun ContactFullDetailsSheet(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.primaryContainer),
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer)
+                                .border(0.85.dp, luxuryVerticalRimBrush(highlighted = true), CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -281,7 +282,7 @@ fun ContactFullDetailsSheet(
                 Surface(
                     shape = RoundedCornerShape(24.dp),
                     color = cardBg,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                    border = BorderStroke(0.95.dp, luxuryVerticalRimBrush()),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -486,6 +487,7 @@ fun ContactFullDetailsSheet(
                 Surface(
                     shape = RoundedCornerShape(22.dp),
                     color = cardBg,
+                    border = BorderStroke(0.9.dp, luxuryVerticalRimBrush()),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -710,6 +712,7 @@ fun ContactFullDetailsSheet(
                 Surface(
                     shape = RoundedCornerShape(22.dp),
                     color = cardBg,
+                    border = BorderStroke(0.9.dp, luxuryVerticalRimBrush()),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -901,47 +904,88 @@ fun ContactFullDetailsSheet(
 
     if (showRenameDialog) {
         var newName by remember { mutableStateOf(if (effectiveName == effectivePhone) "" else effectiveName) }
-        AlertDialog(
+        Dialog(
             onDismissRequest = { showRenameDialog = false },
-            containerColor = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
-            title = {
-                Text(
-                    text = s.convProfileSaveContact,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontFamily = OutfitFontFamily,
-                        fontWeight = FontWeight.Bold
-                    )
-                )
-            },
-            text = {
-                OutlinedTextField(
-                    value = newName,
-                    onValueChange = { newName = it },
-                    label = { Text(s.friendNameLabel) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (newName.trim().isNotEmpty()) {
-                            onSaveContactName(effectivePhone, newName.trim())
-                            showRenameDialog = false
-                            onDismiss()
-                        }
-                    },
-                    enabled = newName.trim().isNotEmpty()
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            LuxuryPopCardSurface(
+                shape = RoundedCornerShape(28.dp),
+                highlighted = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 420.dp)
+                    .padding(horizontal = 20.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Text(s.btnAdd)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer)
+                                .border(0.85.dp, luxuryVerticalRimBrush(highlighted = true), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Edit,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Text(
+                            text = s.convProfileSaveContact,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontFamily = OutfitFontFamily,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    OutlinedTextField(
+                        value = newName,
+                        onValueChange = { newName = it },
+                        label = { Text(s.friendNameLabel) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(
+                            onClick = { showRenameDialog = false },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Text(s.btnCancel)
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = {
+                                if (newName.trim().isNotEmpty()) {
+                                    onSaveContactName(effectivePhone, newName.trim())
+                                    showRenameDialog = false
+                                    onDismiss()
+                                }
+                            },
+                            enabled = newName.trim().isNotEmpty(),
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Text(s.btnAdd)
+                        }
+                    }
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRenameDialog = false }) { Text(s.btnCancel) }
             }
-        )
+        }
     }
 }
 
@@ -955,11 +999,13 @@ private fun ContactDetailActionBtn(
     onClick: () -> Unit
 ) {
     Surface(
-        onClick = onClick,
         shape = RoundedCornerShape(18.dp),
         color = cardBg,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-        modifier = modifier.heightIn(min = 76.dp)
+        border = BorderStroke(0.95.dp, luxuryVerticalRimBrush()),
+        modifier = modifier
+            .heightIn(min = 76.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .premiumBounceClickable(pressedScale = 0.94f, onClick = onClick)
     ) {
         Column(
             modifier = Modifier.padding(vertical = 12.dp, horizontal = 6.dp),

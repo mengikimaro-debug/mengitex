@@ -1,9 +1,10 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,7 +33,6 @@ import androidx.compose.material.icons.filled.FolderOff
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.UploadFile
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -52,11 +52,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.security.EncryptedVaultFile
 import com.example.security.VaultFolderStats
 import com.example.security.VaultLogEntry
+import com.example.ui.components.LuxuryPopCardSurface
+import com.example.ui.components.MengiMotion
+import com.example.ui.components.NextGenGlassSurface
+import com.example.ui.components.StaggeredEntrance
+import com.example.ui.components.luxuryVerticalRimBrush
+import com.example.ui.components.premiumBounceClickable
 import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.theme.OutfitFontFamily
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -106,11 +116,10 @@ fun HiddenLogsScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item {
-                    Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
-                        tonalElevation = 0.dp,
+                    StaggeredEntrance(index = 0) {
+                    NextGenGlassSurface(
+                        shape = RoundedCornerShape(26.dp),
+                        highlighted = true,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -123,9 +132,10 @@ fun HiddenLogsScreen(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(42.dp)
+                                        .size(44.dp)
                                         .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primaryContainer),
+                                        .background(MaterialTheme.colorScheme.primaryContainer)
+                                        .border(0.85.dp, luxuryVerticalRimBrush(highlighted = true), CircleShape),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
@@ -203,6 +213,7 @@ fun HiddenLogsScreen(
                             }
                         }
                     }
+                    }
                 }
 
                 if (vaultFiles.isNotEmpty()) {
@@ -215,15 +226,16 @@ fun HiddenLogsScreen(
                         )
                     }
                     items(vaultFiles, key = { it.name }) { file ->
-                        Surface(
-                            shape = RoundedCornerShape(22.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
-                            tonalElevation = 0.dp,
+                        NextGenGlassSurface(
+                            shape = RoundedCornerShape(24.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(22.dp))
-                                .clickable {
+                                .animateItem(
+                                    fadeInSpec = tween(120),
+                                    fadeOutSpec = tween(95),
+                                    placementSpec = MengiMotion.intOffsetSpatialFast()
+                                )
+                                .premiumBounceClickable(pressedScale = 0.98f) {
                                     onReadEncryptedFile(file.name) { plain ->
                                         openedFilePair = file.name to plain
                                     }
@@ -306,11 +318,8 @@ fun HiddenLogsScreen(
 
                 if (logs.isEmpty()) {
                     item {
-                        Surface(
-                            shape = RoundedCornerShape(22.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
-                            tonalElevation = 0.dp,
+                        NextGenGlassSurface(
+                            shape = RoundedCornerShape(24.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -333,12 +342,15 @@ fun HiddenLogsScreen(
                     }
                 } else {
                     items(logs, key = { it.fileName }) { log ->
-                        Surface(
-                            shape = RoundedCornerShape(22.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
-                            tonalElevation = 0.dp,
-                            modifier = Modifier.fillMaxWidth()
+                        NextGenGlassSurface(
+                            shape = RoundedCornerShape(24.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .animateItem(
+                                    fadeInSpec = tween(120),
+                                    fadeOutSpec = tween(95),
+                                    placementSpec = MengiMotion.intOffsetSpatialFast()
+                                )
                         ) {
                             Column(
                                 modifier = Modifier.padding(15.dp),
@@ -390,18 +402,56 @@ fun HiddenLogsScreen(
     if (showCreateFileDialog) {
         var title by remember { mutableStateOf("") }
         var body by remember { mutableStateOf("") }
-        AlertDialog(
+        Dialog(
             onDismissRequest = { showCreateFileDialog = false },
-            containerColor = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
-            title = { Text(s.encryptDialogTitle) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            LuxuryPopCardSurface(
+                shape = RoundedCornerShape(28.dp),
+                highlighted = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 460.dp)
+                    .padding(horizontal = 20.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer)
+                                .border(0.85.dp, luxuryVerticalRimBrush(highlighted = true), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Filled.EnhancedEncryption,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                        Text(
+                            text = s.encryptDialogTitle,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontFamily = OutfitFontFamily,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                     OutlinedTextField(
                         value = title,
                         onValueChange = { title = it },
                         label = { Text(s.encryptFileNameLabel) },
                         singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
@@ -410,50 +460,110 @@ fun HiddenLogsScreen(
                         label = { Text(s.encryptFileBodyLabel) },
                         minLines = 4,
                         maxLines = 10,
+                        shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(
+                            onClick = { showCreateFileDialog = false },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Text(s.btnCancel)
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = {
+                                onSaveEncryptedNote(title, body)
+                                showCreateFileDialog = false
+                            },
+                            enabled = title.isNotBlank() && body.isNotBlank(),
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Text(s.btnEncryptAndSave)
+                        }
+                    }
                 }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onSaveEncryptedNote(title, body)
-                        showCreateFileDialog = false
-                    },
-                    enabled = title.isNotBlank() && body.isNotBlank()
-                ) {
-                    Text(s.btnEncryptAndSave)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showCreateFileDialog = false }) { Text(s.btnCancel) }
             }
-        )
+        }
     }
 
     openedFilePair?.let { (fileName, decrypted) ->
-        AlertDialog(
+        Dialog(
             onDismissRequest = { openedFilePair = null },
-            containerColor = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
-            icon = { Icon(Icons.Filled.EnhancedEncryption, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-            title = { Text(fileName, style = MaterialTheme.typography.titleMedium) },
-            text = {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier.fillMaxWidth()
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            LuxuryPopCardSurface(
+                shape = RoundedCornerShape(28.dp),
+                highlighted = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 460.dp)
+                    .padding(horizontal = 20.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Text(
-                        text = decrypted,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(12.dp)
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer)
+                                .border(0.85.dp, luxuryVerticalRimBrush(highlighted = true), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Filled.EnhancedEncryption,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                        Text(
+                            text = fileName,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontFamily = OutfitFontFamily,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(0.85.dp, luxuryVerticalRimBrush()),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = decrypted,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(14.dp)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        Button(
+                            onClick = { openedFilePair = null },
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Text(s.btnClose)
+                        }
+                    }
                 }
-            },
-            confirmButton = {
-                Button(onClick = { openedFilePair = null }) { Text(s.btnClose) }
             }
-        )
+        }
     }
 }

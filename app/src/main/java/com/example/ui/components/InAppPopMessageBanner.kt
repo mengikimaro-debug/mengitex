@@ -109,19 +109,19 @@ fun InAppPopMessageOverlay(
     AnimatedVisibility(
         visible = message != null,
         enter = slideInVertically(
-            animationSpec = MengiMotion.intOffsetSpatialSilk(),
+            animationSpec = MengiMotion.intOffsetSpatialFast(),
             initialOffsetY = { -it }
         ) + scaleIn(
-            initialScale = 0.92f,
+            initialScale = 0.94f,
             animationSpec = MengiMotion.spatialBouncy()
-        ) + fadeIn(tween(220, easing = MengiLuxuryDecelerate)),
+        ) + fadeIn(tween(130, easing = MengiLuxuryDecelerate)),
         exit = slideOutVertically(
-            animationSpec = tween(200, easing = MengiLuxuryAccelerate),
+            animationSpec = tween(115, easing = MengiLuxuryAccelerate),
             targetOffsetY = { -it }
         ) + scaleOut(
-            targetScale = 0.93f,
-            animationSpec = tween(180, easing = MengiLuxuryAccelerate)
-        ) + fadeOut(tween(145)),
+            targetScale = 0.95f,
+            animationSpec = tween(100, easing = MengiLuxuryAccelerate)
+        ) + fadeOut(tween(90)),
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
@@ -144,7 +144,7 @@ fun InAppPopMessageOverlay(
         Surface(
             shape = shape,
             color = popBg,
-            border = BorderStroke(0.95.dp, borderColor.copy(alpha = if (isDark) 0.90f else 0.85f)),
+            border = BorderStroke(1.dp, luxuryVerticalRimBrush(highlighted = false)),
             tonalElevation = 0.dp,
             shadowElevation = if (isDark) 8.dp else 10.dp,
             modifier = Modifier
@@ -293,7 +293,7 @@ fun InAppPopMessageOverlay(
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.Reply,
                                     contentDescription = s.popReplyBtn,
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -301,7 +301,7 @@ fun InAppPopMessageOverlay(
                                     text = s.popReplyBtn,
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                             }
                         }
@@ -398,17 +398,17 @@ fun InAppPopMessageOverlay(
                         val canSend = replyText.isNotBlank() && targetPhone.isNotBlank()
                         val sendShape = RoundedCornerShape(18.dp)
                         val sendGradStart = if (canSend) {
-                            lerp(colorScheme.primary, Color.White, if (isDark) 0.24f else 0.12f)
+                            colorScheme.primary
                         } else {
                             colorScheme.surfaceContainerHigh
                         }
                         val sendGradEnd = if (canSend) {
-                            lerp(colorScheme.primary, if (isDark) colorScheme.primaryContainer else Color.Black, if (isDark) 0.30f else 0.22f)
+                            lerp(colorScheme.primary, if (isDark) colorScheme.primaryContainer else Color.Black, if (isDark) 0.26f else 0.20f)
                         } else {
                             colorScheme.surfaceContainerLow
                         }
                         val sendRim = if (canSend) {
-                            Color.White.copy(alpha = if (isDark) 0.62f else 0.24f)
+                            Color.White.copy(alpha = if (isDark) 0.55f else 0.22f)
                         } else {
                             colorScheme.outlineVariant.copy(alpha = 0.55f)
                         }
@@ -425,8 +425,10 @@ fun InAppPopMessageOverlay(
                                 )
                                 .luxurySheenSweep(
                                     enabled = canSend,
-                                    peakAlpha = if (isDark) 0.24f else 0.28f,
-                                    cycleMillis = 4400
+                                    peakAlpha = if (isDark) 0.58f else 0.42f,
+                                    cycleMillis = 4400,
+                                    cornerRadius = 18.dp,
+                                    strokeWidth = 1.3.dp
                                 )
                                 .border(
                                     width = 0.9.dp,

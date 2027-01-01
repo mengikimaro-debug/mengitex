@@ -98,6 +98,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -114,13 +116,17 @@ import com.example.service.GithubUpdateChecker
 import com.example.service.PackageInstallSessionEvent
 import com.example.system.DevicePerformanceEngine
 import com.example.system.DevicePerformanceProfile
+import com.example.ui.components.LuxuryPopCardSurface
+import com.example.ui.components.MengiLuxuryDecelerate
 import com.example.ui.components.OneUi85SubScreenHeader
 import com.example.ui.components.SystemPartId
 import com.example.ui.components.SystemUpgradeAllState
 import com.example.ui.components.UpgradeOrbitalCore
+import com.example.ui.components.luxuryVerticalRimBrush
 import com.example.ui.components.premiumBounceClickable
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.matteSwitchColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -828,7 +834,10 @@ fun UpgradeScreen(
                     Surface(
                         shape = RoundedCornerShape(30.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        border = BorderStroke(
+                            1.05.dp,
+                            luxuryVerticalRimBrush(highlighted = isNewerAvailable, accent = accent)
+                        ),
                         tonalElevation = 0.dp,
                         shadowElevation = 0.dp,
                         modifier = Modifier
@@ -1126,9 +1135,9 @@ fun UpgradeScreen(
                 // 2. Essentials-only settings card (Auto-update, Channel, Source)
                 item {
                     Surface(
-                        shape = RoundedCornerShape(24.dp),
+                        shape = RoundedCornerShape(26.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        border = BorderStroke(1.dp, luxuryVerticalRimBrush()),
                         tonalElevation = 0.dp,
                         shadowElevation = 0.dp,
                         modifier = Modifier.fillMaxWidth()
@@ -1211,7 +1220,7 @@ fun UpgradeScreen(
                                 Surface(
                                     shape = RoundedCornerShape(50),
                                     color = MaterialTheme.colorScheme.surfaceContainer,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                    border = BorderStroke(1.dp, luxuryVerticalRimBrush())
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(3.dp),
@@ -1225,10 +1234,12 @@ fun UpgradeScreen(
                                             val selected = settings.githubUpdateChannel == ch
                                             val bg by animateColorAsState(
                                                 targetValue = if (selected) primaryContainer else Color.Transparent,
+                                                animationSpec = tween(130, easing = MengiLuxuryDecelerate),
                                                 label = "upgrade_channel_bg_${ch.name}"
                                             )
                                             val fg by animateColorAsState(
                                                 targetValue = if (selected) onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                animationSpec = tween(130, easing = MengiLuxuryDecelerate),
                                                 label = "upgrade_channel_fg_${ch.name}"
                                             )
                                             Box(
@@ -1237,7 +1248,7 @@ fun UpgradeScreen(
                                                     .heightIn(min = 34.dp)
                                                     .clip(RoundedCornerShape(50))
                                                     .background(bg)
-                                                    .clickable {
+                                                    .premiumBounceClickable(pressedScale = 0.94f) {
                                                         onUpdateChannelChange(ch)
                                                         runLiveCheck(settings.githubUpdateRepo, ch, null)
                                                     }
@@ -1264,8 +1275,8 @@ fun UpgradeScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .minimumInteractiveComponentSize()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable {
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .premiumBounceClickable(pressedScale = 0.985f) {
                                         repoDraft = settings.githubUpdateRepo
                                         tokenDraft = GithubUpdateChecker.getSavedGithubToken(context)
                                         showEditRepoDialog = true
@@ -1297,9 +1308,9 @@ fun UpgradeScreen(
                 if (activeRelease.bodyNotes.isNotBlank()) {
                     item {
                         Surface(
-                            shape = RoundedCornerShape(24.dp),
+                            shape = RoundedCornerShape(26.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            border = BorderStroke(1.dp, luxuryVerticalRimBrush()),
                             tonalElevation = 0.dp,
                             shadowElevation = 0.dp,
                             modifier = Modifier.fillMaxWidth()
@@ -1314,19 +1325,20 @@ fun UpgradeScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(28.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(primaryContainer),
-                                        contentAlignment = Alignment.Center
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = primaryContainer,
+                                        border = BorderStroke(0.8.dp, luxuryVerticalRimBrush(highlighted = true)),
+                                        modifier = Modifier.size(30.dp)
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.AutoAwesome,
-                                            contentDescription = null,
-                                            tint = onPrimaryContainer,
-                                            modifier = Modifier.size(16.dp)
-                                        )
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Filled.AutoAwesome,
+                                                contentDescription = null,
+                                                tint = onPrimaryContainer,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
                                     }
                                     Text(
                                         text = if (isSw) "Yaliyomo Kwenye Toleo • ${activeRelease.releaseName}" else "What's New • ${activeRelease.releaseName}",
@@ -1368,28 +1380,53 @@ fun UpgradeScreen(
     }
 
     if (showEditRepoDialog) {
-        AlertDialog(
+        Dialog(
             onDismissRequest = { showEditRepoDialog = false },
-            containerColor = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
-            icon = {
-                Icon(
-                    imageVector = Icons.Filled.SystemUpdate,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            },
-            title = {
-                Text(
-                    text = if (isSw) "Chanzo cha Maboresho" else "Upgrade Source",
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            LuxuryPopCardSurface(
+                shape = RoundedCornerShape(28.dp),
+                highlighted = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 440.dp)
+                    .padding(horizontal = 20.dp)
+            ) {
                 Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            border = BorderStroke(0.9.dp, luxuryVerticalRimBrush(highlighted = true)),
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.SystemUpdate,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = if (isSw) "Chanzo cha Maboresho" else "Upgrade Source",
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontFamily = OutfitFontFamily,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                     Text(
                         text = if (isSw) {
                             "Weka hazina ya GitHub (mmiliki/hazina), kiungo cha GitHub, au kiungo cha moja kwa moja cha APK:"
@@ -1403,6 +1440,7 @@ fun UpgradeScreen(
                         value = repoDraft,
                         onValueChange = { repoDraft = it },
                         singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
                         label = {
                             Text(if (isSw) "Mmiliki/Hazina au Kiungo" else "Owner/Repo or APK URL")
                         },
@@ -1415,6 +1453,7 @@ fun UpgradeScreen(
                         value = tokenDraft,
                         onValueChange = { tokenDraft = it },
                         singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
                         visualTransformation = PasswordVisualTransformation(),
                         leadingIcon = {
                             Icon(Icons.Filled.Key, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1438,27 +1477,31 @@ fun UpgradeScreen(
                             }
                         }
                     }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val normalized = GithubUpdateChecker.normalizeRepoSlug(repoDraft)
-                            .ifBlank { GithubUpdateChecker.DEFAULT_GITHUB_REPO }
-                        GithubUpdateChecker.saveGithubToken(context, tokenDraft)
-                        onUpdateRepoChange(normalized)
-                        showEditRepoDialog = false
-                        runLiveCheck(normalized, settings.githubUpdateChannel, null)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(onClick = { showEditRepoDialog = false }) {
+                            Text(if (isSw) "Ghairi" else "Cancel")
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = {
+                                val normalized = GithubUpdateChecker.normalizeRepoSlug(repoDraft)
+                                    .ifBlank { GithubUpdateChecker.DEFAULT_GITHUB_REPO }
+                                GithubUpdateChecker.saveGithubToken(context, tokenDraft)
+                                onUpdateRepoChange(normalized)
+                                showEditRepoDialog = false
+                                runLiveCheck(normalized, settings.githubUpdateChannel, null)
+                            },
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text(if (isSw) "Hifadhi na Kagua" else "Save & Check")
+                        }
                     }
-                ) {
-                    Text(if (isSw) "Hifadhi na Kagua" else "Save & Check")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showEditRepoDialog = false }) {
-                    Text(if (isSw) "Ghairi" else "Cancel")
                 }
             }
-        )
+        }
     }
 }

@@ -8,7 +8,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Forward
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CheckCircleOutline
@@ -68,6 +69,11 @@ import com.example.data.MessageDirection
 import com.example.data.MessageReactionEntry
 import com.example.service.ContactsLoader
 import com.example.service.MengiTexNotificationManager
+import com.example.service.SmsLinkDetector
+import com.example.ui.components.MengiLuxuryAccelerate
+import com.example.ui.components.MengiLuxuryDecelerate
+import com.example.ui.components.luxuryVerticalRimBrush
+import com.example.ui.components.premiumBounceClickable
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.OutfitFontFamily
 
@@ -160,6 +166,7 @@ fun InlineMessageHorizontalBar(
     onTogglePinMessage: () -> Unit,
     onCopySpecificText: (String) -> Unit,
     onCallPhoneNumber: (String) -> Unit,
+    onOpenLink: (String) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val s = LocalAppStrings.current
@@ -175,6 +182,9 @@ fun InlineMessageHorizontalBar(
     }
     val detectedOtp = remember(message.body, isSecret) {
         if (isSecret) null else MengiTexNotificationManager.extractOtpCode(message.body)
+    }
+    val detectedLinks = remember(message.body, isSecret) {
+        if (isSecret) emptyList() else SmsLinkDetector.extractLinksFromText(message.body)
     }
 
     val barBg = MaterialTheme.colorScheme.surfaceContainerLowest
@@ -192,9 +202,9 @@ fun InlineMessageHorizontalBar(
         Surface(
             shape = RoundedCornerShape(50),
             color = barBg,
-            border = BorderStroke(1.dp, borderColor.copy(alpha = 0.72f)),
+            border = BorderStroke(1.05.dp, luxuryVerticalRimBrush(highlighted = true)),
             tonalElevation = 0.dp,
-            shadowElevation = 3.dp,
+            shadowElevation = 5.dp,
             modifier = Modifier.testTag("message_hold_pop_view")
         ) {
             Row(
@@ -206,7 +216,6 @@ fun InlineMessageHorizontalBar(
             ) {
                 // Dedicated Emoji Icon Button -> Tap to open ALL emojis
                 Surface(
-                    onClick = { showAllEmojis = !showAllEmojis },
                     shape = RoundedCornerShape(50),
                     color = if (showAllEmojis) {
                         MaterialTheme.colorScheme.primary
@@ -216,15 +225,15 @@ fun InlineMessageHorizontalBar(
                         chipBg
                     },
                     border = BorderStroke(
-                        1.dp,
-                        if (showAllEmojis || currentReaction != null) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
-                        } else {
-                            borderColor.copy(alpha = 0.55f)
-                        }
+                        0.95.dp,
+                        luxuryVerticalRimBrush(highlighted = showAllEmojis || currentReaction != null)
                     ),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(50))
+                        .premiumBounceClickable(pressedScale = 0.93f) {
+                            showAllEmojis = !showAllEmojis
+                        }
                         .testTag("reaction_more_emojis_button")
                 ) {
                     Row(
@@ -275,7 +284,7 @@ fun InlineMessageHorizontalBar(
                             .size(26.dp)
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.errorContainer)
-                            .clickable {
+                            .premiumBounceClickable(pressedScale = 0.9f) {
                                 onRemoveReaction()
                                 onDismiss()
                             }
@@ -319,6 +328,16 @@ fun InlineMessageHorizontalBar(
                         fg = MaterialTheme.colorScheme.onSecondaryContainer,
                         testTag = "pop_call_number_button",
                         onClick = { onCallPhoneNumber(num) }
+                    )
+                }
+                detectedLinks.take(1).forEach { link ->
+                    InlineHorizontalChip(
+                        icon = Icons.AutoMirrored.Filled.OpenInNew,
+                        label = if (isSw) "Fungua Link" else "Open Link",
+                        bg = MaterialTheme.colorScheme.primaryContainer,
+                        fg = MaterialTheme.colorScheme.onPrimaryContainer,
+                        testTag = "pop_open_link_button",
+                        onClick = { onOpenLink(link.openUrl) }
                     )
                 }
 
@@ -418,16 +437,18 @@ fun InlineMessageHorizontalBar(
         // 2. Compact Categorized All-Emojis Tray (opens directly below when Emoji icon is tapped)
         AnimatedVisibility(
             visible = showAllEmojis,
-            enter = expandVertically(tween(140)) + fadeIn(tween(140)),
-            exit = shrinkVertically(tween(100)) + fadeOut(tween(90))
+            enter = expandVertically(tween(110, easing = MengiLuxuryDecelerate)) +
+                fadeIn(tween(105, easing = MengiLuxuryDecelerate)),
+            exit = shrinkVertically(tween(85, easing = MengiLuxuryAccelerate)) +
+                fadeOut(tween(80, easing = MengiLuxuryAccelerate))
         ) {
             val activeCategory = ALL_EMOJI_CATEGORIES.getOrElse(selectedCategoryIdx) { ALL_EMOJI_CATEGORIES.first() }
             Surface(
                 shape = RoundedCornerShape(22.dp),
                 color = barBg,
-                border = BorderStroke(1.dp, borderColor.copy(alpha = 0.72f)),
+                border = BorderStroke(1.05.dp, luxuryVerticalRimBrush(highlighted = true)),
                 tonalElevation = 0.dp,
-                shadowElevation = 4.dp,
+                shadowElevation = 6.dp,
                 modifier = Modifier
                     .widthIn(max = 328.dp)
                     .testTag("message_reaction_emoji_bar")
@@ -447,18 +468,18 @@ fun InlineMessageHorizontalBar(
                         ALL_EMOJI_CATEGORIES.forEachIndexed { idx, cat ->
                             val isSelectedTab = idx == selectedCategoryIdx
                             Surface(
-                                onClick = { selectedCategoryIdx = idx },
                                 shape = RoundedCornerShape(50),
                                 color = if (isSelectedTab) MaterialTheme.colorScheme.primaryContainer else chipBg,
                                 border = BorderStroke(
-                                    1.dp,
-                                    if (isSelectedTab) {
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-                                    } else {
-                                        borderColor.copy(alpha = 0.5f)
-                                    }
+                                    0.9.dp,
+                                    luxuryVerticalRimBrush(highlighted = isSelectedTab)
                                 ),
-                                modifier = Modifier.minimumInteractiveComponentSize()
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(50))
+                                    .premiumBounceClickable(pressedScale = 0.94f) {
+                                        selectedCategoryIdx = idx
+                                    }
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
@@ -505,7 +526,14 @@ fun InlineMessageHorizontalBar(
                                         if (isChosen) MaterialTheme.colorScheme.primaryContainer
                                         else chipBg
                                     )
-                                    .clickable {
+                                    .then(
+                                        if (isChosen) {
+                                            Modifier.border(0.9.dp, luxuryVerticalRimBrush(highlighted = true), CircleShape)
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                                    .premiumBounceClickable(pressedScale = 0.88f) {
                                         onReactEmoji(emoji)
                                         showAllEmojis = false
                                         onDismiss()
@@ -534,12 +562,13 @@ private fun InlineHorizontalChip(
     onClick: () -> Unit
 ) {
     Surface(
-        onClick = onClick,
         shape = RoundedCornerShape(50),
         color = bg,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        border = BorderStroke(0.85.dp, luxuryVerticalRimBrush()),
         modifier = Modifier
             .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(50))
+            .premiumBounceClickable(pressedScale = 0.93f, onClick = onClick)
             .testTag(testTag)
     ) {
         Row(

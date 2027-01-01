@@ -110,14 +110,17 @@ class HiddenVaultLogger(
         }
     }
 
-    fun readAllLogs(maxEntries: Int = 150): List<VaultLogEntry> {
-        if (pendingWriteJobs.isNotEmpty() && Looper.getMainLooper()?.thread != Thread.currentThread()) {
-            runBlocking {
-                withTimeoutOrNull(1_500L) {
-                    pendingWriteJobs.toList().forEach { it.join() }
-                }
+    fun flushPendingWrites(timeoutMs: Long = 2_000L) {
+        if (pendingWriteJobs.isEmpty()) return
+        runBlocking {
+            withTimeoutOrNull(timeoutMs) {
+                pendingWriteJobs.toList().forEach { it.join() }
             }
         }
+    }
+
+    fun readAllLogs(maxEntries: Int = 150): List<VaultLogEntry> {
+        flushPendingWrites(1_500L)
         val allFiles = logsDir.listFiles { f -> f.isFile && f.name.endsWith(".enc") }
             ?.sortedByDescending { it.lastModified() }
             ?: return emptyList()

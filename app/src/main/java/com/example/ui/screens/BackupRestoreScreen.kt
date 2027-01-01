@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -86,14 +87,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.example.cloud.CloudBackupRecord
 import com.example.cloud.GoogleAuthHelper
 import com.example.security.LocalBackupSnapshot
 import com.example.security.PortableBackupCrypto
+import com.example.ui.components.LuxuryPopCardSurface
+import com.example.ui.components.MengiLuxuryAccelerate
+import com.example.ui.components.MengiLuxuryDecelerate
 import com.example.ui.components.PulsingStatusDot
+import com.example.ui.components.luxuryVerticalRimBrush
 import com.example.ui.components.premiumBounceClickable
 import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.theme.OutfitFontFamily
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
@@ -268,7 +276,7 @@ fun BackupRestoreScreen(
                 Surface(
                     shape = RoundedCornerShape(50),
                     color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+                    border = BorderStroke(1.dp, luxuryVerticalRimBrush()),
                     tonalElevation = 0.dp,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -304,13 +312,13 @@ fun BackupRestoreScreen(
                     transitionSpec = {
                         val movingToCloud = targetState == 0
                         (slideInHorizontally(
-                            animationSpec = tween(250, easing = com.example.ui.components.MengiEmphasizedDecelerate),
-                            initialOffsetX = { w -> if (movingToCloud) (w * 0.14f).toInt() else -(w * 0.14f).toInt() }
-                        ) + fadeIn(tween(190))) togetherWith
+                            animationSpec = tween(160, easing = MengiLuxuryDecelerate),
+                            initialOffsetX = { w -> if (movingToCloud) (w * 0.12f).toInt() else -(w * 0.12f).toInt() }
+                        ) + fadeIn(tween(130, easing = MengiLuxuryDecelerate))) togetherWith
                             (slideOutHorizontally(
-                                animationSpec = tween(220, easing = com.example.ui.components.MengiEmphasizedDecelerate),
-                                targetOffsetX = { w -> if (movingToCloud) -(w * 0.14f).toInt() else (w * 0.14f).toInt() }
-                            ) + fadeOut(tween(140))) using SizeTransform(clip = false)
+                                animationSpec = tween(130, easing = MengiLuxuryAccelerate),
+                                targetOffsetX = { w -> if (movingToCloud) -(w * 0.12f).toInt() else (w * 0.12f).toInt() }
+                            ) + fadeOut(tween(100, easing = MengiLuxuryAccelerate))) using SizeTransform(clip = false)
                     },
                     label = "backup_tab_content",
                     modifier = Modifier.weight(1f)
@@ -471,9 +479,9 @@ private fun CloudBackupTabContent(
         ) {
             item {
                 Surface(
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RoundedCornerShape(26.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+                    border = BorderStroke(1.dp, luxuryVerticalRimBrush(highlighted = true)),
                     tonalElevation = 0.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -553,9 +561,9 @@ private fun CloudBackupTabContent(
             // Connected Google Account + Backup Now Card
             item {
                 Surface(
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RoundedCornerShape(26.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+                    border = BorderStroke(1.dp, luxuryVerticalRimBrush(highlighted = true)),
                     tonalElevation = 0.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -685,9 +693,9 @@ private fun CloudBackupTabContent(
                     if (st.items.isEmpty()) {
                         item {
                             Surface(
-                                shape = RoundedCornerShape(22.dp),
+                                shape = RoundedCornerShape(26.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+                                border = BorderStroke(1.dp, luxuryVerticalRimBrush()),
                                 tonalElevation = 0.dp,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -1080,13 +1088,24 @@ private fun BackupSegmentPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val bgColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+        animationSpec = tween(130, easing = MengiLuxuryDecelerate),
+        label = "backup_segment_bg"
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = tween(130, easing = MengiLuxuryDecelerate),
+        label = "backup_segment_fg"
+    )
     Surface(
         shape = RoundedCornerShape(50),
-        color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+        color = bgColor,
+        border = if (selected) BorderStroke(0.9.dp, luxuryVerticalRimBrush(highlighted = true)) else null,
         modifier = modifier
-            .heightIn(min = 44.dp)
+            .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(50))
-            .premiumBounceClickable(onClick = onClick)
+            .premiumBounceClickable(pressedScale = 0.96f, onClick = onClick)
             .testTag(testTag)
     ) {
         Row(
@@ -1097,15 +1116,17 @@ private fun BackupSegmentPill(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = contentColor,
                 modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontFamily = OutfitFontFamily
+                ),
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = contentColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1122,9 +1143,9 @@ private fun BackupMethodCard(
     content: @Composable () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(26.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+        border = BorderStroke(1.dp, luxuryVerticalRimBrush()),
         tonalElevation = 0.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -1136,24 +1157,27 @@ private fun BackupMethodCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                    contentAlignment = Alignment.Center
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(0.85.dp, luxuryVerticalRimBrush(accent = accentColor)),
+                    modifier = Modifier.size(42.dp)
                 ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = accentColor,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontFamily = OutfitFontFamily,
+                        fontWeight = FontWeight.Bold
+                    ),
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -1174,9 +1198,9 @@ private fun CloudBackupItemCard(
     val dateStr = record.createdAt?.toDate()?.let { dateFmt.format(it) } ?: "..."
 
     Surface(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+        border = BorderStroke(1.dp, luxuryVerticalRimBrush()),
         tonalElevation = 0.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -1205,11 +1229,12 @@ private fun CloudBackupItemCard(
                     )
                 }
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    border = BorderStroke(0.75.dp, luxuryVerticalRimBrush(highlighted = true))
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
@@ -1247,7 +1272,7 @@ private fun CloudBackupItemCard(
             ) {
                 FilledTonalButton(
                     onClick = onRestore,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -1279,9 +1304,9 @@ private fun LocalSnapshotRow(
     val dateFmt = remember { SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault()) }
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        border = BorderStroke(1.dp, luxuryVerticalRimBrush()),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -1314,7 +1339,7 @@ private fun LocalSnapshotRow(
             FilledTonalButton(
                 onClick = onRestore,
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                shape = RoundedCornerShape(10.dp)
+                shape = RoundedCornerShape(12.dp)
             ) {
                 Text(s.btnRestore, style = MaterialTheme.typography.labelMedium)
             }
@@ -1343,20 +1368,59 @@ private fun CreateBackupDialog(
     var label by remember { mutableStateOf(defaultName) }
     var passphrase by remember { mutableStateOf("") }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = 0.dp,
-        icon = { Icon(Icons.Filled.EnhancedEncryption, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-        title = { Text(s.backupDialogCreateTitle) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        LuxuryPopCardSurface(
+            shape = RoundedCornerShape(28.dp),
+            highlighted = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 420.dp)
+                .padding(horizontal = 20.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        border = BorderStroke(0.9.dp, luxuryVerticalRimBrush(highlighted = true)),
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Filled.EnhancedEncryption,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+                    Text(
+                        text = s.backupDialogCreateTitle,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontFamily = OutfitFontFamily,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
                 if (needsLabel) {
                     OutlinedTextField(
                         value = label,
                         onValueChange = { label = it.take(100) },
                         label = { Text(s.backupDialogLabelField) },
                         singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -1366,6 +1430,7 @@ private fun CreateBackupDialog(
                     label = { Text(s.backupDialogPassField) },
                     visualTransformation = PasswordVisualTransformation(),
                     singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
                 if (s.backupDialogPassHint.isNotBlank()) {
@@ -1375,20 +1440,24 @@ private fun CreateBackupDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = onDismiss) { Text(s.btnCancel) }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = { onConfirm(label.trim().ifEmpty { defaultName }, passphrase) },
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.testTag("backup_dialog_confirm_create")
+                    ) {
+                        Text(s.backupBtnConfirmBackup)
+                    }
+                }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onConfirm(label.trim().ifEmpty { defaultName }, passphrase) },
-                modifier = Modifier.testTag("backup_dialog_confirm_create")
-            ) {
-                Text(s.backupBtnConfirmBackup)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(s.btnCancel) }
         }
-    )
+    }
 }
 
 @Composable
@@ -1402,14 +1471,52 @@ private fun RestoreBackupDialog(
     var passphrase by remember { mutableStateOf("") }
     var replaceExisting by remember { mutableStateOf(false) }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = 0.dp,
-        icon = { Icon(Icons.Filled.Restore, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-        title = { Text("${s.backupDialogRestoreTitle} • $sourceLabel") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        LuxuryPopCardSurface(
+            shape = RoundedCornerShape(28.dp),
+            highlighted = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 440.dp)
+                .padding(horizontal = 20.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        border = BorderStroke(0.9.dp, luxuryVerticalRimBrush(highlighted = true)),
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Filled.Restore,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+                    Text(
+                        text = "${s.backupDialogRestoreTitle} • $sourceLabel",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontFamily = OutfitFontFamily,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
                 if (requiresPassphrase) {
                     OutlinedTextField(
                         value = passphrase,
@@ -1417,15 +1524,19 @@ private fun RestoreBackupDialog(
                         label = { Text(s.backupDialogRestorePassLabel) },
                         visualTransformation = PasswordVisualTransformation(),
                         singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
                 Surface(
-                    onClick = { replaceExisting = false },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = if (!replaceExisting) MaterialTheme.colorScheme.primaryContainer
                     else MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.fillMaxWidth()
+                    border = BorderStroke(1.dp, luxuryVerticalRimBrush(highlighted = !replaceExisting)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .premiumBounceClickable(pressedScale = 0.98f) { replaceExisting = false }
                 ) {
                     Row(
                         modifier = Modifier.padding(10.dp),
@@ -1445,11 +1556,20 @@ private fun RestoreBackupDialog(
                     }
                 }
                 Surface(
-                    onClick = { replaceExisting = true },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = if (replaceExisting) MaterialTheme.colorScheme.errorContainer
                     else MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.fillMaxWidth()
+                    border = BorderStroke(
+                        1.dp,
+                        luxuryVerticalRimBrush(
+                            highlighted = replaceExisting,
+                            accent = MaterialTheme.colorScheme.error
+                        )
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .premiumBounceClickable(pressedScale = 0.98f) { replaceExisting = true }
                 ) {
                     Row(
                         modifier = Modifier.padding(10.dp),
@@ -1468,21 +1588,25 @@ private fun RestoreBackupDialog(
                         }
                     }
                 }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = onDismiss) { Text(s.btnCancel) }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = { onConfirm(passphrase, replaceExisting) },
+                        enabled = !requiresPassphrase || passphrase.isNotBlank(),
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.testTag("backup_dialog_confirm_restore")
+                    ) {
+                        Text(s.backupBtnConfirmRestore)
+                    }
+                }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onConfirm(passphrase, replaceExisting) },
-                enabled = !requiresPassphrase || passphrase.isNotBlank(),
-                modifier = Modifier.testTag("backup_dialog_confirm_restore")
-            ) {
-                Text(s.backupBtnConfirmRestore)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(s.btnCancel) }
         }
-    )
+    }
 }
 
 @Composable
@@ -1493,30 +1617,56 @@ private fun RenameBackupDialog(
 ) {
     val s = LocalAppStrings.current
     var text by remember { mutableStateOf(currentLabel) }
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = 0.dp,
-        title = { Text(s.backupRenameTitle) },
-        text = {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it.take(100) },
-                label = { Text(s.backupRenameLabel) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-        },
-        confirmButton = {
-            Button(
-                onClick = { if (text.isNotBlank()) onConfirm(text.trim()) },
-                enabled = text.isNotBlank()
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        LuxuryPopCardSurface(
+            shape = RoundedCornerShape(28.dp),
+            highlighted = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 420.dp)
+                .padding(horizontal = 20.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(s.btnSaveAes)
+                Text(
+                    text = s.backupRenameTitle,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = OutfitFontFamily,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it.take(100) },
+                    label = { Text(s.backupRenameLabel) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = onDismiss) { Text(s.btnCancel) }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = { if (text.isNotBlank()) onConfirm(text.trim()) },
+                        enabled = text.isNotBlank(),
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text(s.btnSaveAes)
+                    }
+                }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(s.btnCancel) }
         }
-    )
+    }
 }

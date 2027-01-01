@@ -1,14 +1,11 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -114,7 +111,7 @@ fun SecurityDrawerContent(
 
     val chevronRotation by animateFloatAsState(
         targetValue = if (securityLevelExpanded) 180f else 0f,
-        animationSpec = MengiMotion.spatialSilk(),
+        animationSpec = MengiMotion.spatialFast(),
         label = "drawer_sec_chevron"
     )
 
@@ -127,9 +124,9 @@ fun SecurityDrawerContent(
         shape = popShape,
         color = drawerSolidBg,
         contentColor = drawerTitleColor,
-        border = BorderStroke(0.9.dp, drawerCardBorder.copy(alpha = if (isDark) 0.85f else 0.78f)),
+        border = BorderStroke(1.05.dp, luxuryVerticalRimBrush(highlighted = true)),
         tonalElevation = 0.dp,
-        shadowElevation = if (isDark) 8.dp else 10.dp
+        shadowElevation = if (isDark) 10.dp else 12.dp
     ) {
         Column(
             modifier = Modifier
@@ -143,13 +140,13 @@ fun SecurityDrawerContent(
             Surface(
                 shape = heroShape,
                 color = MaterialTheme.colorScheme.primaryContainer,
-                border = BorderStroke(0.85.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)),
+                border = BorderStroke(0.95.dp, luxuryVerticalRimBrush(highlighted = true)),
                 tonalElevation = 0.dp,
                 shadowElevation = 0.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp)
-                    .luxuryEntrance(index = 0, stepDelayMs = 34L, initialTranslationY = 16f, initialScale = 0.96f)
+                    .luxuryEntrance(index = 0, stepDelayMs = 14L, initialTranslationY = 12f, initialScale = 0.97f)
             ) {
                 Row(
                     modifier = Modifier
@@ -228,19 +225,21 @@ fun SecurityDrawerContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp)
-                    .luxuryEntrance(index = 1, stepDelayMs = 34L, initialTranslationY = 18f, initialScale = 0.96f),
+                    .luxuryEntrance(index = 1, stepDelayMs = 14L, initialTranslationY = 12f, initialScale = 0.97f),
                 shape = RoundedCornerShape(24.dp),
                 color = drawerCardBg,
-                border = BorderStroke(0.85.dp, drawerCardBorder.copy(alpha = if (isDark) 0.88f else 0.84f)),
+                border = BorderStroke(1.dp, luxuryVerticalRimBrush(highlighted = securityLevelExpanded)),
                 tonalElevation = 0.dp,
-                shadowElevation = if (isDark) 0.dp else 3.dp
+                shadowElevation = if (isDark) 2.dp else 4.dp
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .clickable { securityLevelExpanded = !securityLevelExpanded }
+                            .premiumBounceClickable(pressedScale = 0.985f) {
+                                securityLevelExpanded = !securityLevelExpanded
+                            }
                             .padding(vertical = 2.dp)
                             .testTag("drawer_security_level_toggle"),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -255,7 +254,8 @@ fun SecurityDrawerContent(
                                 modifier = Modifier
                                     .size(40.dp)
                                     .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                    .background(MaterialTheme.colorScheme.primaryContainer)
+                                    .border(0.75.dp, luxuryVerticalRimBrush(), CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
@@ -334,7 +334,7 @@ fun SecurityDrawerContent(
                                     val segColor = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh
                                     val segHeight by animateDpAsState(
                                         targetValue = if (active) 5.5.dp else 3.5.dp,
-                                        animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium),
+                                        animationSpec = MengiMotion.spatialBouncy(),
                                         label = "seg_height_$seg"
                                     )
                                     Box(
@@ -476,17 +476,17 @@ fun SecurityDrawerContent(
                 shape = RoundedCornerShape(24.dp),
                 color = drawerCardBg,
                 border = BorderStroke(
-                    if (hasUpgradeAvailable) 1.15.dp else 0.85.dp,
-                    if (hasUpgradeAvailable) updateAccent.copy(alpha = 0.60f) else drawerCardBorder.copy(alpha = if (isDark) 0.88f else 0.84f)
+                    if (hasUpgradeAvailable) 1.15.dp else 1.dp,
+                    luxuryVerticalRimBrush(highlighted = hasUpgradeAvailable, accent = updateAccent)
                 ),
                 tonalElevation = 0.dp,
-                shadowElevation = if (isDark) 0.dp else 3.dp,
+                shadowElevation = if (isDark) 2.dp else 4.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp)
-                    .luxuryEntrance(index = 4, stepDelayMs = 34L, initialTranslationY = 20f, initialScale = 0.96f)
+                    .luxuryEntrance(index = 4, stepDelayMs = 14L, initialTranslationY = 12f, initialScale = 0.97f)
                     .clip(RoundedCornerShape(24.dp))
-                    .premiumBounceClickable {
+                    .premiumBounceClickable(pressedScale = 0.978f) {
                         onNavigateDestination(DrawerDestination.UPGRADE)
                     }
                     .testTag("drawer_upgrade_button")
@@ -589,7 +589,7 @@ private fun DrawerGroupCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp)
-            .luxuryEntrance(index = entranceIndex, stepDelayMs = 34L, initialTranslationY = 18f, initialScale = 0.96f),
+            .luxuryEntrance(index = entranceIndex, stepDelayMs = 14L, initialTranslationY = 12f, initialScale = 0.97f),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         DrawerSectionHeader(title)
@@ -598,9 +598,9 @@ private fun DrawerGroupCard(
         Surface(
             shape = groupShape,
             color = cardBg,
-            border = BorderStroke(0.85.dp, borderColor.copy(alpha = if (isDark) 0.88f else 0.84f)),
+            border = BorderStroke(1.dp, luxuryVerticalRimBrush()),
             tonalElevation = 0.dp,
-            shadowElevation = if (isDark) 0.dp else 3.dp,
+            shadowElevation = if (isDark) 2.dp else 4.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(groupShape)
@@ -651,7 +651,8 @@ private fun DrawerActionTile(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f)),
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f))
+                    .border(0.75.dp, luxuryVerticalRimBrush(), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(

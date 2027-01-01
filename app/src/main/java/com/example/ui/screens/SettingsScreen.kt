@@ -2,9 +2,11 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -89,6 +91,7 @@ import com.example.service.GithubUpdateChannel
 import com.example.service.MengiCallBridge
 import com.example.system.DevicePerformanceEngine
 import com.example.system.DevicePerformanceProfile
+import com.example.ui.components.MengiLuxuryDecelerate
 import com.example.ui.components.OneUi85SubScreenHeader
 import com.example.ui.components.SettingsActionRow
 import com.example.ui.components.SettingsCategoryHeader
@@ -99,8 +102,10 @@ import com.example.ui.components.SettingsRowDivider
 import com.example.ui.components.SettingsToggleRow
 import com.example.ui.components.StaggeredEntrance
 import com.example.ui.components.SystemUpgradeAllState
+import com.example.ui.components.luxuryVerticalRimBrush
 import com.example.ui.components.mengiExpandEnter
 import com.example.ui.components.mengiExpandExit
+import com.example.ui.components.premiumBounceClickable
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -260,21 +265,33 @@ fun SettingsScreen(
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(16.dp))
                                         .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                        .border(0.85.dp, luxuryVerticalRimBrush(), RoundedCornerShape(16.dp))
                                         .padding(4.dp),
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     themeOptions.forEach { (mode, label, tag) ->
                                         val selected = settings.themeMode == mode
+                                        val tabBg by animateColorAsState(
+                                            targetValue = if (selected) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.surfaceContainerLow,
+                                            animationSpec = tween(130, easing = MengiLuxuryDecelerate),
+                                            label = "theme_tab_bg_$tag"
+                                        )
+                                        val tabFg by animateColorAsState(
+                                            targetValue = if (selected) MaterialTheme.colorScheme.onPrimary
+                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            animationSpec = tween(130, easing = MengiLuxuryDecelerate),
+                                            label = "theme_tab_fg_$tag"
+                                        )
                                         Box(
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .heightIn(min = 44.dp)
+                                                .heightIn(min = 48.dp)
                                                 .clip(RoundedCornerShape(12.dp))
-                                                .background(
-                                                    if (selected) MaterialTheme.colorScheme.primary
-                                                    else MaterialTheme.colorScheme.surfaceContainerLow
-                                                )
-                                                .clickable { onThemeModeChange(mode) }
+                                                .background(tabBg)
+                                                .premiumBounceClickable(pressedScale = 0.96f) {
+                                                    onThemeModeChange(mode)
+                                                }
                                                 .testTag(tag),
                                             contentAlignment = Alignment.Center
                                         ) {
@@ -284,8 +301,7 @@ fun SettingsScreen(
                                                 fontSize = 12.5.sp,
                                                 lineHeight = 15.sp,
                                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                                color = if (selected) MaterialTheme.colorScheme.onPrimary
-                                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                color = tabFg,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                                 textAlign = TextAlign.Center,
@@ -323,6 +339,7 @@ fun SettingsScreen(
                                         .padding(start = 14.dp, end = 14.dp, bottom = 14.dp)
                                         .clip(RoundedCornerShape(16.dp))
                                         .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                        .border(0.8.dp, luxuryVerticalRimBrush(), RoundedCornerShape(16.dp))
                                         .padding(horizontal = 12.dp, vertical = 10.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
@@ -340,6 +357,7 @@ fun SettingsScreen(
                                                 } else {
                                                     MaterialTheme.colorScheme.surfaceContainerHigh
                                                 },
+                                                border = BorderStroke(0.85.dp, luxuryVerticalRimBrush(highlighted = selected)),
                                                 modifier = Modifier
                                                     .weight(1f)
                                                     .minimumInteractiveComponentSize()
@@ -420,6 +438,7 @@ fun SettingsScreen(
                                         .padding(start = 14.dp, end = 14.dp, bottom = 14.dp)
                                         .clip(RoundedCornerShape(16.dp))
                                         .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                        .border(0.8.dp, luxuryVerticalRimBrush(), RoundedCornerShape(16.dp))
                                         .padding(horizontal = 12.dp, vertical = 12.dp),
                                     verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
@@ -533,6 +552,7 @@ fun SettingsScreen(
                                             onClick = { onChatSizeScaleChange(1.0f) },
                                             shape = RoundedCornerShape(50),
                                             color = MaterialTheme.colorScheme.primaryContainer,
+                                            border = BorderStroke(0.85.dp, luxuryVerticalRimBrush(highlighted = true)),
                                             modifier = Modifier
                                                 .minimumInteractiveComponentSize()
                                                 .testTag("settings_chat_size_reset_button")
@@ -589,21 +609,33 @@ fun SettingsScreen(
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(16.dp))
                                         .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                        .border(0.85.dp, luxuryVerticalRimBrush(), RoundedCornerShape(16.dp))
                                         .padding(4.dp),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     AppLanguage.entries.forEach { lang ->
                                         val selected = settings.language == lang
+                                        val langBg by animateColorAsState(
+                                            targetValue = if (selected) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.surfaceContainerLow,
+                                            animationSpec = tween(130, easing = MengiLuxuryDecelerate),
+                                            label = "lang_tab_bg_${lang.code}"
+                                        )
+                                        val langFg by animateColorAsState(
+                                            targetValue = if (selected) MaterialTheme.colorScheme.onPrimary
+                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            animationSpec = tween(130, easing = MengiLuxuryDecelerate),
+                                            label = "lang_tab_fg_${lang.code}"
+                                        )
                                         Row(
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .heightIn(min = 42.dp)
+                                                .heightIn(min = 48.dp)
                                                 .clip(RoundedCornerShape(12.dp))
-                                                .background(
-                                                    if (selected) MaterialTheme.colorScheme.primary
-                                                    else MaterialTheme.colorScheme.surfaceContainerLow
-                                                )
-                                                .clickable { onLanguageChange(lang) }
+                                                .background(langBg)
+                                                .premiumBounceClickable(pressedScale = 0.96f) {
+                                                    onLanguageChange(lang)
+                                                }
                                                 .testTag("settings_lang_${lang.code}"),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.Center
@@ -612,7 +644,7 @@ fun SettingsScreen(
                                                 Icon(
                                                     imageVector = Icons.Filled.Check,
                                                     contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                                    tint = langFg,
                                                     modifier = Modifier.size(16.dp)
                                                 )
                                                 Spacer(modifier = Modifier.width(6.dp))
@@ -622,8 +654,7 @@ fun SettingsScreen(
                                                 fontFamily = OutfitFontFamily,
                                                 fontSize = 13.5.sp,
                                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                                color = if (selected) MaterialTheme.colorScheme.onPrimary
-                                                else MaterialTheme.colorScheme.onSurfaceVariant
+                                                color = langFg
                                             )
                                         }
                                     }
@@ -799,6 +830,7 @@ fun SettingsScreen(
                                         .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
                                         .clip(RoundedCornerShape(16.dp))
                                         .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                        .border(0.8.dp, luxuryVerticalRimBrush(), RoundedCornerShape(16.dp))
                                 ) {
                                     SettingsToggleRow(
                                         icon = Icons.AutoMirrored.Filled.Chat,

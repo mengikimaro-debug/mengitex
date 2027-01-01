@@ -107,8 +107,10 @@ import com.example.service.GithubUpdateChannel
 import com.example.service.GithubUpdateCheckResult
 import com.example.service.GithubUpdateChecker
 import com.example.service.PackageInstallSessionEvent
+import com.example.ui.components.MengiLuxuryDecelerate
 import com.example.ui.components.SystemUpgradeAllState
 import com.example.ui.components.UpgradeOrbitalCore
+import com.example.ui.components.luxuryVerticalRimBrush
 import com.example.ui.components.premiumBounceClickable
 import com.example.ui.i18n.AppLanguage
 import kotlinx.coroutines.Dispatchers
@@ -708,11 +710,11 @@ fun GithubUpdateSectionContent(
         // =====================================================================
         val cardAccent = if (isNewerAvailable) tertiaryColor else primaryColor
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(26.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             border = BorderStroke(
-                1.dp,
-                if (isNewerAvailable) cardAccent.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant
+                1.05.dp,
+                luxuryVerticalRimBrush(highlighted = isNewerAvailable, accent = cardAccent)
             ),
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
@@ -745,12 +747,12 @@ fun GithubUpdateSectionContent(
                             Surface(
                                 shape = RoundedCornerShape(50),
                                 color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                border = BorderStroke(1.dp, luxuryVerticalRimBrush(highlighted = isNewerAvailable, accent = cardAccent)),
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
                                     .heightIn(min = 32.dp)
                                     .clip(RoundedCornerShape(50))
-                                    .premiumBounceClickable(onClick = onOpenUpgradeCenter)
+                                    .premiumBounceClickable(pressedScale = 0.95f, onClick = onOpenUpgradeCenter)
                                     .testTag("settings_github_open_hub_button")
                             ) {
                                 Row(
@@ -1044,7 +1046,7 @@ fun GithubUpdateSectionContent(
                         Surface(
                             shape = RoundedCornerShape(50),
                             color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                            border = BorderStroke(1.dp, luxuryVerticalRimBrush())
                         ) {
                             Row(
                                 modifier = Modifier.padding(3.dp),
@@ -1058,10 +1060,12 @@ fun GithubUpdateSectionContent(
                                     val selected = settings.githubUpdateChannel == ch
                                     val bg by animateColorAsState(
                                         targetValue = if (selected) primaryContainer else Color.Transparent,
+                                        animationSpec = tween(130, easing = MengiLuxuryDecelerate),
                                         label = "gh_sec_ch_bg_${ch.name}"
                                     )
                                     val fg by animateColorAsState(
                                         targetValue = if (selected) onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        animationSpec = tween(130, easing = MengiLuxuryDecelerate),
                                         label = "gh_sec_ch_fg_${ch.name}"
                                     )
                                     Box(
@@ -1070,7 +1074,7 @@ fun GithubUpdateSectionContent(
                                             .heightIn(min = 32.dp)
                                             .clip(RoundedCornerShape(50))
                                             .background(bg)
-                                            .clickable {
+                                            .premiumBounceClickable(pressedScale = 0.94f) {
                                                 onUpdateChannelChange(ch)
                                                 runLiveCheck(settings.githubUpdateRepo, ch)
                                             }
@@ -1093,10 +1097,12 @@ fun GithubUpdateSectionContent(
                         val autoOn = settings.githubAutoCheckUpdates
                         val autoBg by animateColorAsState(
                             targetValue = if (autoOn) primaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
+                            animationSpec = tween(130, easing = MengiLuxuryDecelerate),
                             label = "gh_sec_auto_bg"
                         )
                         val autoFg by animateColorAsState(
                             targetValue = if (autoOn) onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                            animationSpec = tween(130, easing = MengiLuxuryDecelerate),
                             label = "gh_sec_auto_fg"
                         )
                         Surface(
@@ -1104,13 +1110,13 @@ fun GithubUpdateSectionContent(
                             color = autoBg,
                             border = BorderStroke(
                                 1.dp,
-                                if (autoOn) primaryColor.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outlineVariant
+                                luxuryVerticalRimBrush(highlighted = autoOn, accent = primaryColor)
                             ),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .heightIn(min = 32.dp)
                                 .clip(RoundedCornerShape(50))
-                                .premiumBounceClickable { onAutoCheckChange(!autoOn) }
+                                .premiumBounceClickable(pressedScale = 0.95f) { onAutoCheckChange(!autoOn) }
                                 .testTag("settings_github_auto_check_switch")
                         ) {
                             Row(
@@ -1141,10 +1147,12 @@ fun GithubUpdateSectionContent(
                         Surface(
                             shape = RoundedCornerShape(50),
                             color = if (notesExpanded) primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                            border = BorderStroke(0.9.dp, luxuryVerticalRimBrush(highlighted = notesExpanded)),
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .heightIn(min = 30.dp)
                                 .clip(RoundedCornerShape(50))
-                                .clickable { notesExpanded = !notesExpanded }
+                                .premiumBounceClickable(pressedScale = 0.95f) { notesExpanded = !notesExpanded }
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
@@ -1286,8 +1294,9 @@ fun GithubUpdateSectionContent(
             exit = com.example.ui.components.mengiExpandExit()
         ) {
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, luxuryVerticalRimBrush()),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(

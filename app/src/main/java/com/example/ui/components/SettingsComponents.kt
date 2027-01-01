@@ -1,13 +1,11 @@
 package com.example.ui.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -79,18 +77,17 @@ fun SettingsGroupCard(
     val isDark = LocalIsDarkTheme.current
     val colorScheme = MaterialTheme.colorScheme
     val cardBg = if (isDark) {
-        lerp(colorScheme.surface, colorScheme.surfaceContainerLow, 0.72f)
+        lerp(colorScheme.surface, colorScheme.surfaceContainerLow, 0.76f)
     } else {
-        lerp(colorScheme.surface, Color.White, 0.92f)
+        lerp(colorScheme.surface, Color.White, 0.94f)
     }
-    val cardBorder = colorScheme.outlineVariant.copy(alpha = if (isDark) 0.88f else 0.84f)
 
     Surface(
         shape = RoundedCornerShape(26.dp),
         color = cardBg,
-        border = BorderStroke(0.85.dp, cardBorder),
+        border = BorderStroke(1.dp, luxuryVerticalRimBrush()),
         tonalElevation = 0.dp,
-        shadowElevation = if (isDark) 0.dp else 3.dp,
+        shadowElevation = if (isDark) 2.dp else 4.dp,
         modifier = modifier.fillMaxWidth()
     ) {
         Column(
@@ -127,12 +124,12 @@ fun SettingsIconBadge(
     val isDark = LocalIsDarkTheme.current
     val animatedBg by animateColorAsState(
         targetValue = containerColor,
-        animationSpec = tween(220, easing = MengiLuxuryDecelerate),
+        animationSpec = tween(130, easing = MengiLuxuryDecelerate),
         label = "settings_badge_bg"
     )
     val animatedTint by animateColorAsState(
         targetValue = tint,
-        animationSpec = tween(220, easing = MengiLuxuryDecelerate),
+        animationSpec = tween(130, easing = MengiLuxuryDecelerate),
         label = "settings_badge_tint"
     )
     Box(
@@ -297,7 +294,8 @@ fun SettingsActionRow(
             if (!badgeText.isNullOrBlank()) {
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(0.75.dp, luxuryVerticalRimBrush())
                 ) {
                     Text(
                         text = badgeText,
@@ -341,7 +339,7 @@ fun SettingsExpandableRow(
 ) {
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = MengiMotion.spatialSilk(),
+        animationSpec = MengiMotion.spatialFast(),
         label = "settings_expand_chevron"
     )
     Row(
@@ -389,7 +387,8 @@ fun SettingsExpandableRow(
         if (!badgeText.isNullOrBlank()) {
             Surface(
                 shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.surfaceContainerLow
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(0.75.dp, luxuryVerticalRimBrush())
             ) {
                 Text(
                     text = badgeText,

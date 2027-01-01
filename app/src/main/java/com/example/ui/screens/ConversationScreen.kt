@@ -17,17 +17,20 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import com.example.ui.components.ComposerDetectedLinkBanner
 import com.example.ui.components.LUXURY_COMPOSER_HEIGHT
+import com.example.ui.components.LinkHighlightVisualTransformation
 import com.example.ui.components.LuxuryActionMode
 import com.example.ui.components.LuxuryComposerActionButton
 import com.example.ui.components.LuxuryComposerCapsule
 import com.example.ui.components.LuxuryComposerLeadingOrb
-import com.example.ui.components.LuxuryFloatingSimRail
 import com.example.ui.components.LuxurySimSwitchPopup
 import com.example.ui.components.MengiLuxuryAccelerate
 import com.example.ui.components.MengiLuxuryDecelerate
 import com.example.ui.components.MengiMotion
 import com.example.ui.components.luxuryComposerBackdrop
+import com.example.ui.components.luxuryVerticalRimBrush
+import com.example.ui.components.premiumBounceClickable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -64,6 +67,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Forward
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AllInclusive
@@ -83,6 +87,7 @@ import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MarkChatUnread
@@ -176,8 +181,10 @@ import com.example.data.MessageStatus
 import com.example.security.SecuritySettings
 import com.example.security.VaultCryptoManager
 import com.example.service.ContactsLoader
+import com.example.service.DetectedLinkSpan
 import com.example.service.DetectedSimCard
 import com.example.service.SmsDispatchManager
+import com.example.service.SmsLinkDetector
 import com.example.service.VoiceDictationHelper
 import com.example.ui.components.MengiStandardEasing
 import com.example.ui.components.PulsingStatusDot
@@ -348,6 +355,7 @@ fun ConversationScreen(
     var activeSearchMatchIndex by remember(normPhone) { mutableIntStateOf(0) }
     var forwardingMessageBody by remember { mutableStateOf<String?>(null) }
     var activePhoneSheetTarget by remember { mutableStateOf<String?>(null) }
+    var activeLinkSheetTarget by remember { mutableStateOf<DetectedLinkSpan?>(null) }
     var partialCopyTargetMessage by remember { mutableStateOf<DecryptedSmsMessage?>(null) }
     var showKeystoreSecurityDialog by remember { mutableStateOf(false) }
     val chatKeystoreFingerprint = remember(normPhone) {
@@ -595,6 +603,15 @@ fun ConversationScreen(
         }
         runCatching {
             context.startActivity(Intent.createChooser(shareIntent, s.convActionShare))
+        }
+    }
+
+    val openLinkSafe: (String) -> Unit = { url ->
+        if (!SmsLinkDetector.openLinkExternally(context, url)) {
+            onShowMessage(
+                if (settings.language == AppLanguage.SW) "Hakuna browser iliyopatikana kufungua link hii."
+                else "No browser app found to open this link."
+            )
         }
     }
 
@@ -977,12 +994,34 @@ fun ConversationScreen(
                                 DropdownMenu(
                                     expanded = showHeaderMoreMenu,
                                     onDismissRequest = { showHeaderMoreMenu = false },
-                                    containerColor = chatInputBg
+                                    containerColor = chatInputBg,
+                                    shape = RoundedCornerShape(22.dp),
+                                    border = BorderStroke(1.dp, luxuryVerticalRimBrush(highlighted = true)),
+                                    shadowElevation = 8.dp
                                 ) {
                                     DropdownMenuItem(
-                                        text = { Text(s.convProfileSearch) },
+                                        text = {
+                                            Text(
+                                                s.convProfileSearch,
+                                                fontFamily = OutfitFontFamily,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                        },
                                         leadingIcon = {
-                                            Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(19.dp))
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(30.dp)
+                                                    .clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    Icons.Filled.Search,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
                                         },
                                         onClick = {
                                             showHeaderMoreMenu = false
@@ -993,21 +1032,32 @@ fun ConversationScreen(
                                     DropdownMenuItem(
                                         text = {
                                             Text(
-                                                if (isSw) {
+                                                text = if (isSw) {
                                                     if (isChatPinned) "Ondoa bandiko" else "Bandika juu"
                                                 } else {
                                                     if (isChatPinned) "Unpin chat" else "Pin chat"
-                                                }
+                                                },
+                                                fontFamily = OutfitFontFamily,
+                                                fontWeight = FontWeight.Medium
                                             )
                                         },
                                         leadingIcon = {
-                                            Icon(
-                                                imageVector = if (isChatPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-                                                contentDescription = null,
+                                            Box(
                                                 modifier = Modifier
-                                                    .size(19.dp)
-                                                    .rotate(45f)
-                                            )
+                                                    .size(30.dp)
+                                                    .clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.surfaceContainerLow),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (isChatPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier
+                                                        .size(16.dp)
+                                                        .rotate(45f)
+                                                )
+                                            }
                                         },
                                         onClick = {
                                             showHeaderMoreMenu = false
@@ -1021,11 +1071,26 @@ fun ConversationScreen(
                                         DropdownMenuItem(
                                             text = {
                                                 Text(
-                                                    if (isSw) "Badili kwenda SIM ${nextSim.slotIndex}" else "Switch to SIM ${nextSim.slotIndex}"
+                                                    text = if (isSw) "Badili kwenda SIM ${nextSim.slotIndex}" else "Switch to SIM ${nextSim.slotIndex}",
+                                                    fontFamily = OutfitFontFamily,
+                                                    fontWeight = FontWeight.Medium
                                                 )
                                             },
                                             leadingIcon = {
-                                                Icon(Icons.Filled.SimCard, contentDescription = null, modifier = Modifier.size(19.dp))
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(30.dp)
+                                                        .clip(CircleShape)
+                                                        .background(MaterialTheme.colorScheme.secondaryContainer),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        Icons.Filled.SimCard,
+                                                        contentDescription = null,
+                                                        tint = MaterialTheme.colorScheme.secondary,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                }
                                             },
                                             onClick = {
                                                 showHeaderMoreMenu = false
@@ -1040,10 +1105,27 @@ fun ConversationScreen(
                                             } else {
                                                 if (isSw) "Imezimwa" else "Off"
                                             }
-                                            Text("${s.settingsDeliveryReportTitle} ($stateLabel)")
+                                            Text(
+                                                "${s.settingsDeliveryReportTitle} ($stateLabel)",
+                                                fontFamily = OutfitFontFamily,
+                                                fontWeight = FontWeight.Medium
+                                            )
                                         },
                                         leadingIcon = {
-                                            Icon(Icons.Filled.DoneAll, contentDescription = null, modifier = Modifier.size(19.dp))
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(30.dp)
+                                                    .clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.surfaceContainerLow),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    Icons.Filled.DoneAll,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
                                         },
                                         onClick = {
                                             showHeaderMoreMenu = false
@@ -1051,9 +1133,28 @@ fun ConversationScreen(
                                         }
                                     )
                                     DropdownMenuItem(
-                                        text = { Text(s.convProfileTitle) },
+                                        text = {
+                                            Text(
+                                                s.convProfileTitle,
+                                                fontFamily = OutfitFontFamily,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                        },
                                         leadingIcon = {
-                                            Icon(Icons.Filled.Info, contentDescription = null, modifier = Modifier.size(19.dp))
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(30.dp)
+                                                    .clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.surfaceContainerLow),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    Icons.Filled.Info,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onSurface,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
                                         },
                                         onClick = {
                                             showHeaderMoreMenu = false
@@ -1062,10 +1163,27 @@ fun ConversationScreen(
                                     )
                                     DropdownMenuItem(
                                         text = {
-                                            Text(if (isSw) "Usalama wa ujumbe" else "Encryption info")
+                                            Text(
+                                                if (isSw) "Usalama wa ujumbe" else "Encryption info",
+                                                fontFamily = OutfitFontFamily,
+                                                fontWeight = FontWeight.Medium
+                                            )
                                         },
                                         leadingIcon = {
-                                            Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(19.dp))
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(30.dp)
+                                                    .clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    Icons.Filled.Lock,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
                                         },
                                         onClick = {
                                             showHeaderMoreMenu = false
@@ -1099,11 +1217,13 @@ fun ConversationScreen(
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    border = BorderStroke(1.dp, luxuryVerticalRimBrush(highlighted = true)),
+                    shadowElevation = 3.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 14.dp, vertical = 5.dp)
                         .clip(RoundedCornerShape(18.dp))
-                        .clickable {
+                        .premiumBounceClickable(pressedScale = 0.985f) {
                             val targetIndex = reversedTimelineItems.indexOfFirst {
                                 it is ChatTimelineItem.MessageRow && it.message.id == currentPinnedMsg.id
                             }
@@ -1182,9 +1302,7 @@ fun ConversationScreen(
                         }
                         IconButton(
                             onClick = { onUnpinMessage(currentPinnedMsg.id) },
-                            modifier = Modifier
-                                .size(40.dp)
-                                .testTag("conversation_unpin_sms_banner_button")
+                            modifier = Modifier.testTag("conversation_unpin_sms_banner_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Close,
@@ -1608,6 +1726,15 @@ fun ConversationScreen(
                                         onOpenPhoneNumberOptions = { num ->
                                             activePhoneSheetTarget = num
                                         },
+                                        onOpenLink = { linkUrl ->
+                                            openLinkSafe(linkUrl)
+                                        },
+                                        onCopyLink = { linkUrl ->
+                                            copyMessageBody(linkUrl)
+                                        },
+                                        onOpenLinkOptions = { linkSpan ->
+                                            activeLinkSheetTarget = linkSpan
+                                        },
                                         onRetryMessage = { msg, forceSms ->
                                             onRetryFailedMessage(msg, forceSms)
                                         }
@@ -1682,6 +1809,10 @@ fun ConversationScreen(
                                             onCallPhoneNumber = { num ->
                                                 activePopMessage = null
                                                 com.example.service.MengiCallBridge.launchCall(context, num, contactName)
+                                            },
+                                            onOpenLink = { linkUrl ->
+                                                activePopMessage = null
+                                                openLinkSafe(linkUrl)
                                             },
                                             onDismiss = { activePopMessage = null }
                                         )
@@ -1947,7 +2078,8 @@ fun ConversationScreen(
             val composerPillFg = MaterialTheme.colorScheme.onSurface
             val composerPillHint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
             val canSend = draftText.isNotBlank() || pendingAttachment != null
-            val showTopUtilityRow = detectedSims.size > 1 || isSecretBurnArmed || draftText.length >= 120
+            val draftLinks = remember(draftText) { SmsLinkDetector.extractLinksFromText(draftText) }
+            val showTopUtilityRow = isSecretBurnArmed || draftText.length >= 120
 
             Column(
                 modifier = Modifier
@@ -1956,109 +2088,109 @@ fun ConversationScreen(
                     .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {
-                // Strict 2-Column Aligned Utility Rail: Equal 50/50 Dual-SIM Rail flush with capsule + 58dp Status Pill flush over Send Jewel
+                // Status Pill flush over Send Jewel (only when Secret Burn is armed or long draft >= 120 chars)
                 AnimatedVisibility(
                     visible = showTopUtilityRow,
                     enter = mengiExpandEnter(),
                     exit = mengiExpandExit()
                 ) {
-                    val hasRightBadge = isSecretBurnArmed || draftText.length >= 120
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(9.dp)
+                        horizontalArrangement = Arrangement.End
                     ) {
                         Box(
-                            modifier = Modifier.weight(1f),
-                            contentAlignment = Alignment.CenterStart
+                            modifier = Modifier.width(LUXURY_COMPOSER_HEIGHT),
+                            contentAlignment = Alignment.Center
                         ) {
-                            if (detectedSims.size > 1) {
-                                LuxuryFloatingSimRail(
-                                    sims = detectedSims,
-                                    activeSim = activeSim,
-                                    onSelectSim = onSelectSim,
-                                    expandEqually = true
-                                )
-                            }
-                        }
-
-                        if (hasRightBadge || detectedSims.size > 1) {
-                            Box(
-                                modifier = Modifier.width(LUXURY_COMPOSER_HEIGHT),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (isSecretBurnArmed) {
-                                    Box(
-                                        modifier = Modifier
-                                            .minimumInteractiveComponentSize()
-                                            .clip(RoundedCornerShape(50))
-                                            .clickable(
-                                                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                                                indication = null,
-                                                onClick = { isSecretBurnArmed = false }
-                                            )
-                                            .testTag("conversation_secret_toggle"),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Surface(
-                                            shape = RoundedCornerShape(50),
-                                            color = MaterialTheme.colorScheme.tertiary,
-                                            shadowElevation = if (isDarkTheme) 0.dp else 2.dp,
-                                            modifier = Modifier
-                                                .width(LUXURY_COMPOSER_HEIGHT)
-                                                .height(36.dp)
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Filled.LocalFireDepartment,
-                                                    contentDescription = s.secretBurnToggleTitle,
-                                                    tint = MaterialTheme.colorScheme.onTertiary,
-                                                    modifier = Modifier.size(14.dp)
-                                                )
-                                                if (draftText.length >= 120) {
-                                                    Text(
-                                                        text = "${draftText.length}",
-                                                        style = MaterialTheme.typography.labelSmall.copy(
-                                                            fontFamily = OutfitFontFamily,
-                                                            fontWeight = FontWeight.Bold,
-                                                            fontSize = 10.sp
-                                                        ),
-                                                        color = MaterialTheme.colorScheme.onTertiary,
-                                                        maxLines = 1
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                } else if (draftText.length >= 120) {
+                            if (isSecretBurnArmed) {
+                                Box(
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable(
+                                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                            indication = null,
+                                            onClick = { isSecretBurnArmed = false }
+                                        )
+                                        .testTag("conversation_secret_toggle"),
+                                    contentAlignment = Alignment.Center
+                                ) {
                                     Surface(
                                         shape = RoundedCornerShape(50),
-                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                        border = BorderStroke(0.85.dp, chatDividerColor),
+                                        color = MaterialTheme.colorScheme.tertiary,
+                                        shadowElevation = if (isDarkTheme) 0.dp else 2.dp,
                                         modifier = Modifier
                                             .width(LUXURY_COMPOSER_HEIGHT)
                                             .height(36.dp)
                                     ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Text(
-                                                text = if (partCount > 1) "${draftText.length}·$partCount" else "${draftText.length}",
-                                                style = MaterialTheme.typography.labelSmall.copy(
-                                                    fontFamily = OutfitFontFamily,
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontSize = 10.5.sp
-                                                ),
-                                                color = MaterialTheme.colorScheme.primary,
-                                                maxLines = 1
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.LocalFireDepartment,
+                                                contentDescription = s.secretBurnToggleTitle,
+                                                tint = MaterialTheme.colorScheme.onTertiary,
+                                                modifier = Modifier.size(14.dp)
                                             )
+                                            if (draftText.length >= 120) {
+                                                Text(
+                                                    text = "${draftText.length}",
+                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                        fontFamily = OutfitFontFamily,
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = 10.sp
+                                                    ),
+                                                    color = MaterialTheme.colorScheme.onTertiary,
+                                                    maxLines = 1
+                                                )
+                                            }
                                         }
+                                    }
+                                }
+                            } else if (draftText.length >= 120) {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    border = BorderStroke(0.85.dp, chatDividerColor),
+                                    modifier = Modifier
+                                        .width(LUXURY_COMPOSER_HEIGHT)
+                                        .height(36.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = if (partCount > 1) "${draftText.length}·$partCount" else "${draftText.length}",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontFamily = OutfitFontFamily,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 10.5.sp
+                                            ),
+                                            color = MaterialTheme.colorScheme.primary,
+                                            maxLines = 1
+                                        )
                                     }
                                 }
                             }
                         }
                     }
+                }
+
+                // Live Recognized Link Chip above composer when typing or pasting a link
+                AnimatedVisibility(
+                    visible = draftLinks.isNotEmpty(),
+                    enter = mengiExpandEnter(),
+                    exit = mengiExpandExit()
+                ) {
+                    ComposerDetectedLinkBanner(
+                        links = draftLinks,
+                        isSw = isSw,
+                        onOpenLink = { link -> openLinkSafe(link.openUrl) },
+                        onCopyLink = { link -> copyMessageBody(link.openUrl) },
+                        modifier = Modifier.padding(bottom = 6.dp)
+                    )
                 }
 
                 // Pending Photo / Document Attachment Chip
@@ -2219,6 +2351,7 @@ fun ConversationScreen(
                                 onValueChange = { draftText = it },
                                 minLines = 1,
                                 maxLines = 6,
+                                visualTransformation = LinkHighlightVisualTransformation(MaterialTheme.colorScheme.primary),
                                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                                     fontFamily = PlusJakartaSansFontFamily,
                                     fontWeight = FontWeight.Normal,
@@ -2398,6 +2531,21 @@ fun ConversationScreen(
         )
     }
 
+    // Link Quick Action Sheet (when tapping a recognized link inside a chat message)
+    val targetLinkForSheet = activeLinkSheetTarget
+    if (targetLinkForSheet != null) {
+        LinkQuickActionSheet(
+            link = targetLinkForSheet,
+            onOpenInBrowser = { linkUrl -> openLinkSafe(linkUrl) },
+            onCopyLink = { linkUrl -> copyMessageBody(linkUrl) },
+            onShareLink = { linkUrl -> shareMessageBody(linkUrl) },
+            onInsertInComposer = { linkUrl ->
+                draftText = if (draftText.isBlank()) linkUrl else "$draftText $linkUrl"
+            },
+            onDismiss = { activeLinkSheetTarget = null }
+        )
+    }
+
     // Select & Copy Part of Text / Numbers Dialog
     val partialMsg = partialCopyTargetMessage
     if (partialMsg != null) {
@@ -2556,6 +2704,9 @@ private fun PremiumChatBubble(
     onCallPhoneNumber: (String) -> Unit = {},
     onCopyPhoneNumber: (String) -> Unit = {},
     onOpenPhoneNumberOptions: (String) -> Unit = {},
+    onOpenLink: (String) -> Unit = {},
+    onCopyLink: (String) -> Unit = {},
+    onOpenLinkOptions: (DetectedLinkSpan) -> Unit = {},
     onRetryMessage: (DecryptedSmsMessage, Boolean) -> Unit = { _, _ -> }
 ) {
     val s = LocalAppStrings.current
@@ -2567,9 +2718,23 @@ private fun PremiumChatBubble(
         (chatBubbleTimeFormatter.get() ?: SimpleDateFormat("HH:mm", Locale.getDefault()))
             .format(Date(message.timestamp))
     }
-    val detectedPhoneSpans = remember(message.body, message.isSecretBurnAfterRead) {
+    val detectedLinkSpans = remember(message.body, message.isSecretBurnAfterRead) {
         if (message.isSecretBurnAfterRead) emptyList()
-        else ContactsLoader.extractPhoneNumberSpans(message.body)
+        else SmsLinkDetector.extractLinkSpans(message.body)
+    }
+    val detectedLinks = remember(detectedLinkSpans) {
+        if (detectedLinkSpans.isEmpty()) emptyList()
+        else detectedLinkSpans.distinctBy { it.openUrl.lowercase(Locale.ROOT) }
+    }
+    val detectedPhoneSpans = remember(message.body, message.isSecretBurnAfterRead, detectedLinkSpans) {
+        if (message.isSecretBurnAfterRead) emptyList()
+        else {
+            val linkRanges = detectedLinkSpans.map { it.startIndex until it.endIndex }
+            ContactsLoader.extractPhoneNumberSpans(message.body).filter { phone ->
+                val pRange = phone.startIndex until phone.endIndex
+                linkRanges.none { lr -> pRange.first <= lr.last && lr.first <= pRange.last }
+            }
+        }
     }
     val detectedPhoneNumbers = remember(detectedPhoneSpans) {
         if (detectedPhoneSpans.isEmpty()) emptyList()
@@ -2589,8 +2754,8 @@ private fun PremiumChatBubble(
         isLastInGroup = isLastInGroup
     )
     val rowBgHighlight = when {
-        isSelected -> MaterialTheme.colorScheme.primaryContainer
-        isJumpHighlighted -> MaterialTheme.colorScheme.primaryContainer
+        isSelected -> MaterialTheme.colorScheme.primary.copy(alpha = if (isDarkTheme) 0.16f else 0.10f)
+        isJumpHighlighted -> MaterialTheme.colorScheme.primary.copy(alpha = if (isDarkTheme) 0.14f else 0.08f)
         else -> MaterialTheme.colorScheme.background
     }
 
@@ -2606,6 +2771,17 @@ private fun PremiumChatBubble(
             }
             .clip(RoundedCornerShape(16.dp))
             .background(rowBgHighlight)
+            .then(
+                if (isSelected || isJumpHighlighted) {
+                    Modifier.border(
+                        width = 0.85.dp,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = if (isDarkTheme) 0.34f else 0.24f),
+                        shape = RoundedCornerShape(16.dp)
+                    )
+                } else {
+                    Modifier
+                }
+            )
             .padding(horizontal = if (isSelectionMode || isJumpHighlighted) 4.dp else 0.dp, vertical = if (isSelected || isJumpHighlighted) 3.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = if (isOutgoing) Arrangement.End else Arrangement.Start
@@ -2737,12 +2913,20 @@ private fun PremiumChatBubble(
             } else {
                 MaterialTheme.colorScheme.primaryContainer
             }
+            val outLinkColor = if (isDarkTheme) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                Color(0xFFBBE2FF)
+            }
             val outAnnotatedText = remember(
                 message.body,
                 highlightQuery,
                 detectedPhoneSpans,
+                detectedLinkSpans,
+                isSelectionMode,
                 outPhoneColor,
                 outPhoneBg,
+                outLinkColor,
                 outHighlightColor,
                 outHighlightBg
             ) {
@@ -2753,7 +2937,11 @@ private fun PremiumChatBubble(
                     phoneBg = outPhoneBg,
                     highlightColor = outHighlightColor,
                     highlightBg = outHighlightBg,
-                    precomputedPhoneSpans = detectedPhoneSpans
+                    precomputedPhoneSpans = detectedPhoneSpans,
+                    precomputedLinkSpans = detectedLinkSpans,
+                    linkColor = outLinkColor,
+                    enableLinkClick = !isSelectionMode,
+                    onTapLink = onOpenLink
                 )
             }
             Box(modifier = Modifier.widthIn(max = scaledMaxWidth)) {
@@ -2787,6 +2975,16 @@ private fun PremiumChatBubble(
                             ),
                             color = outBubbleFg
                         )
+                        if (detectedLinks.isNotEmpty()) {
+                            DetectedLinksBubbleBar(
+                                links = detectedLinks,
+                                isOutgoingBubble = true,
+                                isSw = isSw,
+                                onOpenLink = onOpenLink,
+                                onCopyLink = onCopyLink,
+                                onOpenOptions = onOpenLinkOptions
+                            )
+                        }
                         if (detectedPhoneNumbers.isNotEmpty()) {
                             DetectedPhoneNumbersBubbleBar(
                                 phoneNumbers = detectedPhoneNumbers,
@@ -2973,12 +3171,16 @@ private fun PremiumChatBubble(
                         }
                         val inPhoneColor = MaterialTheme.colorScheme.onPrimaryContainer
                         val inPhoneBg = MaterialTheme.colorScheme.primaryContainer
+                        val inLinkColor = MaterialTheme.colorScheme.primary
                         val inAnnotatedText = remember(
                             message.body,
                             highlightQuery,
                             detectedPhoneSpans,
+                            detectedLinkSpans,
+                            isSelectionMode,
                             inPhoneColor,
                             inPhoneBg,
+                            inLinkColor,
                             highlightColor,
                             highlightBg
                         ) {
@@ -2989,7 +3191,11 @@ private fun PremiumChatBubble(
                                 phoneBg = inPhoneBg,
                                 highlightColor = highlightColor,
                                 highlightBg = highlightBg,
-                                precomputedPhoneSpans = detectedPhoneSpans
+                                precomputedPhoneSpans = detectedPhoneSpans,
+                                precomputedLinkSpans = detectedLinkSpans,
+                                linkColor = inLinkColor,
+                                enableLinkClick = !isSelectionMode,
+                                onTapLink = onOpenLink
                             )
                         }
                         Text(
@@ -3002,6 +3208,16 @@ private fun PremiumChatBubble(
                             ),
                             color = inBubbleFg
                         )
+                        if (detectedLinks.isNotEmpty()) {
+                            DetectedLinksBubbleBar(
+                                links = detectedLinks,
+                                isOutgoingBubble = false,
+                                isSw = isSw,
+                                onOpenLink = onOpenLink,
+                                onCopyLink = onCopyLink,
+                                onOpenOptions = onOpenLinkOptions
+                            )
+                        }
                         if (detectedPhoneNumbers.isNotEmpty()) {
                             DetectedPhoneNumbersBubbleBar(
                                 phoneNumbers = detectedPhoneNumbers,
@@ -3194,6 +3410,110 @@ internal fun DetectedPhoneNumbersBubbleBar(
     }
 }
 
+/**
+ * Interactive Web Link Pill Bar rendered inside BOTH sent (outgoing) and received (incoming)
+ * chat bubbles whenever the message contains one or more URLs.
+ * Gives instant 1-tap Open ("Fungua"), Copy ("Copy"), and Options ("Chaguo") for every link.
+ */
+@Composable
+internal fun DetectedLinksBubbleBar(
+    links: List<DetectedLinkSpan>,
+    isOutgoingBubble: Boolean,
+    isSw: Boolean,
+    onOpenLink: (String) -> Unit,
+    onCopyLink: (String) -> Unit,
+    onOpenOptions: (DetectedLinkSpan) -> Unit
+) {
+    Column(
+        modifier = Modifier.padding(top = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        links.forEach { link ->
+            val containerBg = if (isOutgoingBubble) {
+                MaterialTheme.colorScheme.surfaceContainerLowest
+            } else {
+                MaterialTheme.colorScheme.primaryContainer
+            }
+            val linkTextColor = if (isOutgoingBubble) {
+                MaterialTheme.colorScheme.onSurface
+            } else {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            }
+
+            Surface(
+                onClick = { onOpenOptions(link) },
+                shape = RoundedCornerShape(12.dp),
+                color = containerBg,
+                modifier = Modifier.testTag("bubble_link_pill_${link.hostLabel}")
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 8.dp, end = 5.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Link,
+                        contentDescription = null,
+                        tint = linkTextColor,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = link.hostLabel,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = OutfitFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        ),
+                        color = linkTextColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Surface(
+                            onClick = { onOpenLink(link.openUrl) },
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier
+                                .size(24.dp)
+                                .testTag("bubble_link_open_${link.hostLabel}")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                    contentDescription = if (isSw) "Fungua" else "Open",
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.size(12.5.dp)
+                                )
+                            }
+                        }
+                        Surface(
+                            onClick = { onCopyLink(link.openUrl) },
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier
+                                .size(24.dp)
+                                .testTag("bubble_link_copy_${link.hostLabel}")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.ContentCopy,
+                                    contentDescription = "Copy",
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 internal fun buildPhoneAndSearchHighlightedText(
     text: String,
     query: String,
@@ -3201,14 +3521,44 @@ internal fun buildPhoneAndSearchHighlightedText(
     phoneBg: Color,
     highlightColor: Color,
     highlightBg: Color,
-    precomputedPhoneSpans: List<ContactsLoader.DetectedPhoneSpan>? = null
+    precomputedPhoneSpans: List<ContactsLoader.DetectedPhoneSpan>? = null,
+    precomputedLinkSpans: List<DetectedLinkSpan> = emptyList(),
+    linkColor: Color = phoneColor,
+    enableLinkClick: Boolean = false,
+    onTapLink: ((String) -> Unit)? = null
 ): androidx.compose.ui.text.AnnotatedString {
     val phoneSpans = precomputedPhoneSpans ?: ContactsLoader.extractPhoneNumberSpans(text)
-    if (phoneSpans.isEmpty() && query.isBlank()) {
+    if (phoneSpans.isEmpty() && precomputedLinkSpans.isEmpty() && query.isBlank()) {
         return androidx.compose.ui.text.AnnotatedString(text)
     }
     return androidx.compose.ui.text.buildAnnotatedString {
         append(text)
+        for (link in precomputedLinkSpans) {
+            if (link.startIndex in 0 until text.length && link.endIndex <= text.length && link.startIndex < link.endIndex) {
+                val linkStyle = androidx.compose.ui.text.SpanStyle(
+                    color = linkColor,
+                    fontWeight = FontWeight.Bold,
+                    textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline
+                )
+                if (enableLinkClick && onTapLink != null) {
+                    addLink(
+                        clickable = androidx.compose.ui.text.LinkAnnotation.Clickable(
+                            tag = "SMS_LINK",
+                            styles = androidx.compose.ui.text.TextLinkStyles(style = linkStyle),
+                            linkInteractionListener = { onTapLink(link.openUrl) }
+                        ),
+                        start = link.startIndex,
+                        end = link.endIndex
+                    )
+                } else {
+                    addStyle(
+                        style = linkStyle,
+                        start = link.startIndex,
+                        end = link.endIndex
+                    )
+                }
+            }
+        }
         for (span in phoneSpans) {
             if (span.startIndex in 0 until text.length && span.endIndex <= text.length && span.startIndex < span.endIndex) {
                 addStyle(

@@ -1,12 +1,12 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -70,17 +70,24 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.data.ContactItem
 import com.example.data.DecryptedSmsMessage
 import com.example.service.ContactsLoader
 import com.example.service.MengiCallBridge
+import com.example.ui.components.LuxuryPopCardSurface
+import com.example.ui.components.MengiMotion
 import com.example.ui.components.MengiSearchBar
+import com.example.ui.components.NextGenGlassSurface
 import com.example.ui.components.NextGenGradientFab
 import com.example.ui.components.NextGenIconOrb
 import com.example.ui.components.OneUiListDivider
+import com.example.ui.components.luxuryVerticalRimBrush
 import com.example.ui.components.mengiPopScaleEnter
 import com.example.ui.components.mengiPopScaleExit
 import com.example.ui.components.oneUiGroupedItemShape
+import com.example.ui.components.premiumCombinedBounceClickable
 import androidx.compose.ui.graphics.lerp
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -154,10 +161,9 @@ fun ContactsScreen(
 
             if (!hasContactsPermission) {
                 item(key = "contacts_permission_card", contentType = "banner") {
-                    Surface(
+                    NextGenGlassSurface(
                         shape = RoundedCornerShape(26.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.36f)),
+                        highlighted = true,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 4.dp)
@@ -228,10 +234,9 @@ fun ContactsScreen(
             // Selection controls strip (shown only when actively selecting contacts)
             if (selectedRecipients.isNotEmpty()) {
                 item(key = "contacts_selection_strip", contentType = "selection_strip") {
-                    Surface(
+                    NextGenGlassSurface(
                         shape = RoundedCornerShape(24.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.36f)),
+                        highlighted = true,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 4.dp)
@@ -365,11 +370,10 @@ fun ContactsScreen(
                         else -> lerp(MaterialTheme.colorScheme.surface, Color.White, 0.92f)
                     }
                     val rowShape = RoundedCornerShape(24.dp)
-                    val rowBorder = if (isSelected) {
-                        BorderStroke(1.35.dp, MaterialTheme.colorScheme.primary)
-                    } else {
-                        BorderStroke(0.85.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.84f else 0.80f))
-                    }
+                    val rowBorder = BorderStroke(
+                        width = if (isSelected) 1.35.dp else 0.95.dp,
+                        brush = luxuryVerticalRimBrush(highlighted = isSelected)
+                    )
                     val avatarShape = CircleShape
                     val (avatarBg, avatarFg) = remember(contact.phoneNumber, isDark) {
                         android17AvatarColors(contact.phoneNumber, isDark)
@@ -380,20 +384,25 @@ fun ContactsScreen(
                         color = cardBg,
                         border = rowBorder,
                         tonalElevation = 0.dp,
-                        shadowElevation = if (isDark) 0.dp else if (isSelected) 4.dp else 2.5.dp,
+                        shadowElevation = if (isDark) 2.dp else if (isSelected) 5.dp else 3.dp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .animateItem()
+                            .animateItem(
+                                fadeInSpec = tween(120),
+                                fadeOutSpec = tween(95),
+                                placementSpec = MengiMotion.intOffsetSpatialFast()
+                            )
                             .clip(rowShape)
-                            .combinedClickable(
+                            .premiumCombinedBounceClickable(
+                                pressedScale = 0.978f,
+                                onLongClick = { onToggleRecipient(contact) },
                                 onClick = {
                                     if (selectedRecipients.isNotEmpty()) {
                                         onToggleRecipient(contact)
                                     } else {
                                         inspectedContact = contact
                                     }
-                                },
-                                onLongClick = { onToggleRecipient(contact) }
+                                }
                             )
                             .testTag("contacts_tab_item_${contact.id}")
                     ) {
@@ -455,7 +464,11 @@ fun ContactsScreen(
                                             fontFamily = OutfitFontFamily,
                                             fontWeight = FontWeight.SemiBold
                                         ),
-                                        color = MaterialTheme.colorScheme.onSurface,
+                                        color = if (isSelected) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -464,7 +477,11 @@ fun ContactsScreen(
                                         style = MaterialTheme.typography.bodySmall.copy(
                                             fontFamily = JetBrainsMonoFontFamily
                                         ),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = if (isSelected) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.90f)
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -504,7 +521,7 @@ fun ContactsScreen(
                                         Icon(
                                             imageVector = Icons.Filled.Sms,
                                             contentDescription = s.contactsQuickSms,
-                                            tint = MaterialTheme.colorScheme.primary,
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -539,18 +556,55 @@ fun ContactsScreen(
         var phone by remember { mutableStateOf("") }
         var save by remember { mutableStateOf(true) }
 
-        AlertDialog(
+        Dialog(
             onDismissRequest = { showAddDialog = false },
-            containerColor = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
-            title = { Text(s.addFriendDialogTitle) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            LuxuryPopCardSurface(
+                shape = RoundedCornerShape(28.dp),
+                highlighted = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer)
+                                .border(0.85.dp, luxuryVerticalRimBrush(highlighted = true), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Filled.PersonAdd,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                        Text(
+                            text = s.addFriendDialogTitle,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontFamily = OutfitFontFamily,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                     OutlinedTextField(
                         value = name,
                         onValueChange = { name = it },
                         label = { Text(s.friendNameLabel) },
                         singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
@@ -558,6 +612,7 @@ fun ContactsScreen(
                         onValueChange = { phone = it },
                         label = { Text(s.friendPhoneLabel) },
                         singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -568,25 +623,35 @@ fun ContactsScreen(
                         Checkbox(checked = save, onCheckedChange = { save = it })
                         Text(s.saveFriendCheckbox, style = MaterialTheme.typography.bodySmall)
                     }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(
+                            onClick = { showAddDialog = false },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Text(s.btnCancel)
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = {
+                                onAddManualFriend(name, phone, save)
+                                showAddDialog = false
+                            },
+                            enabled = phone.trim().length >= 3,
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(s.btnAdd)
+                        }
+                    }
                 }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onAddManualFriend(name, phone, save)
-                        showAddDialog = false
-                    },
-                    enabled = phone.trim().length >= 3
-                ) {
-                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(s.btnAdd)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAddDialog = false }) { Text(s.btnCancel) }
             }
-        )
+        }
     }
 
     val activeContact = inspectedContact

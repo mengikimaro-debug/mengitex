@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
@@ -32,7 +34,6 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EnhancedEncryption
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -52,14 +53,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.data.DecryptedTemplate
+import com.example.ui.components.LuxuryPopCardSurface
+import com.example.ui.components.MengiMotion
 import com.example.ui.components.MengiSearchBar
 import com.example.ui.components.NextGenGlassSurface
 import com.example.ui.components.NextGenGradientFab
 import com.example.ui.components.OneUi85SubScreenHeader
+import com.example.ui.components.luxuryVerticalRimBrush
 import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.theme.OutfitFontFamily
 
 @Composable
 fun TemplatesScreen(
@@ -126,6 +134,11 @@ fun TemplatesScreen(
                                 shape = RoundedCornerShape(26.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .animateItem(
+                                        fadeInSpec = tween(120),
+                                        fadeOutSpec = tween(95),
+                                        placementSpec = MengiMotion.intOffsetSpatialFast()
+                                    )
                                     .testTag("template_card_${tmpl.id}")
                             ) {
                         Column(modifier = Modifier.padding(16.dp)) {
@@ -148,7 +161,8 @@ fun TemplatesScreen(
                                     ) {
                                         Surface(
                                             shape = RoundedCornerShape(50),
-                                            color = MaterialTheme.colorScheme.primaryContainer
+                                            color = MaterialTheme.colorScheme.primaryContainer,
+                                            border = BorderStroke(0.75.dp, luxuryVerticalRimBrush(highlighted = true))
                                         ) {
                                             Text(
                                                 text = tmpl.category,
@@ -260,18 +274,56 @@ private fun TemplateEditorDialog(
     var category by remember(initial) { mutableStateOf(initial?.category ?: "Kazi") }
     var body by remember(initial) { mutableStateOf(initial?.body.orEmpty()) }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = 0.dp,
-        title = { Text(if (initial == null) s.dialogCreateTemplate else s.dialogEditTemplate) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        LuxuryPopCardSurface(
+            shape = RoundedCornerShape(28.dp),
+            highlighted = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 460.dp)
+                .padding(horizontal = 20.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer)
+                            .border(0.85.dp, luxuryVerticalRimBrush(highlighted = true), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (initial == null) Icons.Filled.Add else Icons.Filled.Edit,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    Text(
+                        text = if (initial == null) s.dialogCreateTemplate else s.dialogEditTemplate,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontFamily = OutfitFontFamily,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
                     label = { Text(s.templateTitleLabel) },
                     singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("template_title_input")
@@ -281,6 +333,7 @@ private fun TemplateEditorDialog(
                     onValueChange = { category = it },
                     label = { Text(s.templateCategoryLabel) },
                     singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
@@ -289,23 +342,35 @@ private fun TemplateEditorDialog(
                     label = { Text(s.templateBodyLabel(body.length)) },
                     minLines = 4,
                     maxLines = 10,
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("template_body_input")
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text(s.btnCancel)
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = { onSave(title, category, body) },
+                        enabled = title.isNotBlank() && body.isNotBlank(),
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("save_template_confirm_button")
+                    ) {
+                        Text(s.btnSaveAes)
+                    }
+                }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onSave(title, category, body) },
-                enabled = title.isNotBlank() && body.isNotBlank(),
-                modifier = Modifier.testTag("save_template_confirm_button")
-            ) {
-                Text(s.btnSaveAes)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(s.btnCancel) }
         }
-    )
+    }
 }
