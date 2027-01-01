@@ -138,7 +138,7 @@ data class SecuritySettings(
     // GitHub App Version Updater settings
     val githubUpdateRepo: String = GithubUpdateChecker.DEFAULT_GITHUB_REPO,
     val githubUpdateChannel: GithubUpdateChannel = GithubUpdateChannel.STABLE,
-    val githubAutoCheckUpdates: Boolean = true,
+    val githubAutoCheckUpdates: Boolean = false,
     val githubLastCheckedMillis: Long = 0L,
     val githubCachedLatestTag: String = "",
     val githubCachedReleaseName: String = "",
@@ -152,12 +152,12 @@ data class SecuritySettings(
     val mengiCallBridgeEnabled: Boolean = true,
     val preferredDialerPackage: String = "",
     val quickSmsPopOnDialEnabled: Boolean = true,
-    // System RCS Chat & Delivery Verification
-    val rcsChatEnabled: Boolean = true,
+    // System RCS Chat & Delivery Verification (opt-in to stay lightweight offline)
+    val rcsChatEnabled: Boolean = false,
     val rcsReadReceiptsEnabled: Boolean = true,
     val rcsTypingIndicatorsEnabled: Boolean = true,
     val rcsAutoFallbackSms: Boolean = true,
-    val alwaysAwakeEngineEnabled: Boolean = true
+    val alwaysAwakeEngineEnabled: Boolean = false
 ) {
     fun resolveIsDarkTheme(systemIsDark: Boolean = false): Boolean = when (themeMode) {
         AppThemeMode.SYSTEM -> systemIsDark
@@ -359,7 +359,7 @@ class SecurityPreferences(private val context: Context) {
             githubUpdateChannel = runCatching {
                 GithubUpdateChannel.valueOf(prefs[Keys.GITHUB_UPDATE_CHANNEL] ?: GithubUpdateChannel.STABLE.name)
             }.getOrDefault(GithubUpdateChannel.STABLE),
-            githubAutoCheckUpdates = prefs[Keys.GITHUB_AUTO_CHECK] ?: true,
+            githubAutoCheckUpdates = prefs[Keys.GITHUB_AUTO_CHECK] ?: false,
             githubLastCheckedMillis = prefs[Keys.GITHUB_LAST_CHECKED_MS] ?: 0L,
             githubCachedLatestTag = prefs[Keys.GITHUB_CACHED_TAG] ?: "",
             githubCachedReleaseName = prefs[Keys.GITHUB_CACHED_NAME] ?: "",
@@ -372,11 +372,11 @@ class SecurityPreferences(private val context: Context) {
             mengiCallBridgeEnabled = prefs[Keys.MENGICALL_BRIDGE_ENABLED] ?: true,
             preferredDialerPackage = prefs[Keys.PREFERRED_DIALER_PACKAGE] ?: "",
             quickSmsPopOnDialEnabled = prefs[Keys.QUICK_SMS_POP_ON_DIAL] ?: true,
-            rcsChatEnabled = prefs[Keys.RCS_CHAT_ENABLED] ?: true,
+            rcsChatEnabled = prefs[Keys.RCS_CHAT_ENABLED] ?: false,
             rcsReadReceiptsEnabled = prefs[Keys.RCS_READ_RECEIPTS] ?: true,
             rcsTypingIndicatorsEnabled = prefs[Keys.RCS_TYPING_INDICATORS] ?: true,
             rcsAutoFallbackSms = prefs[Keys.RCS_AUTO_FALLBACK_SMS] ?: true,
-            alwaysAwakeEngineEnabled = prefs[Keys.ALWAYS_AWAKE_ENGINE] ?: true
+            alwaysAwakeEngineEnabled = prefs[Keys.ALWAYS_AWAKE_ENGINE] ?: false
         )
     }
 

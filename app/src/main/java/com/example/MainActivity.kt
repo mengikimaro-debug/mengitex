@@ -54,6 +54,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -105,6 +106,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -153,7 +155,6 @@ import com.example.ui.screens.ContactsScreen
 import com.example.ui.screens.ConversationScreen
 import com.example.ui.screens.HiddenLogsScreen
 import com.example.ui.screens.InboxAndReportsScreen
-import com.example.ui.screens.NotificationManagerScreen
 import com.example.ui.screens.ScheduleScreen
 import com.example.ui.screens.SecurityCenterScreen
 import com.example.ui.screens.SettingsScreen
@@ -825,9 +826,33 @@ private fun MengiTexAppRoot(
 
                     val s = LocalAppStrings.current
                     val richMotion = uiState.deviceProfile.enableRichVisualEffects
+                    val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
                     Scaffold(
                             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+                            bottomBar = {
+                                AnimatedVisibility(
+                                    visible = uiState.activeDestination == DrawerDestination.NONE && !isImeVisible,
+                                    enter = slideInVertically(
+                                        animationSpec = MengiMotion.intOffsetSpatialFast(),
+                                        initialOffsetY = { it }
+                                    ) + fadeIn(tween(150, easing = MengiEmphasizedDecelerate)),
+                                    exit = slideOutVertically(
+                                        animationSpec = tween(120, easing = MengiEmphasizedAccelerate),
+                                        targetOffsetY = { it }
+                                    ) + fadeOut(tween(100))
+                                ) {
+                                    PremiumBottomNavBar(
+                                        selectedTab = uiState.selectedTab,
+                                        messagesLabel = s.tabMessages,
+                                        contactsLabel = s.tabContacts,
+                                        onSelectTab = { tab ->
+                                            isRightPopMenuOpen = false
+                                            viewModel.selectTab(tab)
+                                        }
+                                    )
+                                }
+                            },
                             containerColor = MaterialTheme.colorScheme.background,
                             contentWindowInsets = WindowInsets.safeDrawing
                         ) { innerPadding ->
@@ -1220,96 +1245,6 @@ private fun MengiTexAppRoot(
                                             onRcsAutoFallbackSmsChange = viewModel::setRcsAutoFallbackSms
                                         )
 
-                                        DrawerDestination.NOTIFICATIONS -> NotificationManagerScreen(
-                                            settings = uiState.settings,
-                                            hasNotificationPermission = uiState.hasNotificationPermission,
-                                            activeNotificationCount = uiState.activeNotificationCount,
-                                            recentMessages = activeMessages,
-                                            onBack = viewModel::closeDestination,
-                                            onRequestNotificationPermission = {
-                                                onWillLaunchExternalSystemUi()
-                                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                                } else {
-                                                    MengiTexNotificationManager.openSystemAppNotificationSettings(context)
-                                                }
-                                            },
-                                            onMasterToggle = viewModel::setNotificationsMasterEnabled,
-                                            onSendTestNotification = viewModel::sendTestNotificationNow,
-                                            onClearAllNotifications = viewModel::clearAllActiveNotificationsNow,
-                                            onPersonalSmsToggle = viewModel::setNotifyPersonalSms,
-                                            onTransactionsOtpToggle = viewModel::setNotifyTransactionsOtp,
-                                            onBubbleNotificationsToggle = viewModel::setBubbleNotificationsEnabled,
-                                            onInAppPopBannerToggle = viewModel::setInAppPopBannerEnabled,
-                                            onDeliveryReportsNotifToggle = viewModel::setNotifyDeliveryReports,
-                                            onSilentUnknownToggle = viewModel::setSilentUnknownSms,
-                                            onSoundToggle = viewModel::setNotifSoundEnabled,
-                                            onPickRingtone = {
-                                                onWillLaunchExternalSystemUi()
-                                                val pickerIntent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
-                                                    putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION)
-                                                    putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
-                                                    putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
-                                                    val currentUri = uiState.settings.notifRingtoneUri
-                                                        .takeIf { it.isNotBlank() }
-                                                        ?.let { runCatching { Uri.parse(it) }.getOrNull() }
-                                                    putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, currentUri)
-                                                }
-                                                runCatching { ringtonePickerLauncher.launch(pickerIntent) }
-                                            },
-                                            onSelectVibratePattern = viewModel::setNotifVibratePattern,
-                                            onHeadsUpToggle = viewModel::setNotifHeadsUpEnabled,
-                                            onLedToggle = viewModel::setNotifLedEnabled,
-                                            onBadgeToggle = viewModel::setNotifBadgeEnabled,
-                                            onSelectPreviewMode = viewModel::setNotifPreviewMode,
-                                            onActionPopReplyToggle = viewModel::setNotifActionPopReplyEnabled,
-                                            onActionMarkReadToggle = viewModel::setNotifActionMarkReadEnabled,
-                                            onActionMuteToggle = viewModel::setNotifActionMuteEnabled,
-                                            onQuietHoursToggle = viewModel::setQuietHoursEnabled,
-                                            onQuietHoursRangeChange = viewModel::setQuietHoursRange,
-                                            onQuietHoursAllowTxnToggle = viewModel::setQuietHoursAllowTransactions,
-                                            onMuteSender = viewModel::muteNotificationSender,
-                                            onUnmuteSender = viewModel::unmuteNotificationSender,
-                                            onUnmuteAllSenders = viewModel::clearAllMutedNotificationSenders,
-                                            onOpenSystemAppNotifs = {
-                                                onWillLaunchExternalSystemUi()
-                                                MengiTexNotificationManager.openSystemAppNotificationSettings(context)
-                                            },
-                                            onOpenSystemBubbles = {
-                                                onWillLaunchExternalSystemUi()
-                                                MengiTexNotificationManager.openSystemBubbleSettings(context)
-                                            },
-                                            onOpenSystemChannel = { channelId ->
-                                                onWillLaunchExternalSystemUi()
-                                                MengiTexNotificationManager.openSystemChannelSettings(
-                                                    context = context,
-                                                    channelId = channelId,
-                                                    settings = uiState.settings
-                                                )
-                                            },
-                                            onApplyPreset = viewModel::applyNotificationPreset,
-                                            onSecretVaultToggle = viewModel::setNotifySecretVault,
-                                            onScheduledSmsToggle = viewModel::setNotifyScheduledSms,
-                                            onBlockedSpamToggle = viewModel::setNotifyBlockedSpam,
-                                            onWakeScreenToggle = viewModel::setNotifWakeScreenEnabled,
-                                            onResetRingtoneDefault = viewModel::resetNotifRingtoneToDefault,
-                                            onTestVibration = viewModel::testNotifVibrationNow,
-                                            onSelectLedColor = viewModel::setNotifLedColorArgb,
-                                            onSelectPriorityLevel = viewModel::setNotifPriorityLevel,
-                                            onOnlyAlertOnceToggle = viewModel::setNotifOnlyAlertOnce,
-                                            onGroupBySenderToggle = viewModel::setNotifGroupBySender,
-                                            onRepeatSettingsChange = viewModel::setNotifRepeatSettings,
-                                            onInAppPopDurationChange = viewModel::setInAppPopDurationSeconds,
-                                            onActionCopyOtpToggle = viewModel::setNotifActionCopyOtpEnabled,
-                                            onActionCallToggle = viewModel::setNotifActionCallEnabled,
-                                            onActionDeleteToggle = viewModel::setNotifActionDeleteEnabled,
-                                            onQuietHoursAllowVipToggle = viewModel::setQuietHoursAllowVip,
-                                            onAddVipSender = viewModel::addVipNotificationSender,
-                                            onRemoveVipSender = viewModel::removeVipNotificationSender,
-                                            onClearAllVipSenders = viewModel::clearAllVipNotificationSenders,
-                                            onResetAllSettings = viewModel::resetAllNotificationSettings
-                                        )
-
                                         DrawerDestination.UPGRADE -> UpgradeScreen(
                                             settings = uiState.settings,
                                             onBack = viewModel::closeDestination,
@@ -1502,14 +1437,6 @@ private fun MengiTexAppRoot(
                                                         }
                                                     }
                                                 }
-
-                                                    // Stable Slim 2-tab Floating Capsule Bottom Bar (Messages & Contacts)
-                                                    PremiumBottomNavBar(
-                                                        selectedTab = uiState.selectedTab,
-                                                        messagesLabel = s.tabMessages,
-                                                        contactsLabel = s.tabContacts,
-                                                        onSelectTab = viewModel::selectTab
-                                                    )
                                                 }
                                             }
                                         }

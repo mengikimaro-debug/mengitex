@@ -32,7 +32,6 @@ class BootRescheduleReceiver : BroadcastReceiver() {
         ChatEngineRuntime.ioScope.launch {
             try {
                 BackgroundEngineScheduler.ensureScheduled(appContext, forceReschedulePeriodic = true)
-                com.example.security.SmsAdBlockerEngine.warmModel(appContext)
                 val prefs = SecurityPreferences(appContext).getSnapshot()
                 LiveSmsEventBus.updateCachedSettings(prefs)
                 if (prefs.alwaysAwakeEngineEnabled) {

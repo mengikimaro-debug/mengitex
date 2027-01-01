@@ -132,7 +132,7 @@ fun SiriSmsTheme(
                 @Suppress("DEPRECATION")
                 window.statusBarColor = colorScheme.background.toArgb()
                 @Suppress("DEPRECATION")
-                window.navigationBarColor = colorScheme.background.toArgb()
+                window.navigationBarColor = android.graphics.Color.TRANSPARENT
                 val controller = WindowCompat.getInsetsController(window, view)
                 controller.isAppearanceLightStatusBars = !effectiveDark
                 controller.isAppearanceLightNavigationBars = !effectiveDark

@@ -131,7 +131,6 @@ enum class DrawerDestination {
     BACKUP_RESTORE,
     TRASH,
     SETTINGS,
-    NOTIFICATIONS,
     UPGRADE
 }
 
@@ -907,7 +906,9 @@ class SiriSmsViewModel(application: Application) : AndroidViewModel(application)
         // so 100% of cold-start CPU/IO belongs to displaying the user's SMS instantly.
         viewModelScope.launch(Dispatchers.IO) {
             delay(1_200L)
-            runCatching { RcsChatEngine.ensureNetworkMonitorStarted(appContext) }
+            if (_uiState.value.settings.rcsChatEnabled) {
+                runCatching { RcsChatEngine.ensureNetworkMonitorStarted(appContext) }
+            }
             registerRealtimeTelephonyObserver()
             runCatching {
                 val curSettings = _uiState.value.settings

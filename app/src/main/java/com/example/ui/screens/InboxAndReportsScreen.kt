@@ -1557,7 +1557,7 @@ fun InboxAndReportsScreen(
 @Composable
 private fun PremiumConversationRow(
     thread: ConversationThread,
-    rowShape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(20.dp),
+    rowShape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(24.dp),
     showBottomDivider: Boolean = false,
     highlightQuery: String = "",
     isSelected: Boolean = false,
@@ -1595,11 +1595,11 @@ private fun PremiumConversationRow(
     }
     val rowBg = targetRowBg
     val rowBorder = when {
-        isSelected -> BorderStroke(1.4.dp, MaterialTheme.colorScheme.primary)
-        thread.isBlockedAdThread -> BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.36f))
-        hasUnread -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.36f))
-        thread.isPinned -> BorderStroke(0.9.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.28f))
-        else -> BorderStroke(0.85.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f))
+        isSelected -> BorderStroke(1.3.dp, MaterialTheme.colorScheme.primary)
+        thread.isBlockedAdThread -> BorderStroke(0.95.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.34f))
+        hasUnread -> BorderStroke(0.95.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.34f))
+        thread.isPinned -> BorderStroke(0.85.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.28f))
+        else -> BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.48f))
     }
 
     Surface(
@@ -1607,6 +1607,7 @@ private fun PremiumConversationRow(
         color = rowBg,
         border = rowBorder,
         tonalElevation = if (hasUnread || isSelected) 1.dp else 0.dp,
+        shadowElevation = if (hasUnread || isSelected) 1.dp else 0.dp,
         modifier = modifier
             .fillMaxWidth()
             .clip(rowShape)
@@ -1622,9 +1623,9 @@ private fun PremiumConversationRow(
                 Box(
                     modifier = Modifier
                         .align(Alignment.CenterStart)
-                        .padding(start = 5.dp)
-                        .width(3.5.dp)
-                        .height(30.dp)
+                        .padding(start = 6.dp)
+                        .width(4.dp)
+                        .height(32.dp)
                         .clip(RoundedCornerShape(50))
                         .background(MaterialTheme.colorScheme.primary)
                 )
@@ -1634,8 +1635,8 @@ private fun PremiumConversationRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
-                    start = if (hasUnread && !isSelected && !thread.isBlockedAdThread) 15.dp else 14.dp,
-                    end = 15.dp,
+                    start = if (hasUnread && !isSelected && !thread.isBlockedAdThread) 16.dp else 14.dp,
+                    end = 16.dp,
                     top = 13.dp,
                     bottom = 13.dp
                 ),
@@ -1668,8 +1669,11 @@ private fun PremiumConversationRow(
                             .clip(avatarShape)
                             .then(
                                 if (showRing) {
-                                    Modifier.border(1.6.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f), avatarShape)
+                                    Modifier
+                                        .border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.62f), avatarShape)
                                         .padding(2.5.dp)
+                                } else if (!selected) {
+                                    Modifier.border(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f), avatarShape)
                                 } else {
                                     Modifier
                                 }
@@ -1754,7 +1758,8 @@ private fun PremiumConversationRow(
                                 fontFamily = OutfitFontFamily,
                                 fontWeight = if (hasUnread) FontWeight.ExtraBold else FontWeight.Bold,
                                 fontSize = 16.sp,
-                                lineHeight = 22.sp
+                                lineHeight = 22.sp,
+                                letterSpacing = (-0.15).sp
                             ),
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
@@ -1905,7 +1910,7 @@ private fun PremiumConversationRow(
                             color = if (hasUnread) {
                                 MaterialTheme.colorScheme.onSurface
                             } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
+                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.90f)
                             },
                             maxLines = if (highlightQuery.isNotEmpty()) 2 else 1,
                             overflow = TextOverflow.Ellipsis,
@@ -1918,6 +1923,7 @@ private fun PremiumConversationRow(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
                                 .background(MaterialTheme.colorScheme.primaryContainer)
+                                .border(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f), RoundedCornerShape(50))
                                 .padding(horizontal = 8.dp, vertical = 2.5.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -1936,7 +1942,7 @@ private fun PremiumConversationRow(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
                                 .background(MaterialTheme.colorScheme.primary)
-                                .padding(horizontal = 8.dp, vertical = 2.5.dp),
+                                .padding(horizontal = 8.5.dp, vertical = 3.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -1944,7 +1950,7 @@ private fun PremiumConversationRow(
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = OutfitFontFamily,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp
+                                    fontSize = 11.5.sp
                                 ),
                                 color = MaterialTheme.colorScheme.onPrimary
                             )

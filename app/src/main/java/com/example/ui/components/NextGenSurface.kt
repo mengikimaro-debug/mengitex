@@ -14,6 +14,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -213,11 +214,17 @@ fun NextGenGlassSurface(
     } else {
         MaterialTheme.colorScheme.surfaceContainerLowest
     }
+    val strokeColor = if (highlighted) {
+        accentColor.copy(alpha = 0.34f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.54f)
+    }
 
     Box(
         modifier = modifier
             .clip(shape)
-            .background(fillColor),
+            .background(fillColor)
+            .border(width = 0.85.dp, color = strokeColor, shape = shape),
         content = content
     )
 }
@@ -247,7 +254,7 @@ fun NextGenFilterPill(
         targetValue = if (selected) {
             MaterialTheme.colorScheme.primary
         } else {
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.68f)
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.62f)
         },
         animationSpec = tween(160),
         label = "filter_pill_border"
@@ -266,8 +273,9 @@ fun NextGenFilterPill(
     Surface(
         shape = pillShape,
         color = bgColor,
-        border = BorderStroke(1.dp, borderColor),
+        border = BorderStroke(if (selected) 1.1.dp else 0.9.dp, borderColor),
         tonalElevation = if (selected) 1.dp else 0.dp,
+        shadowElevation = if (selected) 1.dp else 0.dp,
         modifier = modifier
             .minimumInteractiveComponentSize()
             .heightIn(min = 42.dp)
@@ -351,7 +359,12 @@ fun ReferenceOutlinedCircleButton(
     val bgColor = if (active) {
         MaterialTheme.colorScheme.primary
     } else {
-        MaterialTheme.colorScheme.surfaceContainerHigh
+        MaterialTheme.colorScheme.surfaceContainerLow
+    }
+    val borderColor = if (active) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.58f)
     }
     val fgColor = if (active) {
         MaterialTheme.colorScheme.onPrimary
@@ -371,7 +384,8 @@ fun ReferenceOutlinedCircleButton(
             modifier = Modifier
                 .size(size)
                 .clip(CircleShape)
-                .background(bgColor),
+                .background(bgColor)
+                .border(width = 0.85.dp, color = borderColor, shape = CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -397,7 +411,7 @@ fun NextGenGradientFab(
     modifier: Modifier = Modifier
 ) {
     val hasLabel = text.isNotBlank()
-    val shape = if (hasLabel) RoundedCornerShape(50) else CircleShape
+    val shape = if (hasLabel) RoundedCornerShape(20.dp) else RoundedCornerShape(18.dp)
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
@@ -412,8 +426,9 @@ fun NextGenGradientFab(
         shape = shape,
         color = MaterialTheme.colorScheme.primary,
         contentColor = MaterialTheme.colorScheme.onPrimary,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
+        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.14f)),
+        tonalElevation = 2.dp,
+        shadowElevation = 3.dp,
         modifier = modifier
             .then(if (hasLabel) Modifier.heightIn(min = 56.dp) else Modifier.size(58.dp))
             .graphicsLayer {
@@ -499,7 +514,7 @@ fun OneUi85SubScreenHeader(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -527,7 +542,7 @@ fun OneUi85SubScreenHeader(
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 21.sp,
                                 lineHeight = 26.sp,
-                                letterSpacing = (-0.3).sp
+                                letterSpacing = (-0.4).sp
                             ),
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
@@ -559,7 +574,7 @@ fun OneUi85SubScreenHeader(
             }
             HorizontalDivider(
                 thickness = 0.6.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.48f)
             )
         }
     }
@@ -583,7 +598,7 @@ fun MengiSearchBar(
     val focusManager = LocalFocusManager.current
     var isFocused by remember { mutableStateOf(false) }
     val isActive = isFocused || query.isNotEmpty()
-    val searchShape = RoundedCornerShape(28.dp)
+    val searchShape = RoundedCornerShape(24.dp)
 
     val containerColor by animateColorAsState(
         targetValue = when {
@@ -596,9 +611,9 @@ fun MengiSearchBar(
     )
     val borderColor by animateColorAsState(
         targetValue = if (isActive) {
-            MaterialTheme.colorScheme.primary.copy(alpha = if (isFocused) 0.78f else 0.50f)
+            MaterialTheme.colorScheme.primary.copy(alpha = if (isFocused) 0.72f else 0.46f)
         } else {
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.68f)
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.56f)
         },
         animationSpec = tween(160),
         label = "mengi_search_border"
@@ -616,9 +631,9 @@ fun MengiSearchBar(
     Surface(
         shape = searchShape,
         color = containerColor,
-        border = BorderStroke(if (isFocused) 1.35.dp else 1.dp, borderColor),
+        border = BorderStroke(if (isFocused) 1.25.dp else 0.9.dp, borderColor),
         tonalElevation = if (isActive) 2.dp else 0.dp,
-        shadowElevation = 0.dp,
+        shadowElevation = if (isFocused) 1.dp else 0.dp,
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
@@ -642,9 +657,9 @@ fun MengiSearchBar(
                     .height(18.dp)
                     .background(
                         if (isActive) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.34f)
                         } else {
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.50f)
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)
                         }
                     )
             )

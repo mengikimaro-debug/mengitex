@@ -37,7 +37,6 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.ScheduleSend
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
@@ -111,16 +110,16 @@ fun SecurityDrawerContent(
         label = "drawer_sec_chevron"
     )
 
-    val popShape = RoundedCornerShape(28.dp)
+    val popShape = RoundedCornerShape(24.dp)
     Surface(
         modifier = Modifier
-            .widthIn(min = 296.dp, max = 336.dp)
-            .fillMaxWidth(0.88f)
+            .widthIn(min = 290.dp, max = 330.dp)
+            .fillMaxWidth(0.86f)
             .testTag("right_pop_view_menu"),
         shape = popShape,
         color = drawerSolidBg,
         contentColor = drawerTitleColor,
-        border = BorderStroke(1.dp, drawerCardBorder.copy(alpha = 0.7f)),
+        border = BorderStroke(0.85.dp, drawerCardBorder.copy(alpha = 0.58f)),
         tonalElevation = 1.dp,
         shadowElevation = 4.dp
     ) {
@@ -129,14 +128,14 @@ fun SecurityDrawerContent(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // 1. Matte Android Vision Brand Hero Card (Clean Non-Crowded Typography)
-            val heroShape = RoundedCornerShape(22.dp)
+            val heroShape = RoundedCornerShape(20.dp)
             Surface(
                 shape = heroShape,
                 color = MaterialTheme.colorScheme.primaryContainer,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                border = BorderStroke(0.85.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)),
                 tonalElevation = 0.dp,
                 shadowElevation = 0.dp,
                 modifier = Modifier
@@ -220,9 +219,9 @@ fun SecurityDrawerContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp),
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(20.dp),
                 color = drawerCardBg,
-                border = BorderStroke(1.dp, drawerCardBorder.copy(alpha = 0.65f)),
+                border = BorderStroke(0.85.dp, drawerCardBorder.copy(alpha = 0.56f)),
                 tonalElevation = 0.dp,
                 shadowElevation = 0.dp
             ) {
@@ -429,18 +428,6 @@ fun SecurityDrawerContent(
                 )
                 DrawerSubtleDivider(borderColor = drawerCardBorder)
                 DrawerActionTile(
-                    icon = Icons.Filled.NotificationsActive,
-                    title = s.notifMgrTitle,
-                    subtitle = null,
-                    badgeText = null,
-                    accentColor = MaterialTheme.colorScheme.secondary,
-                    titleColor = drawerTitleColor,
-                    subColor = drawerSubColor,
-                    testTag = "drawer_notifications_button",
-                    onClick = { onNavigateDestination(DrawerDestination.NOTIFICATIONS) }
-                )
-                DrawerSubtleDivider(borderColor = drawerCardBorder)
-                DrawerActionTile(
                     icon = Icons.Filled.Settings,
                     title = s.drawerSettings,
                     subtitle = null,
@@ -591,11 +578,11 @@ private fun DrawerGroupCard(
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         DrawerSectionHeader(title)
-        val groupShape = RoundedCornerShape(22.dp)
+        val groupShape = RoundedCornerShape(20.dp)
         Surface(
             shape = groupShape,
             color = cardBg,
-            border = BorderStroke(1.dp, borderColor.copy(alpha = 0.65f)),
+            border = BorderStroke(0.85.dp, borderColor.copy(alpha = 0.56f)),
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
             modifier = Modifier
@@ -611,8 +598,8 @@ private fun DrawerGroupCard(
 private fun DrawerSubtleDivider(borderColor: Color) {
     HorizontalDivider(
         modifier = Modifier.padding(start = 60.dp, end = 14.dp),
-        thickness = 0.7.dp,
-        color = borderColor
+        thickness = 0.6.dp,
+        color = borderColor.copy(alpha = 0.48f)
     )
 }
 
@@ -640,7 +627,7 @@ private fun DrawerActionTile(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 13.dp, vertical = 13.dp),
+                .padding(horizontal = 13.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {

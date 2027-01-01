@@ -93,7 +93,7 @@ class MengiTexApplication : Application() {
                 }
             }
 
-            // Stage 2: Lightweight auxiliary stores (ZERO duplicate 5,000-row GZIP decrypt storm!)
+            // Stage 2: Lightweight auxiliary stores (essential state only)
             launch {
                 runCatching {
                     val prefs = com.example.security.SecurityPreferences(appCtx).getSnapshot()
@@ -101,32 +101,25 @@ class MengiTexApplication : Application() {
                     com.example.data.PinnedItemsStore.ensureLoaded(appCtx)
                     com.example.data.DraftMessageStore.ensureLoaded(appCtx)
                     com.example.data.MessageReactionStore.ensureLoaded(appCtx)
+                    com.example.data.DeletedSmsTombstoneStore.bindContext(appCtx)
                 }
             }
 
-            // Stage 3: Deferred Hardware Keystore verification, Ad-Shield behavior seeding (from RAM),
-            // Telephony / RCS / OS Watchdog (never steals cold-start CPU, Binder IPC, or Keymaster HAL time!)
+            // Stage 3: Lean deferred telephony & scheduler setup (optional heavy engines stay OFF unless user enables them)
             launch {
-                delay(2_200L)
+                delay(2_000L)
                 runCatching {
-                    VaultCryptoManager.verifyRedundantBackupsIfNeeded(appCtx)
-                    val ramMessages = com.example.data.SmsInstantCache.loadMemoryOnly()
-                    if (ramMessages.isNotEmpty()) {
-                        val replied = ramMessages
-                            .asSequence()
-                            .filter { it.direction == com.example.data.MessageDirection.OUTGOING && it.canonicalThreadKey.isNotBlank() }
-                            .map { it.canonicalThreadKey }
-                            .toSet()
-                        com.example.security.SmsAdBlockerEngine.seedConversationBehavior(replied)
-                    }
-                    com.example.security.SmsAdBlockerEngine.warmModel(appCtx)
                     com.example.service.SimCardManager.detectSimCards(appCtx)
-                    RcsChatEngine.ensureNetworkMonitorStarted(appCtx)
                     BackgroundEngineScheduler.ensureScheduled(appCtx)
                     val prefs = com.example.data.LiveSmsEventBus.cachedSettings
                         ?: com.example.security.SecurityPreferences(appCtx).getSnapshot()
+                    if (prefs.rcsChatEnabled) {
+                        RcsChatEngine.ensureNetworkMonitorStarted(appCtx)
+                    }
                     if (prefs.alwaysAwakeEngineEnabled) {
                         com.example.service.AlwaysAwakeEngineService.startIfPermitted(appCtx)
+                    } else {
+                        com.example.service.AlwaysAwakeEngineService.stop(appCtx)
                     }
                 }
             }

@@ -13,40 +13,40 @@ import kotlin.math.abs
 // - Clean Calm Mist & Deep Jet Dark Blue Light Mode (#1B2E46)
 // ============================================================================
 
-// Light Mode — Calm Cool Mist Canvas, Pure White Cards, Matte Jet Dark Blue Primary
-val MatteLightBg = Color(0xFFF4F6F9)
-val MatteLightSurface = Color(0xFFFFFFFF)
-val MatteLightSurfaceLow = Color(0xFFEBEEF3)
-val MatteLightSurfaceContainer = Color(0xFFE2E6EE)
-val MatteLightSurfaceHigh = Color(0xFFD6DCE6)
-val MatteLightSurfaceHighest = Color(0xFFC8D0DC)
-val MatteLightOutline = Color(0xFF566376)
-val MatteLightOutlineVariant = Color(0xFFD8DFE9)
+// Light Mode — Soft Jet Smoke Off-White Canvas, Calm Smoke Surfaces, Deep Jet Smoke Ink
+val MatteLightBg = Color(0xFFF5F5F6)
+val MatteLightSurface = Color(0xFFECECEE)
+val MatteLightSurfaceLow = Color(0xFFE3E4E7)
+val MatteLightSurfaceContainer = Color(0xFFDADBDF)
+val MatteLightSurfaceHigh = Color(0xFFD0D2D7)
+val MatteLightSurfaceHighest = Color(0xFFC4C6CC)
+val MatteLightOutline = Color(0xFF5D6068)
+val MatteLightOutlineVariant = Color(0xFFD1D3D8)
 
-val MatteLightPrimary = Color(0xFF1B2E46) // Calm Matte Jet Dark Blue
-val MatteLightOnPrimary = Color(0xFFF5F7FA) // Soft Off-White on Jet Dark Blue
-val MatteLightPrimaryContainer = Color(0xFFDCE3EC) // Muted Mist-Navy Container
-val MatteLightOnPrimaryContainer = Color(0xFF111E2E) // Deep Jet Navy Ink
+val MatteLightPrimary = Color(0xFF1F2227) // Matte Jet Smoke Primary
+val MatteLightOnPrimary = Color(0xFFF5F5F6) // Soft Off-White on Jet Smoke
+val MatteLightPrimaryContainer = Color(0xFFE0E2E6) // Smoke Mist Container
+val MatteLightOnPrimaryContainer = Color(0xFF14161A) // Deep Jet Smoke Ink
 
-val MatteLightSecondary = Color(0xFF334963) // Muted Steel Slate-Blue
-val MatteLightOnSecondary = Color(0xFFF5F7FA)
-val MatteLightSecondaryContainer = Color(0xFFE3E8EF) // Soft Cool Slate Container
-val MatteLightOnSecondaryContainer = Color(0xFF142130)
+val MatteLightSecondary = Color(0xFF3E424A) // Gunmetal Smoke Secondary
+val MatteLightOnSecondary = Color(0xFFF5F5F6)
+val MatteLightSecondaryContainer = Color(0xFFE5E6EA) // Soft Smoke Container
+val MatteLightOnSecondaryContainer = Color(0xFF1A1C21)
 
-val MatteLightTertiary = Color(0xFF8A384A) // Understated Muted Burgundy-Rose
+val MatteLightTertiary = Color(0xFF6B3E47) // Muted Smoke-Garnet Accent
 val MatteLightOnTertiary = Color(0xFFFFFFFF)
-val MatteLightTertiaryContainer = Color(0xFFF2E3E7)
-val MatteLightOnTertiaryContainer = Color(0xFF3D141D)
+val MatteLightTertiaryContainer = Color(0xFFECE1E3)
+val MatteLightOnTertiaryContainer = Color(0xFF2E171C)
 
-val MatteLightError = Color(0xFF912F40) // Calm Deep Crimson Alert
+val MatteLightError = Color(0xFF8C2D3B) // Calm Muted Crimson Alert
 val MatteLightOnError = Color(0xFFFFFFFF)
-val MatteLightErrorContainer = Color(0xFFF3E2E5)
-val MatteLightOnErrorContainer = Color(0xFF40101A)
+val MatteLightErrorContainer = Color(0xFFF0E1E4)
+val MatteLightOnErrorContainer = Color(0xFF3B1218)
 
-val MatteLightTextPrimary = Color(0xFF101824) // Deep Jet Navy Ink
-val MatteLightTextSecondary = Color(0xFF4A5568) // Balanced Cool Slate
-val MatteLightUnreadRow = Color(0xFFE8EDF4) // Subtle Jet-Mist Unread Row
-val MatteLightSelectedRow = Color(0xFFD4DDE9) // Calm Selected Navy-Mist Row
+val MatteLightTextPrimary = Color(0xFF15171B) // Deep Jet Smoke Ink
+val MatteLightTextSecondary = Color(0xFF4F535C) // Calm Smoke Grey
+val MatteLightUnreadRow = Color(0xFFE2E4E9) // Soft Smoke Unread Row
+val MatteLightSelectedRow = Color(0xFFD2D5DC) // Crisp Selected Smoke Row
 
 // Signature Jet Dark Blue Dark Mode — Deep Obsidian Canvas + Matte Velvet Navy Surfaces + Calm Steel-Blue
 val MatteDarkBg = Color(0xFF0C0D10) // Deep Obsidian Canvas
@@ -83,9 +83,9 @@ val MatteDarkTextSecondary = Color(0xFF8A97A9) // Cool Muted Steel-Grey Secondar
 val MatteDarkUnreadRow = Color(0xFF151E2C) // Deep Matte Jet-Blue Unread Row
 val MatteDarkSelectedRow = Color(0xFF1E2B40) // Clear Matte Jet-Blue Selected Row
 
-// Solid Matte Delivered / RCS Accents (Matte Jet Dark Blue / Calm Steel-Blue)
-val MatteDeliveredAccentLight = Color(0xFF1B2E46)
-val MatteDeliveredAccentOnPrimary = Color(0xFFDCE3EC)
+// Solid Matte Delivered / RCS Accents (Jet Smoke Light / Calm Steel-Blue Dark)
+val MatteDeliveredAccentLight = Color(0xFF1F2227)
+val MatteDeliveredAccentOnPrimary = Color(0xFFE0E2E6)
 val MatteDeliveredAccentDark = Color(0xFF6E89AA)
 
 // Neon Cherry Red Smooth Sending Loader Palette
@@ -263,14 +263,14 @@ fun conversationRowBorderColor(
  */
 fun android17AvatarColors(key: String, isDark: Boolean): Pair<Color, Color> {
     val lightPairs = listOf(
-        Color(0xFF1B2E46) to Color(0xFFF2F5F9), // Jet Dark Blue + Mist White
-        Color(0xFFDCE3EC) to Color(0xFF142235), // Soft Navy Mist + Deep Ink
-        Color(0xFF2C3E50) to Color(0xFFF1F4F8), // Matte Steel Navy + Off-White
-        Color(0xFFE4E9F0) to Color(0xFF1E2B3B), // Cool Slate + Jet Navy
-        Color(0xFF3A4B60) to Color(0xFFF4F6F9), // Dusty Denim + Crisp Mist
-        Color(0xFFF0E1E5) to Color(0xFF5C2230), // Muted Rose Mist + Deep Burgundy
-        Color(0xFF233245) to Color(0xFFE8EDF3), // Midnight Blue + Soft White
-        Color(0xFFD8E0E9) to Color(0xFF192738)  // Brushed Mist + Jet Dark Blue
+        Color(0xFF1F2227) to Color(0xFFF5F5F6), // Jet Smoke + Off-White
+        Color(0xFFDCDEE3) to Color(0xFF15171B), // Smoke Mist + Deep Ink
+        Color(0xFF34373F) to Color(0xFFF4F4F6), // Gunmetal Smoke + Off-White
+        Color(0xFFE4E5E9) to Color(0xFF1F2227), // Pale Smoke + Jet Ink
+        Color(0xFF4A4E57) to Color(0xFFF5F5F6), // Ash Smoke + Crisp Mist
+        Color(0xFFECE1E3) to Color(0xFF522830), // Smoke Rose + Deep Garnet
+        Color(0xFF282B32) to Color(0xFFECECEE), // Charcoal Smoke + Soft Off-White
+        Color(0xFFD5D7DD) to Color(0xFF1A1C21)  // Silver Smoke + Jet Smoke Ink
     )
     val darkPairs = listOf(
         Color(0xFF162436) to Color(0xFFC8D6E6), // Deep Jet Blue + Soft Mist

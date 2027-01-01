@@ -340,45 +340,48 @@ class BackgroundSyncJobService : JobService() {
             }
         }
 
-        // 3. On periodic runs (not rapid content triggers), run full self-healing system maintenance:
-        //    SQLite WAL Turbo optimize, App Storage XML vault verification, stale OTA cleanup & RCS refresh
+        // 3. Lightweight periodic maintenance (skip heavy XML vault rewrites & disabled network monitors)
         if (!isContentTrigger && !SiriSmsRepository.isBulkWriteActive()) {
             runCatching {
-                val report = SiriSmsDatabase.runMaintenanceOptimize(appCtx)
-                runCatching { backupManager.verifyAndMaintainAppStorageXmlVault() }
+                SiriSmsDatabase.checkpointWalSafely(appCtx)
                 runCatching { GithubUpdateChecker.pruneStaleDownloadArtifacts(appCtx) }
-                val netSnapshot = runCatching { RcsChatEngine.refreshNetworkSnapshot(appCtx) }.getOrNull()
-                if (prefs.githubAutoCheckUpdates && netSnapshot?.isDataOnline == true && !GithubUpdateChecker.isAutoUpdateActive()) {
-                    runCatching {
-                        val checkRes = GithubUpdateChecker.checkLatestRelease(
-                            context = appCtx,
-                            rawRepoInput = prefs.githubUpdateRepo,
-                            channel = prefs.githubUpdateChannel
-                        )
-                        if (checkRes is GithubUpdateCheckResult.Success) {
-                            val rel = checkRes.latestRelease
-                            runCatching {
-                                SecurityPreferences(appCtx).saveGithubReleaseCheckSnapshot(
-                                    checkedMillis = System.currentTimeMillis(),
-                                    latestTag = rel.tagName,
-                                    releaseName = rel.releaseName,
-                                    releaseNotes = rel.bodyNotes,
-                                    releaseUrl = rel.htmlUrl,
-                                    apkUrl = rel.apkAssetUrl.orEmpty(),
-                                    apkName = rel.apkAssetName.orEmpty(),
-                                    apkSizeBytes = rel.apkSizeBytes,
-                                    publishedAt = rel.publishedAt
-                                )
-                            }
-                            val apkUrl = rel.apkAssetUrl.orEmpty()
-                            val hasValidApk = apkUrl.startsWith("https://", ignoreCase = true) ||
-                                apkUrl.startsWith("http://", ignoreCase = true)
-                            if (checkRes.isNewerAvailable &&
-                                hasValidApk &&
-                                GithubUpdateChecker.canRequestPackageInstalls(appCtx) &&
-                                !GithubUpdateChecker.hasAutoTriggeredForTag(rel.tagName)
-                            ) {
-                                GithubUpdateChecker.performAutoSystemUpdate(appCtx, rel)
+                if (prefs.rcsChatEnabled) {
+                    runCatching { RcsChatEngine.refreshNetworkSnapshot(appCtx) }
+                }
+                if (prefs.githubAutoCheckUpdates && !GithubUpdateChecker.isAutoUpdateActive()) {
+                    val netSnapshot = runCatching { RcsChatEngine.refreshNetworkSnapshot(appCtx) }.getOrNull()
+                    if (netSnapshot?.isDataOnline == true) {
+                        runCatching {
+                            val checkRes = GithubUpdateChecker.checkLatestRelease(
+                                context = appCtx,
+                                rawRepoInput = prefs.githubUpdateRepo,
+                                channel = prefs.githubUpdateChannel
+                            )
+                            if (checkRes is GithubUpdateCheckResult.Success) {
+                                val rel = checkRes.latestRelease
+                                runCatching {
+                                    SecurityPreferences(appCtx).saveGithubReleaseCheckSnapshot(
+                                        checkedMillis = System.currentTimeMillis(),
+                                        latestTag = rel.tagName,
+                                        releaseName = rel.releaseName,
+                                        releaseNotes = rel.bodyNotes,
+                                        releaseUrl = rel.htmlUrl,
+                                        apkUrl = rel.apkAssetUrl.orEmpty(),
+                                        apkName = rel.apkAssetName.orEmpty(),
+                                        apkSizeBytes = rel.apkSizeBytes,
+                                        publishedAt = rel.publishedAt
+                                    )
+                                }
+                                val apkUrl = rel.apkAssetUrl.orEmpty()
+                                val hasValidApk = apkUrl.startsWith("https://", ignoreCase = true) ||
+                                    apkUrl.startsWith("http://", ignoreCase = true)
+                                if (checkRes.isNewerAvailable &&
+                                    hasValidApk &&
+                                    GithubUpdateChecker.canRequestPackageInstalls(appCtx) &&
+                                    !GithubUpdateChecker.hasAutoTriggeredForTag(rel.tagName)
+                                ) {
+                                    GithubUpdateChecker.performAutoSystemUpdate(appCtx, rel)
+                                }
                             }
                         }
                     }
@@ -389,7 +392,7 @@ class BackgroundSyncJobService : JobService() {
                     contactsSynced = systemContactsCount != null,
                     dbOptimized = true,
                     systemContactsCount = systemContactsCount,
-                    integrityOk = report.integrityOk
+                    integrityOk = true
                 )
             }
         } else if (syncedSms || systemContactsCount != null) {

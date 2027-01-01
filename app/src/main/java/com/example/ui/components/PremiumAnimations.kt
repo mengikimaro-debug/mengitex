@@ -25,22 +25,19 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -53,6 +50,7 @@ import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material.icons.outlined.Sms
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -72,10 +70,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.ui.MainTab
+import com.example.ui.theme.LocalIsDarkTheme
+import com.example.ui.theme.OutfitFontFamily
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -333,9 +335,10 @@ fun VoiceWaveformVisualizer(
 }
 
 /**
- * Android Vision Material 3 Expressive Floating Matte Navigation Dock:
- * Solid matte surface capsule with interruptible spring-sliding primaryContainer indicator pill,
- * smooth tint morphing, and tactile spring icon pop.
+ * Clean edge-to-edge matte Material 3 / One UI navigation bar anchored directly inside
+ * Scaffold.bottomBar. Extends seamlessly behind system gesture/nav buttons with generous
+ * vertical breathing room and borderless tonal indicator pills tailored for Jet Dark Blue
+ * and Jet Smoke off-white palettes.
  */
 @Composable
 fun PremiumBottomNavBar(
@@ -344,76 +347,55 @@ fun PremiumBottomNavBar(
     contactsLabel: String,
     onSelectTab: (MainTab) -> Unit
 ) {
-    val selectedIndex = if (selectedTab == MainTab.MESSAGES) 0 else 1
-    val dockShape = RoundedCornerShape(28.dp)
-    val pillShape = RoundedCornerShape(22.dp)
+    val isDark = LocalIsDarkTheme.current
 
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(horizontal = 24.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Surface(
-            shape = dockShape,
-            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
-            tonalElevation = 1.dp,
-            shadowElevation = 2.dp,
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 340.dp)
-                .height(60.dp)
+                .windowInsetsPadding(WindowInsets.navigationBars),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            BoxWithConstraints(
+            HorizontalDivider(
+                thickness = 0.6.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(
+                    alpha = if (isDark) 0.55f else 0.72f
+                )
+            )
+            Row(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(5.dp)
+                    .fillMaxWidth()
+                    .widthIn(max = 380.dp)
+                    .height(72.dp)
+                    .padding(horizontal = 24.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)
             ) {
-                val segmentWidth = maxWidth / 2f
-                val indicatorOffset by animateDpAsState(
-                    targetValue = segmentWidth * selectedIndex,
-                    animationSpec = spring(
-                        dampingRatio = 0.74f,
-                        stiffness = Spring.StiffnessMedium
-                    ),
-                    label = "matte_nav_glide"
+                SilkNavDockItem(
+                    selected = selectedTab == MainTab.MESSAGES,
+                    selectedIcon = Icons.Filled.Sms,
+                    unselectedIcon = Icons.Outlined.Sms,
+                    label = messagesLabel,
+                    testTag = "nav_tab_messages",
+                    isDark = isDark,
+                    onClick = { onSelectTab(MainTab.MESSAGES) },
+                    modifier = Modifier.weight(1f)
                 )
-
-                // Matte M3 Expressive active pill indicator with elastic spring slide
-                Box(
-                    modifier = Modifier
-                        .offset(x = indicatorOffset)
-                        .width(segmentWidth)
-                        .fillMaxHeight()
-                        .clip(pillShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer)
+                SilkNavDockItem(
+                    selected = selectedTab == MainTab.CONTACTS,
+                    selectedIcon = Icons.Filled.Contacts,
+                    unselectedIcon = Icons.Outlined.Contacts,
+                    label = contactsLabel,
+                    testTag = "nav_tab_contacts",
+                    isDark = isDark,
+                    onClick = { onSelectTab(MainTab.CONTACTS) },
+                    modifier = Modifier.weight(1f)
                 )
-
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    SilkNavDockItem(
-                        selected = selectedTab == MainTab.MESSAGES,
-                        selectedIcon = Icons.Filled.Sms,
-                        unselectedIcon = Icons.Outlined.Sms,
-                        label = messagesLabel,
-                        testTag = "nav_tab_messages",
-                        onClick = { onSelectTab(MainTab.MESSAGES) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    SilkNavDockItem(
-                        selected = selectedTab == MainTab.CONTACTS,
-                        selectedIcon = Icons.Filled.Contacts,
-                        unselectedIcon = Icons.Outlined.Contacts,
-                        label = contactsLabel,
-                        testTag = "nav_tab_contacts",
-                        onClick = { onSelectTab(MainTab.CONTACTS) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
             }
         }
     }
@@ -426,62 +408,102 @@ private fun SilkNavDockItem(
     unselectedIcon: ImageVector,
     label: String,
     testTag: String,
+    isDark: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val contentColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        animationSpec = tween(200, easing = MengiEmphasizedDecelerate),
-        label = "matte_nav_item_color"
+    val activePillTarget = if (isDark) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+    } else {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)
+    }
+    val activeIconTarget = if (isDark) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.primary
+    }
+    val activeLabelTarget = if (isDark) {
+        MaterialTheme.colorScheme.onSurface
+    } else {
+        MaterialTheme.colorScheme.primary
+    }
+
+    val iconColor by animateColorAsState(
+        targetValue = if (selected) activeIconTarget else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = tween(180, easing = MengiEmphasizedDecelerate),
+        label = "nav_icon_color"
+    )
+    val labelColor by animateColorAsState(
+        targetValue = if (selected) activeLabelTarget else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = tween(180, easing = MengiEmphasizedDecelerate),
+        label = "nav_label_color"
+    )
+    val pillColor by animateColorAsState(
+        targetValue = if (selected) activePillTarget else Color.Transparent,
+        animationSpec = tween(180, easing = MengiEmphasizedDecelerate),
+        label = "nav_pill_color"
+    )
+    val pillScaleX by animateFloatAsState(
+        targetValue = if (selected) 1f else 0.52f,
+        animationSpec = MengiMotion.spatialFast(),
+        label = "nav_pill_scale"
     )
     val iconScale by animateFloatAsState(
-        targetValue = if (selected) 1.10f else 0.94f,
+        targetValue = if (selected) 1.06f else 0.96f,
         animationSpec = MengiMotion.spatialBouncy(),
-        label = "matte_nav_item_scale"
-    )
-    val iconLift by animateDpAsState(
-        targetValue = if (selected) (-1.5).dp else 0.dp,
-        animationSpec = MengiMotion.spatialBouncy(),
-        label = "silk_nav_item_lift"
+        label = "nav_icon_scale"
     )
 
-    Box(
+    Column(
         modifier = modifier
             .fillMaxHeight()
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(50))
-            .premiumBounceClickable(pressedScale = 0.95f, onClick = onClick)
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick)
             .testTag(testTag),
-        contentAlignment = Alignment.Center
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(horizontal = 12.dp)
+        Box(
+            modifier = Modifier
+                .width(64.dp)
+                .height(32.dp),
+            contentAlignment = Alignment.Center
         ) {
+            Box(
+                modifier = Modifier
+                    .width(64.dp)
+                    .height(32.dp)
+                    .graphicsLayer {
+                        scaleX = pillScaleX
+                    }
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(pillColor)
+            )
             Icon(
                 imageVector = if (selected) selectedIcon else unselectedIcon,
                 contentDescription = label,
-                tint = contentColor,
+                tint = iconColor,
                 modifier = Modifier
-                    .size(20.dp)
-                    .offset(y = iconLift)
+                    .size(22.dp)
                     .graphicsLayer {
                         scaleX = iconScale
                         scaleY = iconScale
                     }
             )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = contentColor,
-                maxLines = 1
-            )
         }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontFamily = OutfitFontFamily,
+                fontSize = 12.sp,
+                lineHeight = 15.sp,
+                letterSpacing = 0.1.sp
+            ),
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = labelColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
