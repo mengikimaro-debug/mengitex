@@ -48,25 +48,30 @@ val MatteLightTextSecondary = Color(0xFF4F535C) // Calm Smoke Grey
 val MatteLightUnreadRow = Color(0xFFE2E4E9) // Soft Smoke Unread Row
 val MatteLightSelectedRow = Color(0xFFD2D5DC) // Crisp Selected Smoke Row
 
-// Signature Jet Dark Blue Dark Mode — Deep Obsidian Canvas + Matte Velvet Navy Surfaces + Calm Steel-Blue
-val MatteDarkBg = Color(0xFF0C0D10) // Deep Obsidian Canvas
-val MatteDarkSurface = Color(0xFF12161E) // Matte Jet Dark Blue Surface
-val MatteDarkSurfaceLow = Color(0xFF171C26) // Quiet Deep Navy Well
-val MatteDarkSurfaceContainer = Color(0xFF1C2330) // Matte Midnight Container
-val MatteDarkSurfaceHigh = Color(0xFF232B3B) // Soft Elevated Navy Control
-val MatteDarkSurfaceHighest = Color(0xFF2B3548) // Calm Active Pill
-val MatteDarkOutline = Color(0xFF3E4B63) // Muted Steel-Navy Edge
-val MatteDarkOutlineVariant = Color(0xFF1F2735) // Whisper Midnight Hairline
+// Calm Matte Grey-White Chat Chrome & Canvas (Light Mode)
+val MatteLightGreyWhiteCanvas = Color(0xFFF2F3F5) // Soft Grey-White Chat Background
+val MatteLightGreyWhiteBar = Color(0xFFE9EBEE) // Crisp Matte Grey-White Top Bar & Composer Dock
+val MatteLightGreyWhiteInput = Color(0xFFFAFBFD) // Elevated Soft Grey-White Input Pill & Incoming Bubble
 
-val MatteDarkPrimary = Color(0xFF6E89AA) // Calm Matte Steel-Blue (Zero Glow)
-val MatteDarkOnPrimary = Color(0xFF0A1018) // Deep Jet Ink on Steel-Blue
-val MatteDarkPrimaryContainer = Color(0xFF162436) // Deep Jet Dark Blue Outgoing & Active Pill
-val MatteDarkOnPrimaryContainer = Color(0xFFD6DFEB) // Calm Soft Mist Ink
+// Signature Jet Black Dark Mode — Pure Jet Black Canvas + Neutral Gray Options + Blue White Selected Accents
+val MatteDarkBg = Color(0xFF0A0A0B) // Pure Matte Jet Black Canvas
+val MatteDarkSurface = Color(0xFF141416) // Soft Jet Black Surface
+val MatteDarkSurfaceLow = Color(0xFF1C1C1F) // Neutral Dark Gray Option Well
+val MatteDarkSurfaceContainer = Color(0xFF232327) // Matte Gray Container
+val MatteDarkSurfaceHigh = Color(0xFF2C2C31) // Elevated Gray Control / Unselected Option
+val MatteDarkSurfaceHighest = Color(0xFF36363C) // Crisp Gray Highlight
+val MatteDarkOutline = Color(0xFF52525B) // Clean Neutral Gray Edge
+val MatteDarkOutlineVariant = Color(0xFF2B2B30) // Subtle Matte Gray Hairline
 
-val MatteDarkSecondary = Color(0xFF5D768E) // Muted Slate Blue-Grey Secondary
-val MatteDarkOnSecondary = Color(0xFFF0F4F8)
-val MatteDarkSecondaryContainer = Color(0xFF151E2A) // Deep Calm Slate Container
-val MatteDarkOnSecondaryContainer = Color(0xFFC5D0DE)
+val MatteDarkPrimary = Color(0xFFD6E7FF) // Crisp Blue White Selected Accent
+val MatteDarkOnPrimary = Color(0xFF0A1422) // Deep Jet Ink on Blue White
+val MatteDarkPrimaryContainer = Color(0xFF1F2D3F) // Deep Blue-Slate Selected/Outgoing Container
+val MatteDarkOnPrimaryContainer = Color(0xFFEAF3FF) // Clean Ice Blue-White Ink
+
+val MatteDarkSecondary = Color(0xFF7B7F88) // Neutral Slate Gray Option Secondary
+val MatteDarkOnSecondary = Color(0xFFF4F6F9)
+val MatteDarkSecondaryContainer = Color(0xFF25262B) // Neutral Gray Option Container
+val MatteDarkOnSecondaryContainer = Color(0xFFE4E6EB)
 
 val MatteDarkTertiary = Color(0xFFA85566) // Muted Dusty Burgundy-Rose Accent
 val MatteDarkOnTertiary = Color(0xFFFBF5F6)
@@ -78,15 +83,15 @@ val MatteDarkOnError = Color(0xFFFAF3F4)
 val MatteDarkErrorContainer = Color(0xFF2E161C)
 val MatteDarkOnErrorContainer = Color(0xFFECD0D5)
 
-val MatteDarkTextPrimary = Color(0xFFE8EDF3) // Calm Soft Off-White (Zero Glare)
-val MatteDarkTextSecondary = Color(0xFF8A97A9) // Cool Muted Steel-Grey Secondary
-val MatteDarkUnreadRow = Color(0xFF151E2C) // Deep Matte Jet-Blue Unread Row
-val MatteDarkSelectedRow = Color(0xFF1E2B40) // Clear Matte Jet-Blue Selected Row
+val MatteDarkTextPrimary = Color(0xFFF1F3F6) // Crisp Soft White-Gray Text
+val MatteDarkTextSecondary = Color(0xFF9B9FA8) // Calm Neutral Gray Option Text
+val MatteDarkUnreadRow = Color(0xFF1B1B1F) // Quiet Neutral Gray Unread Row
+val MatteDarkSelectedRow = Color(0xFF213044) // Clear Blue-White Tinted Selected Row
 
-// Solid Matte Delivered / RCS Accents (Jet Smoke Light / Calm Steel-Blue Dark)
+// Solid Matte Delivered / RCS Accents (Jet Smoke Light / Blue White Dark)
 val MatteDeliveredAccentLight = Color(0xFF1F2227)
 val MatteDeliveredAccentOnPrimary = Color(0xFFE0E2E6)
-val MatteDeliveredAccentDark = Color(0xFF6E89AA)
+val MatteDeliveredAccentDark = Color(0xFFD6E7FF)
 
 // Neon Cherry Red Smooth Sending Loader Palette
 val NeonCherryRed = Color(0xFFFF1744)
@@ -273,14 +278,14 @@ fun android17AvatarColors(key: String, isDark: Boolean): Pair<Color, Color> {
         Color(0xFFD5D7DD) to Color(0xFF1A1C21)  // Silver Smoke + Jet Smoke Ink
     )
     val darkPairs = listOf(
-        Color(0xFF162436) to Color(0xFFC8D6E6), // Deep Jet Blue + Soft Mist
-        Color(0xFF1C2B3D) to Color(0xFFD2DCE8), // Velvet Navy + Calm Silver-Blue
-        Color(0xFF212B3A) to Color(0xFFBAC7D8), // Matte Slate + Cool Pewter
-        Color(0xFF2D1E26) to Color(0xFFDFC4CB), // Muted Plum-Smoke + Soft Rose
-        Color(0xFF192635) to Color(0xFFAEC0D6), // Stealth Jet Blue + Steel Mist
-        Color(0xFF243447) to Color(0xFFDDE5EF), // Calm Denim + Soft White
-        Color(0xFF1B2330) to Color(0xFFB5C2D2), // Quiet Midnight + Brushed Slate
-        Color(0xFF2E222A) to Color(0xFFD8C2CB)  // Smoked Burgundy + Pale Mauve
+        Color(0xFF26262B) to Color(0xFFE8F1FF), // Charcoal Gray + Blue White
+        Color(0xFF1F2D3F) to Color(0xFFDCEBFF), // Deep Blue-Slate + Ice White
+        Color(0xFF2E2E34) to Color(0xFFF1F3F6), // Neutral Slate Gray + Soft White
+        Color(0xFF222831) to Color(0xFFD6E7FF), // Dark Pewter + Blue White
+        Color(0xFF333338) to Color(0xFFEAECEF), // Graphite Gray + Crisp Mist
+        Color(0xFF2A2630) to Color(0xFFE2E6F2), // Smoke Slate + Pale Ice
+        Color(0xFF1D2430) to Color(0xFFDDEAFF), // Jet Slate + Soft Blue-White
+        Color(0xFF292B30) to Color(0xFFD6E2F5)  // Ash Gray + Calm Blue-White
     )
     val list = if (isDark) darkPairs else lightPairs
     return list[abs(key.hashCode()) % list.size]

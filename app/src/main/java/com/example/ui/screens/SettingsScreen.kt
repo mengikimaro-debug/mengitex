@@ -208,7 +208,7 @@ fun SettingsScreen(
                 item(key = "settings_display_group") {
                     StaggeredEntrance(index = 0) {
                         SettingsGroupCard {
-                            // Theme selector (System / Jet Smoke / Jet Dark Blue)
+                            // Theme selector (System / Jet Smoke / Jet Black)
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -241,7 +241,7 @@ fun SettingsScreen(
                                             text = when (settings.themeMode) {
                                                 AppThemeMode.SYSTEM -> if (isSwLang) "Inafuata mfumo wa simu" else "Follows device setting"
                                                 AppThemeMode.LIGHT -> "Jet Smoke"
-                                                AppThemeMode.DARK -> "Jet Dark Blue"
+                                                AppThemeMode.DARK -> "Jet Black"
                                             },
                                             fontFamily = PlusJakartaSansFontFamily,
                                             fontSize = 12.5.sp,
@@ -253,7 +253,7 @@ fun SettingsScreen(
                                 val themeOptions = listOf(
                                     Triple(AppThemeMode.SYSTEM, if (isSwLang) "Mfumo" else "System", "settings_theme_system"),
                                     Triple(AppThemeMode.LIGHT, "Jet Smoke", "settings_theme_light"),
-                                    Triple(AppThemeMode.DARK, "Jet Dark Blue", "settings_theme_dark")
+                                    Triple(AppThemeMode.DARK, "Jet Black", "settings_theme_dark")
                                 )
                                 Row(
                                     modifier = Modifier

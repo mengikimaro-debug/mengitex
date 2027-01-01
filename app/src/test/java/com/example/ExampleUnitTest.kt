@@ -27,8 +27,10 @@ class ExampleUnitTest {
 
     @Test
     fun versionComparisonAndRepoNormalizationWork() {
-        assertEquals("32.0.0", BuildConfig.VERSION_NAME)
-        assertTrue(BuildConfig.VERSION_CODE >= 32_000_000)
+        assertEquals("33.0.0", BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE >= 33_000_000)
+        assertTrue(GithubUpdateChecker.isRemoteVersionNewer("32.0.0", "v33.0.0"))
+        assertFalse(GithubUpdateChecker.isRemoteVersionNewer("33.0.0", "v32.0.0"))
         assertTrue(GithubUpdateChecker.isRemoteVersionNewer("31.0.0", "v32.0.0"))
         assertFalse(GithubUpdateChecker.isRemoteVersionNewer("32.0.0", "v31.0.0"))
         assertTrue(GithubUpdateChecker.isRemoteVersionNewer("30.0.0", "v31.0.0"))
@@ -134,7 +136,7 @@ class ExampleUnitTest {
 
     @Test
     fun lightThemeOffWhiteAndConversationListColorsAreDistinct() {
-        assertEquals(Color(0xFF0C0D10), ObsidianBg)
+        assertEquals(Color(0xFF0A0A0B), ObsidianBg)
         assertTrue(ObsidianBg.luminance() < 0.01f)
         assertTrue(LightBg.luminance() >= 0.90f)
         assertTrue(com.example.ui.theme.LightTextPrimary.luminance() < 0.05f)
