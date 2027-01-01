@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.DecryptedTemplate
 import com.example.ui.components.MengiSearchBar
+import com.example.ui.components.NextGenGlassSurface
 import com.example.ui.components.NextGenGradientFab
 import com.example.ui.components.OneUi85SubScreenHeader
 import com.example.ui.i18n.LocalAppStrings
@@ -121,11 +122,8 @@ fun TemplatesScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         items(filtered, key = { it.id }) { tmpl ->
-                            Surface(
-                                shape = RoundedCornerShape(24.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-                                tonalElevation = 0.dp,
+                            NextGenGlassSurface(
+                                shape = RoundedCornerShape(26.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("template_card_${tmpl.id}")

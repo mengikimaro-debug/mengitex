@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.DecryptedSmsMessage
+import com.example.ui.components.NextGenGlassSurface
 import com.example.ui.components.OneUi85SubScreenHeader
 import com.example.ui.i18n.LocalAppStrings
 import java.text.SimpleDateFormat
@@ -147,11 +148,8 @@ fun ScheduleScreen(
                 }
 
                 items(scheduledMessages, key = { it.id }) { msg ->
-                    Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
-                        tonalElevation = 0.dp,
+                    NextGenGlassSurface(
+                        shape = RoundedCornerShape(26.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("scheduled_card_${msg.id}")

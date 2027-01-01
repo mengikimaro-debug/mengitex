@@ -155,6 +155,7 @@ import com.example.ui.theme.android17AvatarColors
 import com.example.ui.theme.conversationRowBorderColor
 import com.example.ui.theme.conversationRowContainerColor
 import com.example.ui.i18n.AppLanguage
+import androidx.compose.ui.graphics.lerp
 import com.example.ui.i18n.LocalAppStrings
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -1591,23 +1592,24 @@ private fun PremiumConversationRow(
             hasUnread = true,
             isDark = isDark
         )
-        else -> MaterialTheme.colorScheme.surfaceContainerLowest
+        isDark -> lerp(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.surfaceContainerLow, 0.72f)
+        else -> lerp(MaterialTheme.colorScheme.surface, Color.White, 0.92f)
     }
     val rowBg = targetRowBg
     val rowBorder = when {
         isSelected -> BorderStroke(1.3.dp, MaterialTheme.colorScheme.primary)
-        thread.isBlockedAdThread -> BorderStroke(0.95.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.34f))
-        hasUnread -> BorderStroke(0.95.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.34f))
-        thread.isPinned -> BorderStroke(0.85.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.28f))
-        else -> BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.48f))
+        thread.isBlockedAdThread -> BorderStroke(0.95.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.42f))
+        hasUnread -> BorderStroke(1.0.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.44f))
+        thread.isPinned -> BorderStroke(0.9.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.36f))
+        else -> BorderStroke(0.85.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.84f else 0.80f))
     }
 
     Surface(
         shape = rowShape,
         color = rowBg,
         border = rowBorder,
-        tonalElevation = if (hasUnread || isSelected) 1.dp else 0.dp,
-        shadowElevation = if (hasUnread || isSelected) 1.dp else 0.dp,
+        tonalElevation = 0.dp,
+        shadowElevation = if (isDark) 0.dp else if (hasUnread || isSelected) 4.dp else 2.5.dp,
         modifier = modifier
             .fillMaxWidth()
             .clip(rowShape)
@@ -2037,10 +2039,16 @@ private fun SmsSearchResultRow(
     val highlightBg = MaterialTheme.colorScheme.primaryContainer
     val cardShape = RoundedCornerShape(24.dp)
 
+    val searchCardBg = if (isDark) {
+        lerp(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.surfaceContainerLow, 0.72f)
+    } else {
+        lerp(MaterialTheme.colorScheme.surface, Color.White, 0.92f)
+    }
     Surface(
         shape = cardShape,
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.44f)),
+        color = searchCardBg,
+        border = BorderStroke(0.85.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.84f else 0.80f)),
+        shadowElevation = if (isDark) 0.dp else 2.5.dp,
         modifier = modifier
             .fillMaxWidth()
             .clip(cardShape)

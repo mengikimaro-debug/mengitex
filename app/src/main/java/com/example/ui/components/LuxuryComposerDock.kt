@@ -69,6 +69,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -211,12 +212,17 @@ fun LuxuryFloatingSimRail(
                 val carrier = formatSimCarrierTag(sim)
                 val pillBg by animateColorAsState(
                     targetValue = if (selected) colorScheme.primary else Color.Transparent,
-                    animationSpec = tween(200),
+                    animationSpec = tween(240, easing = MengiLuxuryDecelerate),
                     label = "sim_pill_bg_${sim.slotIndex}"
+                )
+                val pillScale by animateFloatAsState(
+                    targetValue = if (selected) 1f else 0.93f,
+                    animationSpec = MengiMotion.spatialBouncy(),
+                    label = "sim_pill_scale_${sim.slotIndex}"
                 )
                 val labelColor by animateColorAsState(
                     targetValue = if (selected) colorScheme.onPrimary else colorScheme.onSurfaceVariant,
-                    animationSpec = tween(200),
+                    animationSpec = tween(220, easing = MengiLuxuryDecelerate),
                     label = "sim_label_fg_${sim.slotIndex}"
                 )
                 val dotColor by animateColorAsState(
@@ -225,8 +231,13 @@ fun LuxuryFloatingSimRail(
                         idx == 0 -> colorScheme.primary.copy(alpha = 0.72f)
                         else -> colorScheme.secondary.copy(alpha = 0.78f)
                     },
-                    animationSpec = tween(200),
+                    animationSpec = tween(220, easing = MengiLuxuryDecelerate),
                     label = "sim_dot_${sim.slotIndex}"
+                )
+                val dotScale by animateFloatAsState(
+                    targetValue = if (selected) 1.15f else 0.88f,
+                    animationSpec = MengiMotion.spatialBouncy(),
+                    label = "sim_dot_scale_${sim.slotIndex}"
                 )
                 val labelText = if (carrier.isNotEmpty()) {
                     "SIM ${sim.slotIndex} · $carrier"
@@ -252,6 +263,10 @@ fun LuxuryFloatingSimRail(
                         modifier = Modifier
                             .then(if (expandEqually) Modifier.fillMaxWidth() else Modifier)
                             .height(30.dp)
+                            .graphicsLayer {
+                                scaleX = pillScale
+                                scaleY = pillScale
+                            }
                             .clip(railShape)
                             .background(pillBg)
                             .padding(horizontal = if (expandEqually) 8.dp else 11.dp),
@@ -264,6 +279,10 @@ fun LuxuryFloatingSimRail(
                             Box(
                                 modifier = Modifier
                                     .size(if (selected) 6.dp else 5.dp)
+                                    .graphicsLayer {
+                                        scaleX = dotScale
+                                        scaleY = dotScale
+                                    }
                                     .clip(CircleShape)
                                     .background(dotColor)
                             )
@@ -367,6 +386,19 @@ fun LuxuryComposerLeadingOrb(
     val isDark = LocalIsDarkTheme.current
     val colorScheme = MaterialTheme.colorScheme
 
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed && enabled) 0.88f else 1f,
+        animationSpec = MengiMotion.spatialBouncy(),
+        label = "leading_orb_press_scale"
+    )
+    val activeIconScale by animateFloatAsState(
+        targetValue = if (active) 1.1f else 1f,
+        animationSpec = MengiMotion.spatialBouncy(),
+        label = "leading_orb_active_scale"
+    )
+
     val wellColor by animateColorAsState(
         targetValue = when {
             !enabled -> colorScheme.surfaceContainer.copy(alpha = 0.55f)
@@ -374,7 +406,7 @@ fun LuxuryComposerLeadingOrb(
             isDark -> colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)
             else -> lerp(colorScheme.background, colorScheme.surfaceContainer, 0.36f)
         },
-        animationSpec = tween(180),
+        animationSpec = tween(220, easing = MengiLuxuryDecelerate),
         label = "leading_orb_bg"
     )
 
@@ -384,7 +416,7 @@ fun LuxuryComposerLeadingOrb(
             active -> colorScheme.onPrimaryContainer
             else -> colorScheme.onSurface
         },
-        animationSpec = tween(180),
+        animationSpec = tween(220, easing = MengiLuxuryDecelerate),
         label = "leading_orb_tint"
     )
 
@@ -392,10 +424,14 @@ fun LuxuryComposerLeadingOrb(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .size(48.dp)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
             .clip(CircleShape)
             .clickable(
                 enabled = enabled,
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interactionSource,
                 indication = ripple(bounded = false, radius = 24.dp),
                 onClick = onClick
             )
@@ -415,7 +451,11 @@ fun LuxuryComposerLeadingOrb(
                 tint = iconTint,
                 modifier = Modifier
                     .size(21.dp)
-                    .graphicsLayer { rotationZ = iconRotationDeg }
+                    .graphicsLayer {
+                        rotationZ = iconRotationDeg
+                        scaleX = activeIconScale
+                        scaleY = activeIconScale
+                    }
             )
         }
     }
@@ -573,6 +613,11 @@ fun LuxuryComposerActionButton(
                     end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
                 )
             )
+            .luxurySheenSweep(
+                enabled = mode == LuxuryActionMode.SEND_READY,
+                peakAlpha = if (isDark) 0.24f else 0.28f,
+                cycleMillis = 4800
+            )
             .border(
                 width = if (mode == LuxuryActionMode.SEND_READY) 1.dp else 0.85.dp,
                 brush = Brush.verticalGradient(
@@ -673,13 +718,13 @@ fun LuxurySimSwitchPopup(
     var appeared by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { appeared = true }
     val popScale by animateFloatAsState(
-        targetValue = if (appeared) 1f else 0.90f,
+        targetValue = if (appeared) 1f else 0.86f,
         animationSpec = MengiMotion.spatialBouncy(),
         label = "sim_popup_scale"
     )
     val popAlpha by animateFloatAsState(
         targetValue = if (appeared) 1f else 0f,
-        animationSpec = tween(140),
+        animationSpec = tween(190, easing = MengiLuxuryDecelerate),
         label = "sim_popup_alpha"
     )
 
@@ -705,10 +750,11 @@ fun LuxurySimSwitchPopup(
             modifier = Modifier
                 .width(228.dp)
                 .graphicsLayer {
+                    transformOrigin = TransformOrigin(1f, 1f)
                     scaleX = popScale
                     scaleY = popScale
                     alpha = popAlpha
-                    translationY = (1f - popAlpha) * 16f
+                    translationY = (1f - popAlpha) * 20f
                 }
                 .testTag("send_long_press_sim_popup")
         ) {
@@ -764,6 +810,7 @@ fun LuxurySimSwitchPopup(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .luxuryEntrance(index = idx, stepDelayMs = 45L, initialTranslationY = 14f, initialScale = 0.95f)
                                 .heightIn(min = 50.dp)
                                 .clip(RoundedCornerShape(15.dp))
                                 .background(rowBg)

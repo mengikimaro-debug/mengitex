@@ -256,7 +256,7 @@ fun NextGenFilterPill(
             isDark -> lerp(colorScheme.surface, colorScheme.surfaceContainerLow, 0.72f)
             else -> lerp(colorScheme.surface, Color.White, 0.90f)
         },
-        animationSpec = tween(180),
+        animationSpec = tween(220, easing = MengiLuxuryDecelerate),
         label = "filter_pill_bg"
     )
     val borderColor by animateColorAsState(
@@ -265,7 +265,7 @@ fun NextGenFilterPill(
         } else {
             colorScheme.outlineVariant.copy(alpha = if (isDark) 0.85f else 0.82f)
         },
-        animationSpec = tween(180),
+        animationSpec = tween(220, easing = MengiLuxuryDecelerate),
         label = "filter_pill_border"
     )
     val textColor by animateColorAsState(
@@ -274,7 +274,7 @@ fun NextGenFilterPill(
         } else {
             colorScheme.onSurfaceVariant
         },
-        animationSpec = tween(180),
+        animationSpec = tween(220, easing = MengiLuxuryDecelerate),
         label = "filter_pill_text"
     )
     val pillShape = RoundedCornerShape(50)
@@ -466,6 +466,11 @@ fun NextGenGradientFab(
                     end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
                 )
             )
+            .luxurySheenSweep(
+                enabled = true,
+                peakAlpha = if (isDark) 0.22f else 0.26f,
+                cycleMillis = 5200
+            )
             .border(
                 width = 1.dp,
                 brush = Brush.verticalGradient(
@@ -648,7 +653,7 @@ fun MengiSearchBar(
             isDark -> lerp(colorScheme.surface, colorScheme.surfaceContainerLow, if (isActive) 0.92f else 0.56f)
             else -> lerp(colorScheme.surface, Color.White, 0.92f)
         },
-        animationSpec = tween(200),
+        animationSpec = tween(240, easing = MengiLuxuryDecelerate),
         label = "mengi_search_bg"
     )
     val borderColor by animateColorAsState(
@@ -658,7 +663,7 @@ fun MengiSearchBar(
             isActive -> colorScheme.primary.copy(alpha = 0.34f)
             else -> colorScheme.outlineVariant.copy(alpha = if (isDark) 0.90f else 0.85f)
         },
-        animationSpec = tween(200),
+        animationSpec = tween(240, easing = MengiLuxuryDecelerate),
         label = "mengi_search_border"
     )
     val iconWellColor by animateColorAsState(
@@ -669,7 +674,7 @@ fun MengiSearchBar(
         } else {
             lerp(colorScheme.background, colorScheme.surfaceContainer, 0.36f)
         },
-        animationSpec = tween(180),
+        animationSpec = tween(220, easing = MengiLuxuryDecelerate),
         label = "mengi_search_well"
     )
     val iconTint by animateColorAsState(
@@ -678,8 +683,13 @@ fun MengiSearchBar(
         } else {
             colorScheme.onSurface
         },
-        animationSpec = tween(180),
+        animationSpec = tween(220, easing = MengiLuxuryDecelerate),
         label = "mengi_search_icon"
+    )
+    val iconWellScale by animateFloatAsState(
+        targetValue = if (isFocused) 1.05f else 1f,
+        animationSpec = MengiMotion.spatialBouncy(),
+        label = "mengi_search_well_scale"
     )
 
     Surface(
@@ -702,6 +712,10 @@ fun MengiSearchBar(
             Box(
                 modifier = Modifier
                     .size(40.dp)
+                    .graphicsLayer {
+                        scaleX = iconWellScale
+                        scaleY = iconWellScale
+                    }
                     .clip(CircleShape)
                     .background(iconWellColor),
                 contentAlignment = Alignment.Center
@@ -769,8 +783,8 @@ fun MengiSearchBar(
             }
             AnimatedVisibility(
                 visible = query.isNotEmpty(),
-                enter = scaleIn(initialScale = 0.7f, animationSpec = tween(140)) + fadeIn(tween(120)),
-                exit = scaleOut(targetScale = 0.7f, animationSpec = tween(110)) + fadeOut(tween(100))
+                enter = scaleIn(initialScale = 0.65f, animationSpec = MengiMotion.spatialBouncy()) + fadeIn(tween(160, easing = MengiLuxuryDecelerate)),
+                exit = scaleOut(targetScale = 0.68f, animationSpec = tween(130, easing = MengiLuxuryAccelerate)) + fadeOut(tween(110))
             ) {
                 IconButton(
                     onClick = {

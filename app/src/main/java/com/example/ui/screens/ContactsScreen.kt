@@ -81,6 +81,7 @@ import com.example.ui.components.OneUiListDivider
 import com.example.ui.components.mengiPopScaleEnter
 import com.example.ui.components.mengiPopScaleExit
 import com.example.ui.components.oneUiGroupedItemShape
+import androidx.compose.ui.graphics.lerp
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.OutfitFontFamily
@@ -358,16 +359,16 @@ fun ContactsScreen(
                     val isSelected = remember(contact.phoneNumber, selectedNorms) {
                         selectedNorms.contains(ContactsLoader.normalizePhone(contact.phoneNumber))
                     }
-                    val cardBg = if (isSelected) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerLowest
+                    val cardBg = when {
+                        isSelected -> MaterialTheme.colorScheme.primaryContainer
+                        isDark -> lerp(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.surfaceContainerLow, 0.72f)
+                        else -> lerp(MaterialTheme.colorScheme.surface, Color.White, 0.92f)
                     }
                     val rowShape = RoundedCornerShape(24.dp)
                     val rowBorder = if (isSelected) {
-                        BorderStroke(1.4.dp, MaterialTheme.colorScheme.primary)
+                        BorderStroke(1.35.dp, MaterialTheme.colorScheme.primary)
                     } else {
-                        BorderStroke(0.85.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f))
+                        BorderStroke(0.85.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.84f else 0.80f))
                     }
                     val avatarShape = CircleShape
                     val (avatarBg, avatarFg) = remember(contact.phoneNumber, isDark) {
@@ -378,7 +379,8 @@ fun ContactsScreen(
                         shape = rowShape,
                         color = cardBg,
                         border = rowBorder,
-                        tonalElevation = if (isSelected) 1.dp else 0.dp,
+                        tonalElevation = 0.dp,
+                        shadowElevation = if (isDark) 0.dp else if (isSelected) 4.dp else 2.5.dp,
                         modifier = Modifier
                             .fillMaxWidth()
                             .animateItem()

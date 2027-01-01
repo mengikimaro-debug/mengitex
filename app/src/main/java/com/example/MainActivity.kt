@@ -133,6 +133,8 @@ import com.example.ui.SiriSmsViewModel
 import com.example.ui.components.InAppPopMessageOverlay
 import com.example.ui.components.MengiEmphasizedAccelerate
 import com.example.ui.components.MengiEmphasizedDecelerate
+import com.example.ui.components.MengiLuxuryAccelerate
+import com.example.ui.components.MengiLuxuryDecelerate
 import com.example.ui.components.MengiMotion
 import com.example.ui.components.MengiTexLaunchAnimationOverlay
 import com.example.ui.components.NextGenAmbientBackdrop
@@ -834,13 +836,13 @@ private fun MengiTexAppRoot(
                                 AnimatedVisibility(
                                     visible = uiState.activeDestination == DrawerDestination.NONE && !isImeVisible,
                                     enter = slideInVertically(
-                                        animationSpec = MengiMotion.intOffsetSpatialFast(),
+                                        animationSpec = MengiMotion.intOffsetSpatialSilk(),
                                         initialOffsetY = { it }
-                                    ) + fadeIn(tween(150, easing = MengiEmphasizedDecelerate)),
+                                    ) + fadeIn(tween(210, easing = MengiLuxuryDecelerate)),
                                     exit = slideOutVertically(
-                                        animationSpec = tween(120, easing = MengiEmphasizedAccelerate),
+                                        animationSpec = tween(160, easing = MengiLuxuryAccelerate),
                                         targetOffsetY = { it }
-                                    ) + fadeOut(tween(100))
+                                    ) + fadeOut(tween(120))
                                 ) {
                                     PremiumBottomNavBar(
                                         selectedTab = uiState.selectedTab,
@@ -867,34 +869,47 @@ private fun MengiTexAppRoot(
                                     transitionSpec = {
                                         val isOpeningSubScreen = initialState == DrawerDestination.NONE && targetState != DrawerDestination.NONE
                                         val isReturningHome = initialState != DrawerDestination.NONE && targetState == DrawerDestination.NONE
-                                        val slideSpec = if (richMotion) MengiMotion.intOffsetSpatialFast() else tween(150, easing = MengiEmphasizedDecelerate)
-                                        val enterSlideFrac = if (richMotion) 0.18f else 0.08f
-                                        val exitParallaxFrac = if (richMotion) 0.06f else 0.03f
+                                        val slideSpec = if (richMotion) MengiMotion.intOffsetSpatialSilk() else tween(180, easing = MengiLuxuryDecelerate)
+                                        val scaleSpec = if (richMotion) MengiMotion.spatialSilk<Float>() else tween<Float>(180, easing = MengiLuxuryDecelerate)
+                                        val enterSlideFrac = if (richMotion) 0.16f else 0.08f
+                                        val exitParallaxFrac = if (richMotion) 0.07f else 0.03f
 
                                         when {
                                             isOpeningSubScreen -> {
                                                 (slideInHorizontally(
                                                     animationSpec = slideSpec,
                                                     initialOffsetX = { fullWidth -> (fullWidth * enterSlideFrac).toInt() }
-                                                ) + fadeIn(tween(170, easing = MengiEmphasizedDecelerate))) togetherWith
+                                                ) + scaleIn(
+                                                    initialScale = 0.98f,
+                                                    animationSpec = scaleSpec
+                                                ) + fadeIn(tween(230, easing = MengiLuxuryDecelerate))) togetherWith
                                                     (slideOutHorizontally(
                                                         animationSpec = slideSpec,
                                                         targetOffsetX = { fullWidth -> -(fullWidth * exitParallaxFrac).toInt() }
-                                                    ) + fadeOut(tween(130, easing = MengiEmphasizedAccelerate)))
+                                                    ) + scaleOut(
+                                                        targetScale = 0.962f,
+                                                        animationSpec = scaleSpec
+                                                    ) + fadeOut(tween(180, easing = MengiLuxuryAccelerate)))
                                             }
                                             isReturningHome -> {
                                                 (slideInHorizontally(
                                                     animationSpec = slideSpec,
                                                     initialOffsetX = { fullWidth -> -(fullWidth * exitParallaxFrac).toInt() }
-                                                ) + fadeIn(tween(170, easing = MengiEmphasizedDecelerate))) togetherWith
+                                                ) + scaleIn(
+                                                    initialScale = 0.965f,
+                                                    animationSpec = scaleSpec
+                                                ) + fadeIn(tween(220, easing = MengiLuxuryDecelerate))) togetherWith
                                                     (slideOutHorizontally(
-                                                        animationSpec = tween(150, easing = MengiEmphasizedAccelerate),
+                                                        animationSpec = tween(190, easing = MengiLuxuryAccelerate),
                                                         targetOffsetX = { fullWidth -> (fullWidth * enterSlideFrac).toInt() }
-                                                    ) + fadeOut(tween(120, easing = MengiEmphasizedAccelerate)))
+                                                    ) + fadeOut(tween(155, easing = MengiLuxuryAccelerate)))
                                             }
                                             else -> {
-                                                fadeIn(tween(170, easing = MengiEmphasizedDecelerate)) togetherWith
-                                                    fadeOut(tween(115, easing = MengiEmphasizedAccelerate))
+                                                (scaleIn(
+                                                    initialScale = 0.985f,
+                                                    animationSpec = scaleSpec
+                                                ) + fadeIn(tween(200, easing = MengiLuxuryDecelerate))) togetherWith
+                                                    fadeOut(tween(135, easing = MengiLuxuryAccelerate))
                                             }
                                         } using SizeTransform(clip = false)
                                     },
@@ -1282,13 +1297,13 @@ private fun MengiTexAppRoot(
                                                         targetState = uiState.selectedTab,
                                                         transitionSpec = {
                                                             (slideInVertically(
-                                                                animationSpec = MengiMotion.intOffsetSpatialFast(),
+                                                                animationSpec = MengiMotion.intOffsetSpatialSilk(),
                                                                 initialOffsetY = { it / 3 }
-                                                            ) + fadeIn(tween(160, easing = MengiEmphasizedDecelerate))) togetherWith
+                                                            ) + fadeIn(tween(220, easing = MengiLuxuryDecelerate))) togetherWith
                                                                 (slideOutVertically(
-                                                                    animationSpec = tween(135, easing = MengiEmphasizedAccelerate),
+                                                                    animationSpec = tween(160, easing = MengiLuxuryAccelerate),
                                                                     targetOffsetY = { -it / 3 }
-                                                                ) + fadeOut(tween(110)))
+                                                                ) + fadeOut(tween(120)))
                                                         },
                                                         label = "top_bar_title_anim",
                                                         modifier = Modifier.weight(1f)
@@ -1351,16 +1366,23 @@ private fun MengiTexAppRoot(
                                                         targetState = uiState.selectedTab,
                                                         transitionSpec = {
                                                             val toContacts = targetState == MainTab.CONTACTS
-                                                            val tabSlideSpec = if (richMotion) MengiMotion.intOffsetSpatialFast() else tween(160, easing = MengiEmphasizedDecelerate)
-                                                            val offsetFrac = if (richMotion) 0.14f else 0.06f
+                                                            val tabSlideSpec = if (richMotion) MengiMotion.intOffsetSpatialSilk() else tween(180, easing = MengiLuxuryDecelerate)
+                                                            val tabScaleSpec = if (richMotion) MengiMotion.spatialSilk<Float>() else tween<Float>(180, easing = MengiLuxuryDecelerate)
+                                                            val offsetFrac = if (richMotion) 0.12f else 0.05f
                                                             (slideInHorizontally(
                                                                 animationSpec = tabSlideSpec,
                                                                 initialOffsetX = { w -> if (toContacts) (w * offsetFrac).toInt() else -(w * offsetFrac).toInt() }
-                                                            ) + fadeIn(tween(180, easing = MengiEmphasizedDecelerate))) togetherWith
+                                                            ) + scaleIn(
+                                                                initialScale = 0.985f,
+                                                                animationSpec = tabScaleSpec
+                                                            ) + fadeIn(tween(230, easing = MengiLuxuryDecelerate))) togetherWith
                                                                 (slideOutHorizontally(
                                                                     animationSpec = tabSlideSpec,
                                                                     targetOffsetX = { w -> if (toContacts) -(w * offsetFrac).toInt() else (w * offsetFrac).toInt() }
-                                                                ) + fadeOut(tween(130, easing = MengiEmphasizedAccelerate))) using SizeTransform(clip = false)
+                                                                ) + scaleOut(
+                                                                    targetScale = 0.985f,
+                                                                    animationSpec = tabScaleSpec
+                                                                ) + fadeOut(tween(160, easing = MengiLuxuryAccelerate))) using SizeTransform(clip = false)
                                                         },
                                                         label = "main_tab_transition"
                                                     ) { tab ->
@@ -1463,27 +1485,21 @@ private fun MengiTexAppRoot(
                     AnimatedVisibility(
                         visible = isRightPopMenuOpen,
                         enter = scaleIn(
-                            initialScale = 0.86f,
+                            initialScale = 0.84f,
                             transformOrigin = TransformOrigin(1f, 0f),
-                            animationSpec = spring(
-                                dampingRatio = 0.78f,
-                                stiffness = Spring.StiffnessMedium
-                            )
+                            animationSpec = MengiMotion.spatialBouncy()
                         ) + slideInHorizontally(
-                            initialOffsetX = { it / 6 },
-                            animationSpec = spring(
-                                dampingRatio = 0.82f,
-                                stiffness = Spring.StiffnessMediumLow
-                            )
-                        ) + fadeIn(tween(170, easing = MengiEmphasizedDecelerate)),
+                            initialOffsetX = { it / 7 },
+                            animationSpec = MengiMotion.intOffsetSpatialSilk()
+                        ) + fadeIn(tween(220, easing = MengiLuxuryDecelerate)),
                         exit = scaleOut(
                             targetScale = 0.88f,
                             transformOrigin = TransformOrigin(1f, 0f),
-                            animationSpec = tween(150, easing = MengiEmphasizedAccelerate)
+                            animationSpec = tween(175, easing = MengiLuxuryAccelerate)
                         ) + slideOutHorizontally(
-                            targetOffsetX = { it / 6 },
-                            animationSpec = tween(150, easing = MengiEmphasizedAccelerate)
-                        ) + fadeOut(tween(130)),
+                            targetOffsetX = { it / 7 },
+                            animationSpec = tween(175, easing = MengiLuxuryAccelerate)
+                        ) + fadeOut(tween(140)),
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .statusBarsPadding()

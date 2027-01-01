@@ -68,6 +68,7 @@ import com.example.ui.components.DailySmsChartPoint
 import com.example.ui.components.DailyUsageAreaBarChart
 import com.example.ui.components.DataStorageSavingsDonutChart
 import com.example.ui.components.MostActiveContactsBarChart
+import com.example.ui.components.NextGenGlassSurface
 import com.example.ui.components.SavingsDonutSlice
 import com.example.ui.i18n.LocalAppStrings
 import java.text.SimpleDateFormat
@@ -508,11 +509,8 @@ private fun DashboardKpiCard(
     accent: Color,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
-        tonalElevation = 0.dp,
+    NextGenGlassSurface(
+        shape = RoundedCornerShape(26.dp),
         modifier = modifier
     ) {
         Column(
@@ -525,8 +523,8 @@ private fun DashboardKpiCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(30.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .size(34.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                     contentAlignment = Alignment.Center
                 ) {
@@ -572,11 +570,8 @@ private fun DashboardChartCard(
     headerAction: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
-        tonalElevation = 0.dp,
+    NextGenGlassSurface(
+        shape = RoundedCornerShape(26.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -595,8 +590,8 @@ private fun DashboardChartCard(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(11.dp))
+                            .size(40.dp)
+                            .clip(androidx.compose.foundation.shape.CircleShape)
                             .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                         contentAlignment = Alignment.Center
                     ) {

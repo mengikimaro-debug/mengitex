@@ -65,6 +65,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -88,14 +91,18 @@ import kotlinx.coroutines.launch
 val MengiEmphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
 val MengiEmphasizedAccelerate = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)
 val MengiStandardEasing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)
+val MengiLuxuryDecelerate = CubicBezierEasing(0.16f, 1.0f, 0.3f, 1.0f)
+val MengiLuxuryAccelerate = CubicBezierEasing(0.4f, 0.0f, 0.84f, 0.0f)
 
 object MengiMotion {
-    const val SPATIAL_FAST_DAMPING = 0.80f
-    const val SPATIAL_FAST_STIFFNESS = 560f
-    const val SPATIAL_DEFAULT_DAMPING = 0.84f
-    const val SPATIAL_DEFAULT_STIFFNESS = 380f
-    const val SPATIAL_BOUNCY_DAMPING = 0.66f
-    const val SPATIAL_BOUNCY_STIFFNESS = 440f
+    const val SPATIAL_FAST_DAMPING = 0.82f
+    const val SPATIAL_FAST_STIFFNESS = 520f
+    const val SPATIAL_DEFAULT_DAMPING = 0.86f
+    const val SPATIAL_DEFAULT_STIFFNESS = 340f
+    const val SPATIAL_BOUNCY_DAMPING = 0.68f
+    const val SPATIAL_BOUNCY_STIFFNESS = 420f
+    const val SPATIAL_SILK_DAMPING = 0.88f
+    const val SPATIAL_SILK_STIFFNESS = 285f
 
     fun <T> spatialFast() = spring<T>(
         dampingRatio = SPATIAL_FAST_DAMPING,
@@ -112,6 +119,11 @@ object MengiMotion {
         stiffness = SPATIAL_BOUNCY_STIFFNESS
     )
 
+    fun <T> spatialSilk() = spring<T>(
+        dampingRatio = SPATIAL_SILK_DAMPING,
+        stiffness = SPATIAL_SILK_STIFFNESS
+    )
+
     fun intOffsetSpatialFast() = spring<IntOffset>(
         dampingRatio = SPATIAL_FAST_DAMPING,
         stiffness = SPATIAL_FAST_STIFFNESS
@@ -121,41 +133,129 @@ object MengiMotion {
         dampingRatio = SPATIAL_DEFAULT_DAMPING,
         stiffness = SPATIAL_DEFAULT_STIFFNESS
     )
+
+    fun intOffsetSpatialSilk() = spring<IntOffset>(
+        dampingRatio = SPATIAL_SILK_DAMPING,
+        stiffness = SPATIAL_SILK_STIFFNESS
+    )
 }
 
 fun mengiExpandEnter(): EnterTransition =
     expandVertically(
-        animationSpec = MengiMotion.spatialDefault()
-    ) + fadeIn(animationSpec = tween(200, easing = MengiEmphasizedDecelerate))
+        animationSpec = MengiMotion.spatialSilk()
+    ) + fadeIn(animationSpec = tween(240, easing = MengiLuxuryDecelerate))
 
 fun mengiExpandExit(): ExitTransition =
     shrinkVertically(
-        animationSpec = tween(175, easing = MengiEmphasizedAccelerate)
-    ) + fadeOut(animationSpec = tween(135, easing = MengiEmphasizedAccelerate))
+        animationSpec = tween(190, easing = MengiLuxuryAccelerate)
+    ) + fadeOut(animationSpec = tween(145, easing = MengiLuxuryAccelerate))
 
 fun mengiPopScaleEnter(): EnterTransition =
     scaleIn(
-        initialScale = 0.88f,
+        initialScale = 0.90f,
         animationSpec = MengiMotion.spatialBouncy()
-    ) + fadeIn(animationSpec = tween(170, easing = MengiEmphasizedDecelerate))
+    ) + fadeIn(animationSpec = tween(200, easing = MengiLuxuryDecelerate))
 
 fun mengiPopScaleExit(): ExitTransition =
     scaleOut(
-        targetScale = 0.90f,
-        animationSpec = tween(135, easing = MengiEmphasizedAccelerate)
-    ) + fadeOut(animationSpec = tween(115, easing = MengiEmphasizedAccelerate))
+        targetScale = 0.92f,
+        animationSpec = tween(150, easing = MengiLuxuryAccelerate)
+    ) + fadeOut(animationSpec = tween(120, easing = MengiLuxuryAccelerate))
 
 fun mengiModalSlideEnter(): EnterTransition =
     slideInVertically(
-        animationSpec = MengiMotion.intOffsetSpatialFast(),
-        initialOffsetY = { it / 6 }
-    ) + fadeIn(animationSpec = tween(190, easing = MengiEmphasizedDecelerate))
+        animationSpec = MengiMotion.intOffsetSpatialSilk(),
+        initialOffsetY = { it / 7 }
+    ) + fadeIn(animationSpec = tween(220, easing = MengiLuxuryDecelerate))
 
 fun mengiModalSlideExit(): ExitTransition =
     slideOutVertically(
-        animationSpec = tween(160, easing = MengiEmphasizedAccelerate),
-        targetOffsetY = { it / 7 }
-    ) + fadeOut(animationSpec = tween(130, easing = MengiEmphasizedAccelerate))
+        animationSpec = tween(175, easing = MengiLuxuryAccelerate),
+        targetOffsetY = { it / 8 }
+    ) + fadeOut(animationSpec = tween(135, easing = MengiLuxuryAccelerate))
+
+/**
+ * Whisper-thin diagonal specular sheen that periodically glides across luxury primary jewels
+ * (Send button, FAB, Pop Reply send) without overpowering content or hurting frame pacing.
+ */
+fun Modifier.luxurySheenSweep(
+    enabled: Boolean = true,
+    sheenColor: Color = Color.White,
+    peakAlpha: Float = 0.24f,
+    cycleMillis: Int = 4600
+): Modifier = composed {
+    if (!enabled) return@composed this
+    val infiniteTransition = rememberInfiniteTransition(label = "luxury_sheen_sweep")
+    val progress by infiniteTransition.animateFloat(
+        initialValue = -0.6f,
+        targetValue = 2.4f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = cycleMillis, easing = CubicBezierEasing(0.22f, 0.0f, 0.20f, 1.0f)),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "sheen_progress"
+    )
+    this.drawWithContent {
+        drawContent()
+        if (progress in -0.5f..1.5f) {
+            val w = size.width
+            val h = size.height
+            val startX = w * progress
+            val bandWidth = (w * 0.42f).coerceAtLeast(24f)
+            drawRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        sheenColor.copy(alpha = peakAlpha * 0.45f),
+                        sheenColor.copy(alpha = peakAlpha),
+                        sheenColor.copy(alpha = peakAlpha * 0.45f),
+                        Color.Transparent
+                    ),
+                    start = Offset(startX - bandWidth, 0f),
+                    end = Offset(startX + bandWidth * 0.65f, h)
+                )
+            )
+        }
+    }
+}
+
+/**
+ * Editorial GPU-composited entrance (velvet vertical glide + subtle scale + alpha fade).
+ * Caps stagger delay so long lists and drawers remain crisp and immediate.
+ */
+fun Modifier.luxuryEntrance(
+    index: Int,
+    stepDelayMs: Long = 32L,
+    initialTranslationY: Float = 26f,
+    initialScale: Float = 0.965f
+): Modifier = composed {
+    val cappedIndex = index.coerceIn(0, 8)
+    val alpha = remember { Animatable(0f) }
+    val offsetY = remember { Animatable(initialTranslationY) }
+    val scale = remember { Animatable(initialScale) }
+
+    LaunchedEffect(Unit) {
+        if (cappedIndex > 0) {
+            delay(cappedIndex * stepDelayMs)
+        }
+        launch {
+            alpha.animateTo(1f, animationSpec = tween(250, easing = MengiLuxuryDecelerate))
+        }
+        launch {
+            offsetY.animateTo(0f, animationSpec = MengiMotion.spatialSilk())
+        }
+        launch {
+            scale.animateTo(1f, animationSpec = MengiMotion.spatialSilk())
+        }
+    }
+
+    this.graphicsLayer {
+        this.alpha = alpha.value
+        translationY = offsetY.value
+        scaleX = scale.value
+        scaleY = scale.value
+    }
+}
 
 /**
  * Silky soft press-scale clickable modifier with native ripple & interruptible spring rebound.
@@ -196,17 +296,21 @@ fun StaggeredEntrance(
 ) {
     val cappedIndex = index.coerceIn(0, 7)
     val alpha = remember { Animatable(0f) }
-    val offsetY = remember { Animatable(22f) }
+    val offsetY = remember { Animatable(24f) }
+    val scale = remember { Animatable(0.972f) }
 
     LaunchedEffect(Unit) {
         if (cappedIndex > 0) {
-            delay(cappedIndex * 24L)
+            delay(cappedIndex * 28L)
         }
         launch {
-            alpha.animateTo(1f, animationSpec = tween(180, easing = MengiEmphasizedDecelerate))
+            alpha.animateTo(1f, animationSpec = tween(220, easing = MengiLuxuryDecelerate))
         }
         launch {
-            offsetY.animateTo(0f, animationSpec = MengiMotion.spatialFast())
+            offsetY.animateTo(0f, animationSpec = MengiMotion.spatialSilk())
+        }
+        launch {
+            scale.animateTo(1f, animationSpec = MengiMotion.spatialSilk())
         }
     }
 
@@ -214,6 +318,8 @@ fun StaggeredEntrance(
         modifier = modifier.graphicsLayer {
             this.alpha = alpha.value
             translationY = offsetY.value
+            scaleX = scale.value
+            scaleY = scale.value
         }
     ) {
         content()
@@ -428,38 +534,58 @@ private fun SilkNavDockItem(
         MaterialTheme.colorScheme.primary
     }
 
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.91f else 1f,
+        animationSpec = MengiMotion.spatialBouncy(),
+        label = "nav_item_press_scale"
+    )
     val iconColor by animateColorAsState(
         targetValue = if (selected) activeIconTarget else MaterialTheme.colorScheme.onSurfaceVariant,
-        animationSpec = tween(180, easing = MengiEmphasizedDecelerate),
+        animationSpec = tween(220, easing = MengiLuxuryDecelerate),
         label = "nav_icon_color"
     )
     val labelColor by animateColorAsState(
         targetValue = if (selected) activeLabelTarget else MaterialTheme.colorScheme.onSurfaceVariant,
-        animationSpec = tween(180, easing = MengiEmphasizedDecelerate),
+        animationSpec = tween(220, easing = MengiLuxuryDecelerate),
         label = "nav_label_color"
     )
     val pillColor by animateColorAsState(
         targetValue = if (selected) activePillTarget else Color.Transparent,
-        animationSpec = tween(180, easing = MengiEmphasizedDecelerate),
+        animationSpec = tween(220, easing = MengiLuxuryDecelerate),
         label = "nav_pill_color"
     )
     val pillScaleX by animateFloatAsState(
-        targetValue = if (selected) 1f else 0.52f,
-        animationSpec = MengiMotion.spatialFast(),
+        targetValue = if (selected) 1f else 0.45f,
+        animationSpec = MengiMotion.spatialSilk(),
         label = "nav_pill_scale"
     )
     val iconScale by animateFloatAsState(
-        targetValue = if (selected) 1.06f else 0.96f,
+        targetValue = if (selected) 1.08f else 0.95f,
         animationSpec = MengiMotion.spatialBouncy(),
         label = "nav_icon_scale"
+    )
+    val iconLiftY by animateFloatAsState(
+        targetValue = if (selected) -1.8f else 0f,
+        animationSpec = MengiMotion.spatialSilk(),
+        label = "nav_icon_lift"
     )
 
     Column(
         modifier = modifier
             .fillMaxHeight()
             .minimumInteractiveComponentSize()
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
             .clip(RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(),
+                onClick = onClick
+            )
             .testTag(testTag),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)
@@ -476,6 +602,7 @@ private fun SilkNavDockItem(
                     .height(32.dp)
                     .graphicsLayer {
                         scaleX = pillScaleX
+                        alpha = if (selected) 1f else 0f
                     }
                     .clip(RoundedCornerShape(16.dp))
                     .background(pillColor)
@@ -489,6 +616,7 @@ private fun SilkNavDockItem(
                     .graphicsLayer {
                         scaleX = iconScale
                         scaleY = iconScale
+                        translationY = iconLiftY
                     }
             )
         }

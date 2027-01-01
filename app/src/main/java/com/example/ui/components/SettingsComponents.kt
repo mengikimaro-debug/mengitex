@@ -1,8 +1,10 @@
 package com.example.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -123,11 +125,21 @@ fun SettingsIconBadge(
     containerColor: Color = MaterialTheme.colorScheme.primaryContainer
 ) {
     val isDark = LocalIsDarkTheme.current
+    val animatedBg by animateColorAsState(
+        targetValue = containerColor,
+        animationSpec = tween(220, easing = MengiLuxuryDecelerate),
+        label = "settings_badge_bg"
+    )
+    val animatedTint by animateColorAsState(
+        targetValue = tint,
+        animationSpec = tween(220, easing = MengiLuxuryDecelerate),
+        label = "settings_badge_tint"
+    )
     Box(
         modifier = Modifier
             .size(40.dp)
             .clip(CircleShape)
-            .background(containerColor),
+            .background(animatedBg),
         contentAlignment = Alignment.Center
     ) {
         Surface(
@@ -143,7 +155,7 @@ fun SettingsIconBadge(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = tint,
+                    tint = animatedTint,
                     modifier = Modifier.size(19.dp)
                 )
             }
@@ -168,7 +180,7 @@ fun SettingsToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
+            .premiumBounceClickable(pressedScale = 0.985f) { onCheckedChange(!checked) }
             .heightIn(min = 58.dp)
             .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -237,7 +249,7 @@ fun SettingsActionRow(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
-            .clickable(enabled = enabled, onClick = onClick)
+            .premiumBounceClickable(enabled = enabled, pressedScale = 0.985f, onClick = onClick)
             .heightIn(min = 58.dp)
             .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -329,14 +341,14 @@ fun SettingsExpandableRow(
 ) {
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
+        animationSpec = MengiMotion.spatialSilk(),
         label = "settings_expand_chevron"
     )
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (headerTestTag != null) Modifier.testTag(headerTestTag) else Modifier)
-            .clickable(onClick = onToggleExpand)
+            .premiumBounceClickable(pressedScale = 0.985f, onClick = onToggleExpand)
             .heightIn(min = 58.dp)
             .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,

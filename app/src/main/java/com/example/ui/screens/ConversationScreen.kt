@@ -1,10 +1,12 @@
 package com.example.ui.screens
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.speech.RecognizerIntent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -22,6 +24,8 @@ import com.example.ui.components.LuxuryComposerCapsule
 import com.example.ui.components.LuxuryComposerLeadingOrb
 import com.example.ui.components.LuxuryFloatingSimRail
 import com.example.ui.components.LuxurySimSwitchPopup
+import com.example.ui.components.MengiLuxuryAccelerate
+import com.example.ui.components.MengiLuxuryDecelerate
 import com.example.ui.components.MengiMotion
 import com.example.ui.components.luxuryComposerBackdrop
 import androidx.compose.foundation.BorderStroke
@@ -594,22 +598,61 @@ fun ConversationScreen(
         }
     }
 
-    // Voice dictation inside conversation
+    // Voice dictation inside conversation (with live partial transcript + system popup fallback)
     var isListeningVoice by remember { mutableStateOf(false) }
     var voiceRms by remember { mutableFloatStateOf(0f) }
+    var partialVoicePreview by remember { mutableStateOf("") }
+    val systemVoiceLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+                .orEmpty()
+            if (spoken.isNotEmpty()) {
+                draftText = if (draftText.isBlank()) spoken else "$draftText $spoken"
+                onShowMessage(
+                    if (settings.language == AppLanguage.SW) "Sauti imebadilishwa kuwa maandishi. Gusa Tuma."
+                    else "Voice converted to SMS text. Tap Send."
+                )
+            }
+        }
+    }
+    val launchSystemVoiceFallback: () -> Unit = {
+        val launched = runCatching {
+            systemVoiceLauncher.launch(VoiceDictationHelper.buildSystemVoiceIntent(settings.language))
+        }.isSuccess
+        if (!launched) {
+            onShowMessage(
+                if (settings.language == AppLanguage.SW) "Huduma ya sauti haipatikani kwenye simu hii."
+                else "Voice recognition is unavailable on this device."
+            )
+        }
+    }
     val voiceHelper = remember(context) {
         VoiceDictationHelper(
             context = context,
-            onListeningChanged = { listening -> isListeningVoice = listening },
+            onListeningChanged = { listening ->
+                isListeningVoice = listening
+                if (!listening) partialVoicePreview = ""
+            },
             onRmsLevelChanged = { rms -> voiceRms = rms },
-            onPartialTranscript = {},
+            onPartialTranscript = { partial -> partialVoicePreview = partial },
             onFinalTranscript = { spoken ->
+                partialVoicePreview = ""
                 val clean = spoken.trim()
                 if (clean.isNotEmpty()) {
                     draftText = if (draftText.isBlank()) clean else "$draftText $clean"
+                    onShowMessage(
+                        if (settings.language == AppLanguage.SW) "Sauti imeingizwa kwenye ujumbe. Gusa Tuma."
+                        else "Voice added to message. Tap Send."
+                    )
                 }
             },
-            onError = { err -> onShowMessage(err) }
+            onError = { err -> onShowMessage(err) },
+            onRequestSystemFallback = launchSystemVoiceFallback
         )
     }
     DisposableEffect(voiceHelper) {
@@ -1461,9 +1504,9 @@ fun ConversationScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .animateItem(
-                                            fadeInSpec = tween(150),
-                                            placementSpec = MengiMotion.intOffsetSpatialFast(),
-                                            fadeOutSpec = tween(120)
+                                            fadeInSpec = tween(210, easing = MengiLuxuryDecelerate),
+                                            placementSpec = MengiMotion.intOffsetSpatialSilk(),
+                                            fadeOutSpec = tween(150, easing = MengiLuxuryAccelerate)
                                         )
                                         .padding(vertical = 12.dp),
                                     contentAlignment = Alignment.Center
@@ -1501,9 +1544,9 @@ fun ConversationScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .animateItem(
-                                            fadeInSpec = tween(160),
-                                            placementSpec = MengiMotion.intOffsetSpatialFast(),
-                                            fadeOutSpec = tween(130)
+                                            fadeInSpec = tween(220, easing = MengiLuxuryDecelerate),
+                                            placementSpec = MengiMotion.intOffsetSpatialSilk(),
+                                            fadeOutSpec = tween(160, easing = MengiLuxuryAccelerate)
                                         )
                                         .padding(top = if (item.isFirstInGroup) 10.dp else 0.dp)
                                 ) {
@@ -1682,7 +1725,7 @@ fun ConversationScreen(
             }
         }
 
-        // 4. Optional Live Voice Waveform Bar (floating sculpted pill)
+        // 4. Optional Live Voice Waveform & Real-Time Transcript Bar (floating sculpted pill)
         AnimatedVisibility(
             visible = isListeningVoice,
             enter = mengiExpandEnter(),
@@ -1695,40 +1738,73 @@ fun ConversationScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Surface(
-                    shape = RoundedCornerShape(50),
+                    shape = RoundedCornerShape(24.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     border = BorderStroke(
-                        0.85.dp,
-                        MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
+                        0.95.dp,
+                        MaterialTheme.colorScheme.error.copy(alpha = 0.50f)
                     ),
-                    shadowElevation = if (isDarkTheme) 0.dp else 4.dp,
+                    shadowElevation = if (isDarkTheme) 0.dp else 5.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 680.dp)
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         PulsingStatusDot(
                             color = MaterialTheme.colorScheme.error,
                             size = 7.dp
                         )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = partialVoicePreview.ifBlank {
+                                    if (settings.language == AppLanguage.SW) "Inasikiliza — ongea ujumbe wako…" else s.voiceListeningHint
+                                },
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontFamily = OutfitFontFamily,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.5.sp
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (settings.language == AppLanguage.SW) "Sauti → Maandishi ya SMS" else "Voice → SMS text",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         VoiceWaveformVisualizer(
                             rmsLevel = voiceRms,
                             color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.weight(1f)
+                            barCount = 5
                         )
-                        Text(
-                            text = s.voiceListeningHint,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = OutfitFontFamily,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 11.5.sp
-                            ),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable { voiceHelper.finishListening() }
+                                .testTag("conversation_voice_done_button")
+                        ) {
+                            Text(
+                                text = if (settings.language == AppLanguage.SW) "Maliza" else "Done",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = OutfitFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.5.sp
+                                ),
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -2205,7 +2281,7 @@ fun ConversationScreen(
                                         return@LuxuryComposerActionButton
                                     }
                                     if (isListeningVoice) {
-                                        voiceHelper.stopListening()
+                                        voiceHelper.finishListening()
                                     } else {
                                         voiceHelper.startListening(settings.language)
                                     }

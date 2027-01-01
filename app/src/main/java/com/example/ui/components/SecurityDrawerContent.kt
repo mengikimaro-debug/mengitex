@@ -114,7 +114,7 @@ fun SecurityDrawerContent(
 
     val chevronRotation by animateFloatAsState(
         targetValue = if (securityLevelExpanded) 180f else 0f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+        animationSpec = MengiMotion.spatialSilk(),
         label = "drawer_sec_chevron"
     )
 
@@ -149,6 +149,7 @@ fun SecurityDrawerContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp)
+                    .luxuryEntrance(index = 0, stepDelayMs = 34L, initialTranslationY = 16f, initialScale = 0.96f)
             ) {
                 Row(
                     modifier = Modifier
@@ -226,7 +227,8 @@ fun SecurityDrawerContent(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp),
+                    .padding(horizontal = 12.dp)
+                    .luxuryEntrance(index = 1, stepDelayMs = 34L, initialTranslationY = 18f, initialScale = 0.96f),
                 shape = RoundedCornerShape(24.dp),
                 color = drawerCardBg,
                 border = BorderStroke(0.85.dp, drawerCardBorder.copy(alpha = if (isDark) 0.88f else 0.84f)),
@@ -367,7 +369,8 @@ fun SecurityDrawerContent(
             DrawerGroupCard(
                 title = s.drawerSectionTools,
                 cardBg = drawerCardBg,
-                borderColor = drawerCardBorder
+                borderColor = drawerCardBorder,
+                entranceIndex = 2
             ) {
                 DrawerActionTile(
                     icon = Icons.Filled.EditNote,
@@ -421,7 +424,8 @@ fun SecurityDrawerContent(
             DrawerGroupCard(
                 title = s.drawerSectionVault,
                 cardBg = drawerCardBg,
-                borderColor = drawerCardBorder
+                borderColor = drawerCardBorder,
+                entranceIndex = 3
             ) {
                 DrawerActionTile(
                     icon = Icons.Filled.DeleteOutline,
@@ -480,6 +484,7 @@ fun SecurityDrawerContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp)
+                    .luxuryEntrance(index = 4, stepDelayMs = 34L, initialTranslationY = 20f, initialScale = 0.96f)
                     .clip(RoundedCornerShape(24.dp))
                     .premiumBounceClickable {
                         onNavigateDestination(DrawerDestination.UPGRADE)
@@ -577,12 +582,14 @@ private fun DrawerGroupCard(
     title: String,
     cardBg: Color,
     borderColor: Color,
+    entranceIndex: Int = 0,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 12.dp)
+            .luxuryEntrance(index = entranceIndex, stepDelayMs = 34L, initialTranslationY = 18f, initialScale = 0.96f),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         DrawerSectionHeader(title)
@@ -625,12 +632,12 @@ private fun DrawerActionTile(
     onClick: () -> Unit
 ) {
     Surface(
-        onClick = onClick,
         color = Color.Transparent,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         modifier = Modifier
             .fillMaxWidth()
+            .premiumBounceClickable(pressedScale = 0.978f, onClick = onClick)
             .testTag(testTag)
     ) {
         Row(

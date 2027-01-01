@@ -109,19 +109,19 @@ fun InAppPopMessageOverlay(
     AnimatedVisibility(
         visible = message != null,
         enter = slideInVertically(
-            animationSpec = MengiMotion.intOffsetSpatialFast(),
+            animationSpec = MengiMotion.intOffsetSpatialSilk(),
             initialOffsetY = { -it }
         ) + scaleIn(
-            initialScale = 0.94f,
+            initialScale = 0.92f,
             animationSpec = MengiMotion.spatialBouncy()
-        ) + fadeIn(tween(170, easing = MengiEmphasizedDecelerate)),
+        ) + fadeIn(tween(220, easing = MengiLuxuryDecelerate)),
         exit = slideOutVertically(
-            animationSpec = tween(180, easing = MengiEmphasizedAccelerate),
+            animationSpec = tween(200, easing = MengiLuxuryAccelerate),
             targetOffsetY = { -it }
         ) + scaleOut(
-            targetScale = 0.95f,
-            animationSpec = tween(160, easing = MengiEmphasizedAccelerate)
-        ) + fadeOut(tween(130)),
+            targetScale = 0.93f,
+            animationSpec = tween(180, easing = MengiLuxuryAccelerate)
+        ) + fadeOut(tween(145)),
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
@@ -282,7 +282,7 @@ fun InAppPopMessageOverlay(
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(14.dp))
-                                .clickable { showReplyInput = true }
+                                .premiumBounceClickable(pressedScale = 0.95f) { showReplyInput = true }
                                 .testTag("pop_reply_expand_button")
                         ) {
                             Row(
@@ -313,7 +313,7 @@ fun InAppPopMessageOverlay(
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(14.dp))
-                                .clickable {
+                                .premiumBounceClickable(pressedScale = 0.95f) {
                                     onDismiss()
                                     onOpenConversation(displaySender, msg.phoneNumber.ifBlank { displaySender })
                                 }
@@ -423,12 +423,17 @@ fun InAppPopMessageOverlay(
                                         end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
                                     )
                                 )
+                                .luxurySheenSweep(
+                                    enabled = canSend,
+                                    peakAlpha = if (isDark) 0.24f else 0.28f,
+                                    cycleMillis = 4400
+                                )
                                 .border(
                                     width = 0.9.dp,
                                     brush = Brush.verticalGradient(listOf(sendRim, sendRim.copy(alpha = 0.25f))),
                                     shape = sendShape
                                 )
-                                .clickable(enabled = canSend) { dispatchPopReply() }
+                                .premiumBounceClickable(enabled = canSend, pressedScale = 0.90f) { dispatchPopReply() }
                                 .testTag("pop_reply_send_button"),
                             contentAlignment = Alignment.Center
                         ) {
