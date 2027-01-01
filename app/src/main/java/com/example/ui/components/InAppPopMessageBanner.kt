@@ -50,8 +50,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.border
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -129,15 +133,20 @@ fun InAppPopMessageOverlay(
         val (avatarBg, avatarFg) = remember(msg.phoneNumber, isDark) {
             android17AvatarColors(msg.phoneNumber, isDark)
         }
-        val shape = RoundedCornerShape(24.dp)
-
-        val borderColor = MaterialTheme.colorScheme.outlineVariant
+        val shape = RoundedCornerShape(26.dp)
+        val colorScheme = MaterialTheme.colorScheme
+        val popBg = if (isDark) {
+            lerp(colorScheme.surface, colorScheme.surfaceContainerLow, 0.78f)
+        } else {
+            lerp(colorScheme.surface, Color.White, 0.94f)
+        }
+        val borderColor = colorScheme.outlineVariant
         Surface(
             shape = shape,
-            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-            border = BorderStroke(1.dp, borderColor.copy(alpha = 0.72f)),
+            color = popBg,
+            border = BorderStroke(0.95.dp, borderColor.copy(alpha = if (isDark) 0.90f else 0.85f)),
             tonalElevation = 0.dp,
-            shadowElevation = 6.dp,
+            shadowElevation = if (isDark) 8.dp else 10.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(shape)
@@ -387,16 +396,37 @@ fun InAppPopMessageOverlay(
                         }
 
                         val canSend = replyText.isNotBlank() && targetPhone.isNotBlank()
+                        val sendShape = RoundedCornerShape(18.dp)
+                        val sendGradStart = if (canSend) {
+                            lerp(colorScheme.primary, Color.White, if (isDark) 0.24f else 0.12f)
+                        } else {
+                            colorScheme.surfaceContainerHigh
+                        }
+                        val sendGradEnd = if (canSend) {
+                            lerp(colorScheme.primary, if (isDark) colorScheme.primaryContainer else Color.Black, if (isDark) 0.30f else 0.22f)
+                        } else {
+                            colorScheme.surfaceContainerLow
+                        }
+                        val sendRim = if (canSend) {
+                            Color.White.copy(alpha = if (isDark) 0.62f else 0.24f)
+                        } else {
+                            colorScheme.outlineVariant.copy(alpha = 0.55f)
+                        }
                         Box(
                             modifier = Modifier
                                 .size(48.dp)
-                                .clip(CircleShape)
+                                .clip(sendShape)
                                 .background(
-                                    if (canSend) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceContainerLow
-                                    }
+                                    brush = Brush.linearGradient(
+                                        colors = listOf(sendGradStart, sendGradEnd),
+                                        start = Offset(0f, 0f),
+                                        end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+                                    )
+                                )
+                                .border(
+                                    width = 0.9.dp,
+                                    brush = Brush.verticalGradient(listOf(sendRim, sendRim.copy(alpha = 0.25f))),
+                                    shape = sendShape
                                 )
                                 .clickable(enabled = canSend) { dispatchPopReply() }
                                 .testTag("pop_reply_send_button"),
@@ -405,7 +435,7 @@ fun InAppPopMessageOverlay(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.Send,
                                 contentDescription = s.popReplySend,
-                                tint = if (canSend) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = if (canSend) colorScheme.onPrimary else colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(19.dp)
                             )
                         }

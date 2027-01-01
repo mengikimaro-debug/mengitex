@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -32,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -39,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.PlusJakartaSansFontFamily
 import com.example.ui.theme.matteSwitchColors
@@ -64,19 +67,28 @@ fun SettingsCategoryHeader(
 }
 
 /**
- * Unified solid matte grouped container card for Settings rows.
+ * Sculpted Obsidian / Porcelain grouped container card matching the floating composer language.
  */
 @Composable
 fun SettingsGroupCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val isDark = LocalIsDarkTheme.current
+    val colorScheme = MaterialTheme.colorScheme
+    val cardBg = if (isDark) {
+        lerp(colorScheme.surface, colorScheme.surfaceContainerLow, 0.72f)
+    } else {
+        lerp(colorScheme.surface, Color.White, 0.92f)
+    }
+    val cardBorder = colorScheme.outlineVariant.copy(alpha = if (isDark) 0.88f else 0.84f)
+
     Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(0.85.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.56f)),
+        shape = RoundedCornerShape(26.dp),
+        color = cardBg,
+        border = BorderStroke(0.85.dp, cardBorder),
         tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
+        shadowElevation = if (isDark) 0.dp else 3.dp,
         modifier = modifier.fillMaxWidth()
     ) {
         Column(
@@ -91,18 +103,18 @@ fun SettingsGroupCard(
  */
 @Composable
 fun SettingsRowDivider(
-    startIndent: Dp = 66.dp,
+    startIndent: Dp = 68.dp,
     endIndent: Dp = 16.dp
 ) {
     HorizontalDivider(
         modifier = Modifier.padding(start = startIndent, end = endIndent),
-        thickness = 0.6.dp,
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.48f)
+        thickness = 0.65.dp,
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
     )
 }
 
 /**
- * Consistent 38.dp matte squircle icon badge used on all Settings rows.
+ * Consistent 40.dp circular sculpted icon well matching the floating composer's concentric orbs.
  */
 @Composable
 fun SettingsIconBadge(
@@ -110,19 +122,32 @@ fun SettingsIconBadge(
     tint: Color = MaterialTheme.colorScheme.primary,
     containerColor: Color = MaterialTheme.colorScheme.primaryContainer
 ) {
+    val isDark = LocalIsDarkTheme.current
     Box(
         modifier = Modifier
-            .size(38.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .size(40.dp)
+            .clip(CircleShape)
             .background(containerColor),
         contentAlignment = Alignment.Center
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(19.dp)
-        )
+        Surface(
+            shape = CircleShape,
+            color = Color.Transparent,
+            border = BorderStroke(
+                0.7.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.35f else 0.25f)
+            ),
+            modifier = Modifier.size(40.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+        }
     }
 }
 

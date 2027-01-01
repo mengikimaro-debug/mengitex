@@ -56,11 +56,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -198,35 +200,40 @@ fun OneUiListDivider(
 }
 
 /**
- * Pure Matte Android Vision Tonal Container Surface (zero transparency gloss, zero shadow glow).
+ * Sculpted Obsidian / Porcelain Container Surface matching the signature floating composer language.
  */
 @Composable
 fun NextGenGlassSurface(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(22.dp),
+    shape: Shape = RoundedCornerShape(26.dp),
     highlighted: Boolean = false,
     accentColor: Color = MaterialTheme.colorScheme.primary,
     tonalAlpha: Float = 1f,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val fillColor = if (highlighted) {
-        MaterialTheme.colorScheme.primaryContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerLowest
+    val isDark = LocalIsDarkTheme.current
+    val colorScheme = MaterialTheme.colorScheme
+    val fillColor = when {
+        highlighted -> lerp(colorScheme.primaryContainer, colorScheme.surface, if (isDark) 0.25f else 0.15f)
+        isDark -> lerp(colorScheme.surface, colorScheme.surfaceContainerLow, 0.72f)
+        else -> lerp(colorScheme.surface, Color.White, 0.92f)
     }
     val strokeColor = if (highlighted) {
-        accentColor.copy(alpha = 0.34f)
+        accentColor.copy(alpha = if (isDark) 0.56f else 0.42f)
     } else {
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.54f)
+        colorScheme.outlineVariant.copy(alpha = if (isDark) 0.88f else 0.84f)
     }
 
-    Box(
+    Surface(
+        shape = shape,
+        color = fillColor,
+        border = BorderStroke(if (highlighted) 1.15.dp else 0.85.dp, strokeColor),
+        shadowElevation = if (isDark) 0.dp else if (highlighted) 5.dp else 3.dp,
+        tonalElevation = 0.dp,
         modifier = modifier
-            .clip(shape)
-            .background(fillColor)
-            .border(width = 0.85.dp, color = strokeColor, shape = shape),
-        content = content
-    )
+    ) {
+        Box(content = content)
+    }
 }
 
 /**
@@ -241,31 +248,33 @@ fun NextGenFilterPill(
     leadingIcon: ImageVector? = null,
     badgeCount: Int? = null
 ) {
+    val isDark = LocalIsDarkTheme.current
+    val colorScheme = MaterialTheme.colorScheme
     val bgColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLow
+        targetValue = when {
+            selected -> colorScheme.primary
+            isDark -> lerp(colorScheme.surface, colorScheme.surfaceContainerLow, 0.72f)
+            else -> lerp(colorScheme.surface, Color.White, 0.90f)
         },
-        animationSpec = tween(160),
+        animationSpec = tween(180),
         label = "filter_pill_bg"
     )
     val borderColor by animateColorAsState(
         targetValue = if (selected) {
-            MaterialTheme.colorScheme.primary
+            if (isDark) Color.White.copy(alpha = 0.58f) else colorScheme.primary
         } else {
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.62f)
+            colorScheme.outlineVariant.copy(alpha = if (isDark) 0.85f else 0.82f)
         },
-        animationSpec = tween(160),
+        animationSpec = tween(180),
         label = "filter_pill_border"
     )
     val textColor by animateColorAsState(
         targetValue = if (selected) {
-            MaterialTheme.colorScheme.onPrimary
+            colorScheme.onPrimary
         } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
+            colorScheme.onSurfaceVariant
         },
-        animationSpec = tween(160),
+        animationSpec = tween(180),
         label = "filter_pill_text"
     )
     val pillShape = RoundedCornerShape(50)
@@ -273,17 +282,17 @@ fun NextGenFilterPill(
     Surface(
         shape = pillShape,
         color = bgColor,
-        border = BorderStroke(if (selected) 1.1.dp else 0.9.dp, borderColor),
-        tonalElevation = if (selected) 1.dp else 0.dp,
-        shadowElevation = if (selected) 1.dp else 0.dp,
+        border = BorderStroke(if (selected) 1.dp else 0.85.dp, borderColor),
+        tonalElevation = 0.dp,
+        shadowElevation = if (isDark) 0.dp else if (selected) 4.dp else 2.dp,
         modifier = modifier
             .minimumInteractiveComponentSize()
-            .heightIn(min = 42.dp)
+            .heightIn(min = 38.dp)
             .clip(pillShape)
-            .premiumBounceClickable(pressedScale = 0.96f, onClick = onClick)
+            .premiumBounceClickable(pressedScale = 0.95f, onClick = onClick)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -356,20 +365,21 @@ fun ReferenceOutlinedCircleButton(
     active: Boolean = false,
     iconRotation: Float = 0f
 ) {
-    val bgColor = if (active) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerLow
+    val isDark = LocalIsDarkTheme.current
+    val colorScheme = MaterialTheme.colorScheme
+    val bgColor = when {
+        active -> colorScheme.primary
+        isDark -> lerp(colorScheme.surface, colorScheme.surfaceContainerHigh, 0.72f)
+        else -> lerp(colorScheme.surface, Color.White, 0.92f)
     }
-    val borderColor = if (active) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.58f)
+    val borderColor = when {
+        active -> if (isDark) Color.White.copy(alpha = 0.55f) else colorScheme.primary
+        else -> colorScheme.outlineVariant.copy(alpha = if (isDark) 0.85f else 0.82f)
     }
     val fgColor = if (active) {
-        MaterialTheme.colorScheme.onPrimary
+        colorScheme.onPrimary
     } else {
-        MaterialTheme.colorScheme.onSurface
+        colorScheme.onSurface
     }
 
     Box(
@@ -377,31 +387,32 @@ fun ReferenceOutlinedCircleButton(
             .minimumInteractiveComponentSize()
             .size(size.coerceAtLeast(48.dp))
             .clip(CircleShape)
-            .premiumBounceClickable(pressedScale = 0.93f, onClick = onClick),
+            .premiumBounceClickable(pressedScale = 0.92f, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier
-                .size(size)
-                .clip(CircleShape)
-                .background(bgColor)
-                .border(width = 0.85.dp, color = borderColor, shape = CircleShape),
-            contentAlignment = Alignment.Center
+        Surface(
+            shape = CircleShape,
+            color = bgColor,
+            border = BorderStroke(0.85.dp, borderColor),
+            shadowElevation = if (isDark) 0.dp else 2.dp,
+            modifier = Modifier.size(size)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = fgColor,
-                modifier = Modifier
-                    .size(iconSize)
-                    .graphicsLayer { rotationZ = iconRotation }
-            )
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = contentDescription,
+                    tint = fgColor,
+                    modifier = Modifier
+                        .size(iconSize)
+                        .graphicsLayer { rotationZ = iconRotation }
+                )
+            }
         }
     }
 }
 
 /**
- * Android Vision Material 3 Expressive Matte Squircle FAB (solid primary, zero gradient/glow).
+ * Signature sculpted diagonal-gradient action FAB matching the floating composer Send jewel.
  */
 @Composable
 fun NextGenGradientFab(
@@ -410,36 +421,63 @@ fun NextGenGradientFab(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isDark = LocalIsDarkTheme.current
+    val colorScheme = MaterialTheme.colorScheme
     val hasLabel = text.isNotBlank()
-    val shape = if (hasLabel) RoundedCornerShape(20.dp) else RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(LUXURY_ACTION_RADIUS)
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.94f else 1f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
-        label = "matte_fab_scale"
+        targetValue = if (isPressed) 0.93f else 1f,
+        animationSpec = MengiMotion.spatialBouncy(),
+        label = "luxury_fab_scale"
     )
+    val gradStart = if (isDark) {
+        lerp(colorScheme.primary, Color.White, 0.24f)
+    } else {
+        lerp(colorScheme.primary, Color.White, 0.12f)
+    }
+    val gradEnd = if (isDark) {
+        lerp(colorScheme.primary, colorScheme.primaryContainer, 0.30f)
+    } else {
+        lerp(colorScheme.primary, Color.Black, 0.22f)
+    }
+    val rimColor = if (isDark) Color.White.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.24f)
 
     Surface(
         onClick = onClick,
         interactionSource = interactionSource,
         shape = shape,
-        color = MaterialTheme.colorScheme.primary,
-        contentColor = MaterialTheme.colorScheme.onPrimary,
-        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.14f)),
-        tonalElevation = 2.dp,
-        shadowElevation = 3.dp,
+        color = Color.Transparent,
+        contentColor = colorScheme.onPrimary,
+        tonalElevation = 0.dp,
+        shadowElevation = if (isDark) 0.dp else 5.dp,
         modifier = modifier
-            .then(if (hasLabel) Modifier.heightIn(min = 56.dp) else Modifier.size(58.dp))
+            .then(if (hasLabel) Modifier.heightIn(min = LUXURY_COMPOSER_HEIGHT) else Modifier.size(LUXURY_COMPOSER_HEIGHT))
             .graphicsLayer {
                 scaleX = pressScale
                 scaleY = pressScale
             }
+            .clip(shape)
+            .background(
+                brush = Brush.linearGradient(
+                    colors = listOf(gradStart, gradEnd),
+                    start = Offset(0f, 0f),
+                    end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+                )
+            )
+            .border(
+                width = 1.dp,
+                brush = Brush.verticalGradient(
+                    colors = listOf(rimColor, rimColor.copy(alpha = 0.25f))
+                ),
+                shape = shape
+            )
     ) {
         Row(
             modifier = Modifier.padding(
                 horizontal = if (hasLabel) 20.dp else 0.dp,
-                vertical = if (hasLabel) 15.dp else 0.dp
+                vertical = if (hasLabel) 14.dp else 0.dp
             ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
@@ -447,16 +485,19 @@ fun NextGenGradientFab(
             Icon(
                 imageVector = icon,
                 contentDescription = text.ifBlank { null },
-                tint = MaterialTheme.colorScheme.onPrimary,
+                tint = colorScheme.onPrimary,
                 modifier = Modifier.size(23.dp)
             )
             if (hasLabel) {
                 Spacer(modifier = Modifier.width(9.dp))
                 Text(
                     text = text,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onPrimary,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontFamily = OutfitFontFamily,
+                        letterSpacing = 0.1.sp
+                    ),
+                    fontWeight = FontWeight.Bold,
+                    color = colorScheme.onPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -595,85 +636,97 @@ fun MengiSearchBar(
     badgeText: String? = null,
     onClear: (() -> Unit)? = null
 ) {
+    val isDark = LocalIsDarkTheme.current
+    val colorScheme = MaterialTheme.colorScheme
     val focusManager = LocalFocusManager.current
     var isFocused by remember { mutableStateOf(false) }
     val isActive = isFocused || query.isNotEmpty()
-    val searchShape = RoundedCornerShape(24.dp)
+    val searchShape = RoundedCornerShape(LUXURY_COMPOSER_RADIUS)
 
     val containerColor by animateColorAsState(
         targetValue = when {
-            isFocused -> MaterialTheme.colorScheme.surfaceContainerHigh
-            query.isNotEmpty() -> MaterialTheme.colorScheme.surfaceContainer
-            else -> MaterialTheme.colorScheme.surfaceContainerLow
+            isDark -> lerp(colorScheme.surface, colorScheme.surfaceContainerLow, if (isActive) 0.92f else 0.56f)
+            else -> lerp(colorScheme.surface, Color.White, 0.92f)
         },
-        animationSpec = tween(160),
+        animationSpec = tween(200),
         label = "mengi_search_bg"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (isActive) {
-            MaterialTheme.colorScheme.primary.copy(alpha = if (isFocused) 0.72f else 0.46f)
-        } else {
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.56f)
+        targetValue = when {
+            isFocused && isDark -> colorScheme.primary.copy(alpha = 0.58f)
+            isFocused -> colorScheme.primary.copy(alpha = 0.44f)
+            isActive -> colorScheme.primary.copy(alpha = 0.34f)
+            else -> colorScheme.outlineVariant.copy(alpha = if (isDark) 0.90f else 0.85f)
         },
-        animationSpec = tween(160),
+        animationSpec = tween(200),
         label = "mengi_search_border"
+    )
+    val iconWellColor by animateColorAsState(
+        targetValue = if (isActive) {
+            colorScheme.primaryContainer
+        } else if (isDark) {
+            colorScheme.surfaceContainerHigh.copy(alpha = 0.9f)
+        } else {
+            lerp(colorScheme.background, colorScheme.surfaceContainer, 0.36f)
+        },
+        animationSpec = tween(180),
+        label = "mengi_search_well"
     )
     val iconTint by animateColorAsState(
         targetValue = if (isActive) {
-            MaterialTheme.colorScheme.primary
+            colorScheme.onPrimaryContainer
         } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
+            colorScheme.onSurface
         },
-        animationSpec = tween(160),
+        animationSpec = tween(180),
         label = "mengi_search_icon"
     )
 
     Surface(
         shape = searchShape,
         color = containerColor,
-        border = BorderStroke(if (isFocused) 1.25.dp else 0.9.dp, borderColor),
-        tonalElevation = if (isActive) 2.dp else 0.dp,
-        shadowElevation = if (isFocused) 1.dp else 0.dp,
+        border = BorderStroke(if (isFocused) 1.25.dp else 0.85.dp, borderColor),
+        tonalElevation = 0.dp,
+        shadowElevation = if (isDark) 0.dp else if (isFocused) 6.dp else 3.dp,
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
+            .heightIn(min = 56.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 15.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                .padding(horizontal = 7.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(
-                imageVector = Icons.Filled.Search,
-                contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size(20.dp)
-            )
             Box(
                 modifier = Modifier
-                    .width(1.dp)
-                    .height(18.dp)
-                    .background(
-                        if (isActive) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.34f)
-                        } else {
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)
-                        }
-                    )
-            )
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(iconWellColor),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Search,
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
             Box(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 44.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
                 if (query.isEmpty()) {
                     Text(
                         text = placeholder,
                         style = MaterialTheme.typography.bodyMedium.copy(
-                            fontFamily = PlusJakartaSansFontFamily
+                            fontFamily = PlusJakartaSansFontFamily,
+                            fontSize = 15.sp
                         ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                        color = colorScheme.onSurfaceVariant.copy(alpha = 0.74f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -687,27 +740,30 @@ fun MengiSearchBar(
                     textStyle = MaterialTheme.typography.bodyMedium.copy(
                         fontFamily = PlusJakartaSansFontFamily,
                         fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        fontSize = 15.sp,
+                        color = colorScheme.onSurface
                     ),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    cursorBrush = SolidColor(colorScheme.primary),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 10.dp)
+                        .padding(vertical = 8.dp)
                         .onFocusChanged { isFocused = it.isFocused }
                         .then(if (inputTestTag.isNotEmpty()) Modifier.testTag(inputTestTag) else Modifier)
                 )
             }
             if (!badgeText.isNullOrBlank()) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer
+                    shape = RoundedCornerShape(50),
+                    color = colorScheme.primaryContainer
                 ) {
                     Text(
                         text = badgeText,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = OutfitFontFamily
+                        ),
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        color = colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                     )
                 }
             }
@@ -723,22 +779,22 @@ fun MengiSearchBar(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(24.dp)
+                            .size(30.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                            .background(colorScheme.surfaceContainerHigh),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Close,
                             contentDescription = clearContentDescription,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(14.dp)
+                            tint = colorScheme.onSurface,
+                            modifier = Modifier.size(15.dp)
                         )
                     }
                 }
             }
             if (query.isEmpty()) {
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(6.dp))
             }
         }
     }

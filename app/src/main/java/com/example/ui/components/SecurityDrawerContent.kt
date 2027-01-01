@@ -62,6 +62,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -72,6 +73,7 @@ import com.example.security.SecuritySettings
 import com.example.service.DetectedSimCard
 import com.example.ui.DrawerDestination
 import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.PlusJakartaSansFontFamily
 import kotlin.math.roundToInt
@@ -97,11 +99,17 @@ fun SecurityDrawerContent(
     val s = LocalAppStrings.current
     val levelAccent = MaterialTheme.colorScheme.primary
 
-    val drawerSolidBg = MaterialTheme.colorScheme.background
-    val drawerCardBg = MaterialTheme.colorScheme.surfaceContainerLowest
-    val drawerCardBorder = MaterialTheme.colorScheme.outlineVariant
-    val drawerTitleColor = MaterialTheme.colorScheme.onSurface
-    val drawerSubColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val isDark = LocalIsDarkTheme.current
+    val colorScheme = MaterialTheme.colorScheme
+    val drawerSolidBg = colorScheme.background
+    val drawerCardBg = if (isDark) {
+        lerp(colorScheme.surface, colorScheme.surfaceContainerLow, 0.72f)
+    } else {
+        lerp(colorScheme.surface, Color.White, 0.92f)
+    }
+    val drawerCardBorder = colorScheme.outlineVariant
+    val drawerTitleColor = colorScheme.onSurface
+    val drawerSubColor = colorScheme.onSurfaceVariant
     var securityLevelExpanded by remember { mutableStateOf(false) }
 
     val chevronRotation by animateFloatAsState(
@@ -110,7 +118,7 @@ fun SecurityDrawerContent(
         label = "drawer_sec_chevron"
     )
 
-    val popShape = RoundedCornerShape(24.dp)
+    val popShape = RoundedCornerShape(28.dp)
     Surface(
         modifier = Modifier
             .widthIn(min = 290.dp, max = 330.dp)
@@ -119,9 +127,9 @@ fun SecurityDrawerContent(
         shape = popShape,
         color = drawerSolidBg,
         contentColor = drawerTitleColor,
-        border = BorderStroke(0.85.dp, drawerCardBorder.copy(alpha = 0.58f)),
-        tonalElevation = 1.dp,
-        shadowElevation = 4.dp
+        border = BorderStroke(0.9.dp, drawerCardBorder.copy(alpha = if (isDark) 0.85f else 0.78f)),
+        tonalElevation = 0.dp,
+        shadowElevation = if (isDark) 8.dp else 10.dp
     ) {
         Column(
             modifier = Modifier
@@ -219,11 +227,11 @@ fun SecurityDrawerContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp),
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(24.dp),
                 color = drawerCardBg,
-                border = BorderStroke(0.85.dp, drawerCardBorder.copy(alpha = 0.56f)),
+                border = BorderStroke(0.85.dp, drawerCardBorder.copy(alpha = if (isDark) 0.88f else 0.84f)),
                 tonalElevation = 0.dp,
-                shadowElevation = 0.dp
+                shadowElevation = if (isDark) 0.dp else 3.dp
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Row(
@@ -243,8 +251,8 @@ fun SecurityDrawerContent(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .size(40.dp)
+                                    .clip(CircleShape)
                                     .background(MaterialTheme.colorScheme.primaryContainer),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -461,18 +469,18 @@ fun SecurityDrawerContent(
             }
 
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(24.dp),
                 color = drawerCardBg,
                 border = BorderStroke(
-                    1.dp,
-                    if (hasUpgradeAvailable) updateAccent.copy(alpha = 0.55f) else drawerCardBorder.copy(alpha = 0.65f)
+                    if (hasUpgradeAvailable) 1.15.dp else 0.85.dp,
+                    if (hasUpgradeAvailable) updateAccent.copy(alpha = 0.60f) else drawerCardBorder.copy(alpha = if (isDark) 0.88f else 0.84f)
                 ),
                 tonalElevation = 0.dp,
-                shadowElevation = 0.dp,
+                shadowElevation = if (isDark) 0.dp else 3.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp)
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(RoundedCornerShape(24.dp))
                     .premiumBounceClickable {
                         onNavigateDestination(DrawerDestination.UPGRADE)
                     }
@@ -578,13 +586,14 @@ private fun DrawerGroupCard(
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         DrawerSectionHeader(title)
-        val groupShape = RoundedCornerShape(20.dp)
+        val isDark = LocalIsDarkTheme.current
+        val groupShape = RoundedCornerShape(24.dp)
         Surface(
             shape = groupShape,
             color = cardBg,
-            border = BorderStroke(0.85.dp, borderColor.copy(alpha = 0.56f)),
+            border = BorderStroke(0.85.dp, borderColor.copy(alpha = if (isDark) 0.88f else 0.84f)),
             tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
+            shadowElevation = if (isDark) 0.dp else 3.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(groupShape)
@@ -597,9 +606,9 @@ private fun DrawerGroupCard(
 @Composable
 private fun DrawerSubtleDivider(borderColor: Color) {
     HorizontalDivider(
-        modifier = Modifier.padding(start = 60.dp, end = 14.dp),
+        modifier = Modifier.padding(start = 66.dp, end = 14.dp),
         thickness = 0.6.dp,
-        color = borderColor.copy(alpha = 0.48f)
+        color = borderColor.copy(alpha = 0.52f)
     )
 }
 
@@ -617,7 +626,7 @@ private fun DrawerActionTile(
 ) {
     Surface(
         onClick = onClick,
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        color = Color.Transparent,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         modifier = Modifier
@@ -633,16 +642,16 @@ private fun DrawerActionTile(
         ) {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow),
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
                     tint = accentColor,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(19.dp)
                 )
             }
             Column(
